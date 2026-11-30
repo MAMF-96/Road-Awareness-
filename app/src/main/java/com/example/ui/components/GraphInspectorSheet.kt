@@ -140,15 +140,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
-
 /**
  * Debug-only non-modal 3-state draggable Liquid Glass Graph Inspector bottom sheet:
  * - COLLAPSED (48dp): single summary bar
  * - HALF ("Controls"): heading slider + snap, along-road steppers, mode/flags + telemetry
  * - FULL ("Details"): touch telemetry, 3x3 Tap test grid & Slider, status, simulation, Overpass logs, features
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GraphInspectorBottomSheet(
   uiState: RoadHudUiState,
