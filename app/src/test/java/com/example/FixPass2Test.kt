@@ -588,13 +588,12 @@ class FixPass2Test {
     }
 
     composeRule.waitForIdle()
+    // Fix Pass 4 / B: landscape side panel <= 28% width in default (Map labels) mode; thin HUD with NEXT card.
     val panelBounds = composeRule.onNodeWithTag("illustration_panel").fetchSemanticsNode().boundsInRoot
-    assertTrue("Panel width (${panelBounds.width}) should be in 320..560dp (~45% of 1280 = 560)", panelBounds.width in 500f..562f)
-    composeRule.onNodeWithTag("road_ladder_section").assertIsDisplayed()
-    composeRule.onNodeWithTag("ladder_whole_road_button").assertIsDisplayed()
-    composeRule.onNodeWithTag("ladder_whole_road_button").assertHeightIsAtLeast(56.dp)
-    assertTrue("Visible rows in 720dp landscape must fit multiple cross streets", composeRule.onAllNodes(hasTestTag("ladder_row_feat_1_1")).fetchSemanticsNodes().isNotEmpty())
-    composeRule.onNodeWithTag("ladder_whole_road_button").performClick()
-    assertTrue("Whole road button click must invoke callback", wholeRoadOpened)
+    assertTrue("Panel width (${panelBounds.width}) should be <= 28% of 1280", panelBounds.width <= 1280f * 0.28f + 1f)
+    composeRule.onNodeWithTag("compact_hud").assertIsDisplayed()
+    composeRule.onNodeWithTag("hud_next_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("hud_pull_handle").performClick()
+    assertTrue("Pull-down handle must open the full ladder sheet", wholeRoadOpened)
   }
 }

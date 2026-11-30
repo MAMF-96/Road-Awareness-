@@ -1155,7 +1155,7 @@ object AheadGraphAnalyzer {
             }
           val branchTitle =
             if (!rawTitle.hasAny && mapped.branches.isNotEmpty()) {
-              BilingualName(arabic = "شارع بلا اسم معروف", english = "Unnamed street", ref = null)
+              BilingualName(arabic = "شارع بلا اسم", english = "Unnamed street", ref = null)
             } else {
               rawTitle
             }
@@ -1300,6 +1300,10 @@ object AheadGraphAnalyzer {
           emptyCorridorReason = emptyReason,
           chunkCountPublished = chunkNum,
           chunk1Ms = stepTimings["chunk1"] ?: 0L,
+          mergedSameWay = passByScan.mergedSameWay,
+          mergedCollinear = passByScan.mergedCollinear,
+          excludedByClass = passByScan.excludedByClass,
+          unnamedKept = passByScan.unnamedKept,
         )
 
       return AheadAnalysisResult(
@@ -1349,6 +1353,10 @@ object AheadGraphAnalyzer {
         entries = chunk1Result.timelineEntries.filter { it.isPassByStreet },
         diagnostics = chunk1Result.bandDiagnostics,
         counts = chunk1Result.bandCounts,
+        mergedSameWay = chunk1Result.analysisHealth.mergedSameWay,
+        mergedCollinear = chunk1Result.analysisHealth.mergedCollinear,
+        excludedByClass = chunk1Result.analysisHealth.excludedByClass,
+        unnamedKept = chunk1Result.analysisHealth.unnamedKept,
       )
     if (traceLimit <= 600.0) {
       if (!chunk1Result.isPartialBudgetResult) {
@@ -1382,6 +1390,10 @@ object AheadGraphAnalyzer {
             entries = chunk2Res.timelineEntries.filter { it.isPassByStreet },
             diagnostics = chunk2Res.bandDiagnostics,
             counts = chunk2Res.bandCounts,
+            mergedSameWay = chunk2Res.analysisHealth.mergedSameWay,
+            mergedCollinear = chunk2Res.analysisHealth.mergedCollinear,
+            excludedByClass = chunk2Res.analysisHealth.excludedByClass,
+            unnamedKept = chunk2Res.analysisHealth.unnamedKept,
           )
         onChunkPublished.invoke(chunk2Res)
       }
@@ -1934,7 +1946,9 @@ object AheadGraphAnalyzer {
     if (mode == TravelMode.DRIVING && way.id != currentWayId) {
       val hw = way.tags.highway?.lowercase()
       val svc = way.tags.service?.lowercase()
-      if (hw == "service" && svc in IGNORED_DRIVING_SERVICES) {
+      // Named service links are real streets; only anonymous driveways/parking aisles are ignored.
+      val named = !way.tags.name.isNullOrBlank() || !way.tags.nameEn.isNullOrBlank() || !way.tags.nameAr.isNullOrBlank()
+      if (hw == "service" && svc in IGNORED_DRIVING_SERVICES && !named) {
         return false
       }
     }

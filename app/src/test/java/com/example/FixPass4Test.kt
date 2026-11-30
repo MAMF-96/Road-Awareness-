@@ -1,0 +1,265 @@
+package com.example
+
+import com.example.data.model.AheadTimelineEntry
+import com.example.data.model.BilingualName
+import com.example.data.model.BranchStatus
+import com.example.data.model.FeatureType
+import com.example.data.model.GeoPoint
+import com.example.data.model.LadderOrder
+import com.example.data.model.OsmNode
+import com.example.data.model.OsmTags
+import com.example.data.model.OsmWay
+import com.example.data.model.RoadCandidate
+import com.example.data.model.RoadGraph
+import com.example.data.model.TravelMode
+import com.example.domain.AheadGraphAnalyzer
+import com.example.domain.AheadTilePrefetchPlanner
+import com.example.data.model.RelativeDirection
+import com.example.data.model.RoadBranch
+import com.example.data.model.RoadFeature
+import com.example.domain.GeoMath
+import com.example.domain.PassByStreetDetector
+import com.example.domain.StreetLabelPlanner
+import com.example.ui.components.RoadLadderBuilder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class FixPass4Test {
+  private val origin = GeoPoint(30.0, 31.0)
+
+  private fun feature(index: Int, dist: Double, name: String, side: RelativeDirection = RelativeDirection.RIGHT): RoadFeature {
+    val anchor = GeoMath.offsetPoint(origin, 0.0, dist.coerceAtLeast(0.0))
+    return RoadFeature(
+      index = index,
+      type = FeatureType.T_JUNCTION,
+      distanceMeters = dist,
+      anchor = anchor,
+      anchorNodeId = 1000L + index,
+      incomingLocalPoints = emptyList(),
+      incomingWorldPoints = emptyList(),
+      outgoingMainLocalPoints = emptyList(),
+      outgoingMainWorldPoints = emptyList(),
+      branches =
+        listOf(
+          RoadBranch(
+            badgeId = "${index}B",
+            wayId = 500L + index,
+            name = BilingualName(arabic = null, english = name, ref = null),
+            leadsTo = null,
+            distanceMeters = dist,
+            status = BranchStatus.OPEN,
+            relativeDirection = side,
+            bearingDeltaDeg = if (side == RelativeDirection.LEFT) -90.0 else 90.0,
+            worldPoints = emptyList(),
+            localPoints = emptyList(),
+            osmTags = OsmTags(highway = "residential"),
+          ),
+        ),
+      osmTags = OsmTags(highway = "primary"),
+    )
+  }
+
+  // F: entries at [-30, 0, 4, 55, 120] -> first row 55 m, ascending, no "0 m" stack
+  @Test
+  fun ladder_dropsPassedAndTinyRows_firstRowIsNearestUpcoming() {
+    val dists = listOf(-30.0, 0.0, 4.0, 55.0, 120.0)
+    val feats = dists.mapIndexed { i, d -> feature(i + 1, d, "St ${i + 1}") }
+    val res =
+      RoadLadderBuilder.buildLadder(
+        features = feats,
+        timelineEntries = emptyList(),
+        selectedFeatureIndex = 1,
+        ladderOrder = LadderOrder.NEAREST_AT_TOP,
+      )
+    val rowDists = res.rows.filterNot { it.isLoadingContinues }.map { it.distanceMeters }
+    assertEquals(55.0, rowDists.first(), 0.01)
+    assertEquals(listOf(55.0, 120.0), rowDists)
+    assertEquals(rowDists.sorted(), rowDists)
+    assertEquals(1, res.droppedPassed)
+    assertEquals(2, res.sideMarks.size)
+    assertTrue("Nearest row must be selected", res.rows.first().isSelected)
+    assertFalse("No 0 m rows", rowDists.any { it < RoadLadderBuilder.SIDE_MARK_MAX_METERS })
+    assertTrue(RoadLadderBuilder.healthLine(res).startsWith("Ladder: first=St 4 @55, rows=2, dropped(passed)=1, sideMarks=2"))
+  }
+
+  // F: slow road alongside (start behind, end ahead) = ONE row positioned by END distance
+  @Test
+  fun ladder_slowRoadAlongside_oneRowAtEndDistance() {
+    fun slow(start: Double, end: Double, wayId: Long) =
+      AheadTimelineEntry(
+        featureIndex = null,
+        type = FeatureType.FRONTAGE_ROAD,
+        distanceMeters = start,
+        title = BilingualName(null, "Service Rd", null),
+        branchSummary = null,
+        status = BranchStatus.OPEN,
+        anchor = origin,
+        primaryWayId = wayId,
+        isPassByStreet = true,
+        passBySide = RelativeDirection.RIGHT,
+        isSlowRoadStretch = true,
+        slowRoadEndDistMeters = end,
+      )
+    val res =
+      RoadLadderBuilder.buildLadder(
+        features = listOf(feature(1, 300.0, "Far St")),
+        timelineEntries = listOf(slow(-40.0, 180.0, 77L), slow(-10.0, 200.0, 78L)),
+        selectedFeatureIndex = 1,
+        ladderOrder = LadderOrder.NEAREST_AT_TOP,
+      )
+    val slowRows = res.rows.filter { it.isSlowRoadStretch }
+    assertEquals(1, slowRows.size)
+    assertEquals(180.0, slowRows.first().distanceMeters, 0.01)
+    assertEquals(180.0, res.rows.first().distanceMeters, 0.01)
+    assertEquals(0, res.droppedPassed)
+  }
+
+  // F: passing a street removes it and the next becomes first
+  @Test
+  fun ladder_passingStreet_nextBecomesFirst() {
+    val before = RoadLadderBuilder.buildLadder(listOf(feature(1, 20.0, "A"), feature(2, 90.0, "B")), emptyList(), 1, LadderOrder.NEAREST_AT_TOP)
+    assertEquals(20.0, before.rows.first().distanceMeters, 0.01)
+    val after = RoadLadderBuilder.buildLadder(listOf(feature(1, -3.0, "A"), feature(2, 67.0, "B")), emptyList(), 1, LadderOrder.NEAREST_AT_TOP)
+    assertEquals(67.0, after.rows.first().distanceMeters, 0.01)
+    assertEquals(1, after.rows.size)
+  }
+
+  private fun pt(eastM: Double, northM: Double): GeoPoint =
+    GeoMath.offsetPoint(GeoMath.offsetPoint(origin, 0.0, northM), 90.0, eastM)
+
+  private fun buildGraph(ways: List<OsmWay>): RoadGraph {
+    val nodes = HashMap<Long, OsmNode>()
+    val nodeToWays = HashMap<Long, MutableList<Long>>()
+    val wayMap = HashMap<Long, OsmWay>()
+    for (w in ways) {
+      wayMap[w.id] = w
+      w.nodeIds.forEachIndexed { idx, nid ->
+        nodes.putIfAbsent(nid, OsmNode(nid, w.points[idx]))
+        val list = nodeToWays.getOrPut(nid) { mutableListOf() }
+        if (w.id !in list) list += w.id
+      }
+    }
+    return RoadGraph(
+      nodes = nodes,
+      ways = wayMap,
+      nodeToWays = nodeToWays,
+      fetchedAtMs = 1_000L,
+      fromCache = false,
+    )
+  }
+
+  // H-a: two perpendicular "Street X" 300 m apart -> two rows; 50 m apart but not same way/collinear -> still two
+  @Test
+  fun sameNameCrossStreets_notOverMerged() {
+    val main =
+      OsmWay(
+        id = 1L,
+        nodeIds = listOf(1L, 2L),
+        points = listOf(pt(0.0, 0.0), pt(0.0, 1500.0)),
+        tags = OsmTags(highway = "primary", nameEn = "Main Rd"),
+      )
+    fun cross(id: Long, north: Double) =
+      OsmWay(
+        id = id,
+        nodeIds = listOf(id * 10, id * 10 + 1),
+        points = listOf(pt(20.0, north), pt(140.0, north)),
+        tags = OsmTags(highway = "residential", nameEn = "Street X"),
+      )
+    val graph = buildGraph(listOf(main, cross(3L, 300.0), cross(4L, 600.0), cross(5L, 650.0)))
+    val matched =
+      RoadCandidate(
+        way = main,
+        name = BilingualName(null, "Main Rd", null),
+        confidence = 0.95,
+        lateralOffsetMeters = 0.0,
+        bearingDiffDeg = 0.0,
+        snappedPoint = pt(0.0, 10.0),
+        segmentIndex = 0,
+        forwardAlongWay = true,
+      )
+    val res =
+      AheadGraphAnalyzer.analyzeAheadDetailed(
+        graph = graph,
+        matched = matched,
+        mode = TravelMode.DRIVING,
+        speedMps = 15.0,
+        configuredHorizonMeters = 1500.0,
+      )
+    val streetX = res.timelineEntries.filter { it.isPassByStreet && it.title.english == "Street X" }
+    assertEquals("Each physical Street X must be kept (${streetX.map { it.distanceMeters.toInt() }})", 3, streetX.size)
+    val rows = RoadLadderBuilder.buildLadder(res.features, res.timelineEntries, 1, LadderOrder.NEAREST_AT_TOP).rows
+    val xRows = rows.count { r -> (r.leftBranches + r.rightBranches).any { it.name.english == "Street X" } }
+    assertEquals(3, xRows)
+    assertEquals(0, res.analysisHealth.mergedPairs)
+  }
+
+  @Test
+  fun collinearSegmentsOfSameStreet_areMerged() {
+    val a = OsmWay(10L, listOf(100L, 101L), listOf(pt(20.0, 300.0), pt(80.0, 300.0)), OsmTags(highway = "residential", nameEn = "Y"))
+    val b = OsmWay(11L, listOf(102L, 103L), listOf(pt(85.0, 305.0), pt(160.0, 305.0)), OsmTags(highway = "residential", nameEn = "Y"))
+    val far = OsmWay(12L, listOf(104L, 105L), listOf(pt(20.0, 400.0), pt(160.0, 400.0)), OsmTags(highway = "residential", nameEn = "Y"))
+    assertTrue(PassByStreetDetector.areCollinearSameDirection(a, b, 25.0))
+    assertFalse(PassByStreetDetector.areCollinearSameDirection(a, far, 25.0))
+  }
+
+  // H-c: prefetch planner returns border tile + tiles ahead along the last bearing
+  @Test
+  fun prefetchPlanner_plansTilesAhead() {
+    val corridor = listOf(pt(0.0, 0.0), pt(0.0, 800.0))
+    val keys = AheadTilePrefetchPlanner.keysAhead(corridor, loadedMeters = 800.0, requiredMeters = 3000.0)
+    assertTrue(keys.isNotEmpty())
+    assertEquals(AheadTilePrefetchPlanner.tileKey(pt(0.0, 800.0)), keys.first())
+    assertTrue(keys.all { it.startsWith("14_") })
+    assertTrue(AheadTilePrefetchPlanner.keysAhead(corridor, 3000.0, 3000.0).isEmpty())
+  }
+
+  // D: collision -> nearest wins, farther slides outward, then chip; never hidden; sides respected
+  @Test
+  fun labelPlacer_nearestWins_fartherShiftsThenChips() {
+    fun cand(id: String, y: Float, dist: Double, side: RelativeDirection = RelativeDirection.LEFT) =
+      StreetLabelPlanner.ScreenCandidate(
+        id = id, anchorX = 500f, anchorY = y, side = side,
+        width = 200f, height = 60f, chipWidth = 60f, chipHeight = 30f,
+        distanceMeters = dist, gapPx = 20f,
+      )
+    val res = StreetLabelPlanner.place(listOf(cand("a", 800f, 50.0), cand("b", 810f, 60.0), cand("c", 805f, 70.0), cand("d", 805f, 80.0), cand("e", 805f, 90.0), cand("r", 800f, 55.0, RelativeDirection.RIGHT)))
+    assertEquals(6, res.placements.size) // nothing hidden
+    val a = res.placements.first { it.id == "a" }
+    assertFalse(a.isChip)
+    assertEquals(0f, a.shiftedPx, 0.01f)
+    assertTrue("Left label sits left of the anchor", a.left + a.width <= 500f)
+    val r = res.placements.first { it.id == "r" }
+    assertTrue("Right label sits right of the anchor", r.left >= 500f)
+    assertTrue(res.collisions > 0)
+    assertTrue(res.chips >= 1)
+    assertTrue(res.placements.filterNot { it.isChip }.all { it.shiftedPx <= StreetLabelPlanner.MAX_LATERAL_SHIFT_PX })
+  }
+
+  @Test
+  fun labelPlanner_collect_excludesMainRoadAndPassedStreets() {
+    val passed = feature(1, -30.0, "Passed St")
+    val near = feature(2, -10.0, "Just Passed St")
+    val ahead = feature(3, 200.0, "Ahead St")
+    val main = ahead.copy(index = 4, anchorNodeId = 9999L, branches = ahead.branches.map { it.copy(wayId = 42L, isMainContinuation = true) })
+    val specs = StreetLabelPlanner.collect(listOf(passed, near, ahead, main), emptyList())
+    assertEquals(listOf(-10.0, 200.0), specs.map { it.distanceMeters })
+    assertFalse(specs.any { it.id.endsWith("_42") })
+  }
+
+  @Test
+  fun labelPlanner_capsFullLabels() {
+    val cands = (0 until 20).map { i ->
+      StreetLabelPlanner.ScreenCandidate("x$i", 500f, i * 200f, RelativeDirection.RIGHT, 100f, 40f, 40f, 20f, i * 10.0, 10f)
+    }
+    val res = StreetLabelPlanner.place(cands)
+    assertEquals(StreetLabelPlanner.MAX_FULL_LABELS, res.shown)
+    assertEquals(20 - StreetLabelPlanner.MAX_FULL_LABELS, res.chips)
+  }
+}

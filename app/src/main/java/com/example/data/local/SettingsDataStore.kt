@@ -17,6 +17,7 @@ import com.example.data.model.LandscapePanelSide
 import com.example.data.model.NameOrder
 import com.example.data.model.PanelStyle
 import com.example.data.model.QualitySetting
+import com.example.data.model.StreetDisplayMode
 import com.example.data.model.TestSpot
 import com.example.data.model.ThemePreference
 import com.example.data.model.TravelMode
@@ -70,7 +71,12 @@ data class UserSettings(
   val chaseTiltOverrideDeg: Double? = null,
   val chaseVehiclePosFraction: Double? = null,
   val chaseCurveLeanPercent: Int = 100,
-)
+  val streetDisplayMode: StreetDisplayMode = StreetDisplayMode.MAP_LABELS,
+  /** null = auto (off in portrait, on in landscape when space allows). */
+  val showSchematicOverride: Boolean? = null,
+) {
+  fun showSchematic(isLandscape: Boolean): Boolean = showSchematicOverride ?: isLandscape
+}
 
 class SettingsRepository(private val context: Context) {
   private val keyTheme = stringPreferencesKey("theme_preference")
@@ -114,6 +120,8 @@ class SettingsRepository(private val context: Context) {
   private val keyChaseTiltOverride = doublePreferencesKey("chase_tilt_override_deg")
   private val keyChaseVehiclePosFraction = doublePreferencesKey("chase_vehicle_pos_fraction")
   private val keyChaseCurveLeanPercent = androidx.datastore.preferences.core.intPreferencesKey("chase_curve_lean_percent")
+  private val keyStreetDisplayMode = stringPreferencesKey("street_display_mode")
+  private val keyShowSchematic = booleanPreferencesKey("show_schematic")
 
   val settingsFlow: Flow<UserSettings> =
     context.settingsDataStore.data.map { prefs ->
@@ -199,6 +207,10 @@ class SettingsRepository(private val context: Context) {
         chaseTiltOverrideDeg = rawTiltOverride,
         chaseVehiclePosFraction = rawVehiclePos,
         chaseCurveLeanPercent = (prefs[keyChaseCurveLeanPercent] ?: 100).coerceIn(0, 100),
+        streetDisplayMode =
+          runCatching { StreetDisplayMode.valueOf(prefs[keyStreetDisplayMode] ?: StreetDisplayMode.MAP_LABELS.name) }
+            .getOrDefault(StreetDisplayMode.MAP_LABELS),
+        showSchematicOverride = prefs[keyShowSchematic],
       )
     }
 
@@ -322,6 +334,14 @@ class SettingsRepository(private val context: Context) {
 
   suspend fun setLandmarksAheadEnabled(enabled: Boolean) {
     context.settingsDataStore.edit { it[keyLandmarksAheadEnabled] = enabled }
+  }
+
+  suspend fun setStreetDisplayMode(mode: StreetDisplayMode) {
+    context.settingsDataStore.edit { it[keyStreetDisplayMode] = mode.name }
+  }
+
+  suspend fun setShowSchematic(enabled: Boolean) {
+    context.settingsDataStore.edit { it[keyShowSchematic] = enabled }
   }
 
   suspend fun setLadderOrder(order: LadderOrder) {

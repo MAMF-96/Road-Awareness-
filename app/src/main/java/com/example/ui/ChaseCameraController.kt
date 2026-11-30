@@ -57,7 +57,9 @@ class ChaseCameraSmoother {
     val cleanHeading = normalizeAngleDeg(gpsHeadingDeg)
 
     if (!chaseCameraEnabled) {
-      val legacyTopRatio = if (isLandscape) 0.30 else 0.34
+      // Fix Pass 4 / E: user marker at ~30% from the bottom of the VISIBLE map area
+      // (padded area center sits at top + topRatio*V + (1 - topRatio)*V/2 => 0.40 -> 30% from bottom).
+      val legacyTopRatio = USER_MARKER_TOP_RATIO
       val legacyZoom =
         if (travelMode == TravelMode.DRIVING) {
           when {
@@ -69,7 +71,7 @@ class ChaseCameraSmoother {
           17.8
         }
       val legacyTilt = if (travelMode == TravelMode.DRIVING) 32.0 else 16.0
-      val legacyCone = if (travelMode == TravelMode.DRIVING) 85.0 else 38.0
+      val legacyCone = (if (travelMode == TravelMode.DRIVING) 85.0 else 38.0) * VISION_CONE_SCALE
 
       smoothedHeadingDeg = cleanHeading
       smoothedZoom = legacyZoom
@@ -147,11 +149,12 @@ class ChaseCameraSmoother {
       }
 
     val coneMeters =
-      if (travelMode == TravelMode.DRIVING) {
-        18.0 + (speedKmh / 100.0).coerceIn(0.0, 1.0) * 67.0
-      } else {
-        16.0 + (speedMps / 2.0).coerceIn(0.0, 1.0) * 22.0
-      }
+      VISION_CONE_SCALE *
+        if (travelMode == TravelMode.DRIVING) {
+          18.0 + (speedKmh / 100.0).coerceIn(0.0, 1.0) * 67.0
+        } else {
+          16.0 + (speedMps / 2.0).coerceIn(0.0, 1.0) * 22.0
+        }
 
     val presetTilt =
       if (travelMode == TravelMode.DRIVING) {
@@ -204,6 +207,8 @@ class ChaseCameraSmoother {
     const val CHASE_TOP_RATIO = 0.68 // Close default: 84% down free area height
     const val CHASE_PIN_MAX_DIST_METERS = 300.0
     const val MIN_EMIT_INTERVAL_MS = 67L // <= 15 Hz camera updates
+    const val USER_MARKER_TOP_RATIO = 0.40
+    const val VISION_CONE_SCALE = 0.60
 
     fun normalizeAngleDeg(deg: Double): Double {
       val m = deg % 360.0

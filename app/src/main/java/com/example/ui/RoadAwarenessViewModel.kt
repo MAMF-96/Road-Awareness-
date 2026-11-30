@@ -75,6 +75,7 @@ import com.example.data.remote.TileRoadGraphSource
 import com.example.data.remote.ValhallaRoutingService
 import com.example.data.repository.RoadGraphRepository
 import com.example.domain.AheadGraphAnalyzer
+import com.example.domain.AheadTilePrefetchPlanner
 import com.example.domain.ArabicTtsAnnouncer
 import com.example.domain.FeatureTracker
 import com.example.domain.GeoMath
@@ -165,6 +166,8 @@ data class RoadHudUiState(
   val featureCensus: List<FeatureCensusEntry> = emptyList(),
   val selectedFeatureIndex: Int = 1,
   val lookaheadMeters: Double = AppConfig.DRIVING_MIN_LOOKAHEAD_M,
+  /** True only while ahead tiles are actually being fetched (Fix Pass 4 / H-c). */
+  val isLoadingAhead: Boolean = false,
   val isDividedRoad: Boolean = false,
   val dividedRoadSeparationMeters: Double? = null,
   val dividedRoadSideOffsetMeters: Double? = null,
@@ -1457,6 +1460,16 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val loc = _uiState.value.location ?: return
     val snap = roadGraphRepository.currentSnapshot()
     if (snap.graph.ways.isNotEmpty()) runAnalysis(snap, loc, _uiState.value.travelMode)
+  }
+
+  fun setStreetDisplayMode(mode: com.example.data.model.StreetDisplayMode) {
+    _uiState.update { it.copy(settings = it.settings.copy(streetDisplayMode = mode)) }
+    viewModelScope.launch { settingsRepo.setStreetDisplayMode(mode) }
+  }
+
+  fun setShowSchematic(enabled: Boolean) {
+    _uiState.update { it.copy(settings = it.settings.copy(showSchematicOverride = enabled)) }
+    viewModelScope.launch { settingsRepo.setShowSchematic(enabled) }
   }
 
   fun setLadderOrder(order: LadderOrder) {
@@ -3089,7 +3102,20 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           ttsAnnouncer.speakIfNew("${first.effectiveDisplayType()}_${first.anchorNodeId}", label)
         }
         if (detailed?.horizonStoppedAtUnloadedBorder == true && detailed.loadingAheadTileKeys.isNotEmpty()) {
-          enqueueMissingAheadTiles(detailed.loadingAheadTileKeys.toSet(), snapshot, mode)
+          // Reached an unloaded tile border: request the next tiles immediately.
+          enqueueMissingAheadTiles(detailed.loadingAheadTileKeys.toSet(), snapshot, mode, force = true)
+        } else if (detailed != null) {
+          // Continuous prefetch along the traced path up to ~3 km ahead.
+          val required = minOf(_uiState.value.lookaheadMeters, AppConfig.AHEAD_PREFETCH_MAX_M)
+          if (detailed.loadedCorridorMeters + 50.0 < required && detailed.corridorWorldPoints.size >= 2) {
+            val keys =
+              AheadTilePrefetchPlanner.keysAhead(
+                corridor = detailed.corridorWorldPoints,
+                loadedMeters = detailed.loadedCorridorMeters,
+                requiredMeters = required,
+              )
+            enqueueMissingAheadTiles(keys, snapshot, mode)
+          }
         }
         if (detailed?.isPartialBudgetResult == true && budgetMs <= 160L && isActive) {
           delay(25L)
@@ -3102,11 +3128,13 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     missingKeys: Set<String>,
     snapshot: LocationSnapshot,
     mode: TravelMode,
+    force: Boolean = false,
   ) {
     if (missingKeys.isEmpty()) return
     val now = System.currentTimeMillis()
-    if (missingKeys == lastAheadPrefetchKeys && (now - lastAheadPrefetchAtMs) < 5_000L) return
-    if (aheadPrefetchJob?.isActive == true) return
+    if (!force && missingKeys == lastAheadPrefetchKeys && (now - lastAheadPrefetchAtMs) < 5_000L) return
+    // Only skip while a job for the same keys is already running; new border keys start right away.
+    if (aheadPrefetchJob?.isActive == true && lastAheadPrefetchKeys.containsAll(missingKeys)) return
     lastAheadPrefetchKeys = missingKeys
     lastAheadPrefetchAtMs = now
     aheadPrefetchJob =
@@ -3116,7 +3144,13 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             roadGraphRepository.isTileFreshInMemory(key, AppConfig.DATA_UPDATING_STALE_AGE_MS, now)
           }.toSet()
         if (uncached.isEmpty()) return@launch
-        val artifacts = tileDataSource.fetchMissingTileKeys(uncached, mode)
+        _uiState.update { it.copy(isLoadingAhead = true) }
+        val artifacts =
+          try {
+            tileDataSource.fetchMissingTileKeys(uncached, mode)
+          } finally {
+            _uiState.update { it.copy(isLoadingAhead = false) }
+          }
         if (artifacts.isNotEmpty()) {
           val updatedSnap = roadGraphRepository.upsertDecodedArtifacts(artifacts)
           val latestLoc = _uiState.value.location ?: snapshot

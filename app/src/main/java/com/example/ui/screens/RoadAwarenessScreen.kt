@@ -141,6 +141,11 @@ import dev.chrisbanes.haze.hazeSource
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.Info
 
 @Composable
 fun RoadAwarenessScreen(
@@ -382,6 +387,8 @@ fun RoadAwarenessScreen(
     onToggleShowMinorJunctions = { viewModel.setShowMinorJunctions(it) },
     onToggleLandmarksAhead = { viewModel.setLandmarksAheadEnabled(it) },
     onSelectLadderOrder = { viewModel.setLadderOrder(it) },
+    onSelectStreetDisplay = { viewModel.setStreetDisplayMode(it) },
+    onSetShowSchematic = { viewModel.setShowSchematic(it) },
     onToggleChaseCamera = { viewModel.setChaseCameraEnabled(it) },
     onSelectChaseCameraDistance = { viewModel.setChaseCameraDistance(it) },
     onOpenTuneCamera = { viewModel.openTuneCamera(true) },
@@ -537,6 +544,8 @@ fun RoadAwarenessScreenContent(
   onToggleShowMinorJunctions: (Boolean) -> Unit = {},
   onToggleLandmarksAhead: (Boolean) -> Unit = {},
   onSelectLadderOrder: (LadderOrder) -> Unit = {},
+  onSelectStreetDisplay: (com.example.data.model.StreetDisplayMode) -> Unit = {},
+  onSetShowSchematic: (Boolean) -> Unit = {},
   onToggleChaseCamera: (Boolean) -> Unit = {},
   onSelectChaseCameraDistance: (ChaseCameraDistance) -> Unit = {},
   onOpenTuneCamera: () -> Unit = {},
@@ -695,7 +704,9 @@ fun RoadAwarenessScreenContent(
         label = "landscapePanelSwap",
       )
 
-      val landscapePanelWidthDp = (totalWidth * 0.45f).coerceIn(320.dp, 560.dp)
+      // Fix Pass 4 / B: side panel <= 28% width (Ladder/Both: <= 38%); map edge-to-edge behind glass.
+      val panelWidthFraction = if (uiState.settings.streetDisplayMode.showsLadderPanel) 0.38f else 0.28f
+      val landscapePanelWidthDp = (totalWidth * panelWidthFraction).coerceIn(200.dp, 520.dp)
       val landscapePanelWidthPx = with(density) { landscapePanelWidthDp.toPx() }
       val panelLeftPosDp = safeLeftDp + 8.dp
       val panelRightPosDp = (totalWidth - safeRightDp - 8.dp - landscapePanelWidthDp).coerceAtLeast(safeLeftDp)
@@ -967,17 +978,15 @@ fun RoadAwarenessScreenContent(
                     )
                   }
 
-                  // Attribution chip at bottom-start of FREE area (always dark in both map styles)
-                  val narrowLandscapeAttr = !isTablet
-                  MapAttributionChip(
-                    narrow = narrowLandscapeAttr,
-                    onClick = { showAttributionDialog = true },
+                  // Attribution: tiny "i" icon at bottom-start of FREE area (Fix Pass 4)
+                  Box(
                     modifier =
                       Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 8.dp, bottom = safeBottomDp + 6.dp)
-                        .widthIn(max = if (narrowLandscapeAttr) 78.dp else 96.dp),
-                  )
+                        .padding(start = 8.dp, bottom = safeBottomDp + 6.dp),
+                  ) {
+                    AttributionInfoIcon(onClick = { showAttributionDialog = true })
+                  }
 
                   // Bottom Pill (3 icon buttons, 56dp), centered horizontally at bottom of FREE map area.
                   // Alpha animation via graphicsLayer only; stays mounted & clickable so first touch works even when faded.
@@ -1150,6 +1159,7 @@ fun RoadAwarenessScreenContent(
           onToggleOverview = onToggleOverview,
           windowWidthDp = winWidthDp,
           onOpenWholeRoad = { onOpenWholeRoad(true) },
+          onModeSelected = onModeSelected,
           modifier =
             Modifier
               .align(Alignment.TopCenter)
@@ -1161,46 +1171,8 @@ fun RoadAwarenessScreenContent(
               },
         )
 
-        // 4. Floating Status Strip directly BELOW the card over the map:
-        //    Left = status chips (only when true); Right = compact 44dp Driving|Walking capsule
-        val cardAndStripBottom = maxOf(cardBottomPx, stripBottomPx)
-        val stripTopDp = with(density) { (cardBottomPx + gap6Px).toDp() }
-        Row(
-          modifier =
-            Modifier
-              .align(Alignment.TopCenter)
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-              .padding(top = stripTopDp, start = 8.dp, end = 8.dp)
-              .let { if (isTablet) it.widthIn(max = 760.dp) else it }
-              .fillMaxWidth()
-              .onGloballyPositioned { coords ->
-                stripBottomPx = coords.boundsInRoot().bottom
-              },
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Box(
-            modifier =
-              Modifier
-                .weight(1f)
-                .padding(end = 6.dp),
-          ) {
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              FloatingStatusChipsStrip(
-                uiState = uiState,
-                onGrantLocationClick = onGrantLocationClick,
-              )
-            }
-          }
-          CompactModeSegmentedControl(
-            selectedMode = uiState.travelMode,
-            compactHeight = 48.dp,
-            onSelect = onModeSelected,
-          )
-        }
+        // 4. (Fix Pass 4) Status chips moved to the single bottom row; Driving/Walking toggle lives in the HUD row.
+        val cardAndStripBottom = cardBottomPx
 
         // 5. Optional Selected Saved Pin or Found-on-my-road callout floating below status strip
         val selectedPin = uiState.selectedPin
@@ -1261,37 +1233,42 @@ fun RoadAwarenessScreenContent(
           )
         }
 
-        // 6. Unobtrusive OSM & style provider attribution info control (always dark in both map styles)
-        val narrowPortraitAttribution = !isTablet
-        MapAttributionChip(
-          narrow = narrowPortraitAttribution,
-          onClick = { showAttributionDialog = true },
-          modifier =
-            Modifier
-              .align(Alignment.BottomStart)
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Start))
-              .padding(start = 6.dp, bottom = 10.dp)
-              .then(if (narrowPortraitAttribution) Modifier.widthIn(max = 78.dp) else Modifier),
-        )
-
-        // 7. Floating Bottom 3-Button Pill (graphicsLayer alpha fade only; always clickable on first touch)
-        val pillBottomGapDp = 10.dp
-        FloatingActionPill(
-          showLabels = isTablet,
-          isFollowingUser = uiState.isFollowingUser,
-          onSearchClick = { onOpenSearch(true) },
-          onRecenterClick = onRecenter,
-          onSettingsClick = { onOpenSettings(true) },
+        // 6 + 7. (Fix Pass 4 / B) ONE bottom row: tiny "i" attribution + status chips + controls (<= 56dp + inset).
+        Row(
           modifier =
             Modifier
               .align(Alignment.BottomCenter)
               .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-              .padding(bottom = pillBottomGapDp, start = 16.dp, end = 16.dp)
-              .graphicsLayer { alpha = pillAlpha }
+              .padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
+              .fillMaxWidth()
+              .heightIn(max = 56.dp)
               .onGloballyPositioned { coords ->
                 pillTopPx = coords.boundsInRoot().top
-              },
-        )
+              }
+              .testTag("bottom_status_controls_row"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          AttributionInfoIcon(onClick = { showAttributionDialog = true })
+          Row(
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            FloatingStatusChipsStrip(
+              uiState = uiState,
+              onGrantLocationClick = onGrantLocationClick,
+            )
+          }
+          FloatingActionPill(
+            showLabels = isTablet,
+            isFollowingUser = uiState.isFollowingUser,
+            onSearchClick = { onOpenSearch(true) },
+            onRecenterClick = onRecenter,
+            onSettingsClick = { onOpenSettings(true) },
+            modifier = Modifier.graphicsLayer { alpha = pillAlpha },
+          )
+        }
 
         // 7b. Portrait / Tablet floating Pins button + count badge at right edge above bottom pill
         if (uiState.savedPins.isNotEmpty()) {
@@ -1470,6 +1447,8 @@ fun RoadAwarenessScreenContent(
           onToggleShowMinorJunctions = onToggleShowMinorJunctions,
           onToggleLandmarksAhead = onToggleLandmarksAhead,
           onSelectLadderOrder = onSelectLadderOrder,
+          onSelectStreetDisplay = onSelectStreetDisplay,
+          onSetShowSchematic = onSetShowSchematic,
           onToggleChaseCamera = onToggleChaseCamera,
           onSelectChaseCameraDistance = onSelectChaseCameraDistance,
           onOpenTuneCamera = {
@@ -1555,11 +1534,30 @@ private fun FoundTargetOffScreenIndicator(
       )
       Text(
         text = stringResource(R.string.found_target_offscreen_format, distText),
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
       )
     }
+  }
+}
+
+/** Fix Pass 4: OSM attribution as a tiny "i" icon inside the bottom row. */
+@Composable
+private fun AttributionInfoIcon(onClick: () -> Unit) {
+  IconButton(
+    onClick = {
+      TouchTelemetry.recordControlHandled("map_attribution_button")
+      onClick()
+    },
+    modifier = Modifier.size(36.dp).testTag("map_attribution_button"),
+  ) {
+    Icon(
+      imageVector = Icons.Outlined.Info,
+      contentDescription = stringResource(R.string.map_attribution_info),
+      tint = Color.White.copy(alpha = 0.85f),
+      modifier = Modifier.size(20.dp),
+    )
   }
 }
 

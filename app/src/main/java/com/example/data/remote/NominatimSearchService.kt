@@ -13,6 +13,9 @@ import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,6 +41,7 @@ class NominatimSearchService(
       if (trimmed.isEmpty()) return@withContext Result.success(emptyList())
 
       try {
+        awaitRateLimit()
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
         // Bias viewbox (~0.35 deg around current position) without strictly bounding worldwide search
         val vb =
@@ -78,6 +82,18 @@ class NominatimSearchService(
     }
 
   companion object {
+    // Nominatim usage policy: absolute max 1 request/second per app.
+    private const val MIN_INTERVAL_MS = 1_100L
+    private val rateLock = Mutex()
+    @Volatile private var lastRequestAtMs = 0L
+
+    private suspend fun awaitRateLimit() =
+      rateLock.withLock {
+        val wait = lastRequestAtMs + MIN_INTERVAL_MS - System.currentTimeMillis()
+        if (wait > 0) delay(wait)
+        lastRequestAtMs = System.currentTimeMillis()
+      }
+
     private val ARABIC_REGEX = Regex("[\\u0600-\\u06FF]")
 
     fun parseNominatimJson(body: String, fallbackQuery: String): List<SearchPlaceResult> {

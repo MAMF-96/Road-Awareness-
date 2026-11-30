@@ -56,7 +56,7 @@
     <string name="branch_blocked_reason">اتجاه واحد معاكس</string>
     <string name="branch_unverified">غير متحقق</string>
     <string name="unknown_value">غير معروف</string>
-    <string name="unnamed_branch">شارع بلا اسم معروف</string>
+    <string name="unnamed_branch">شارع بلا اسم</string>
     <string name="leads_to_format">يؤدي إلى %1$s</string>
     <string name="leads_to_unknown">غير معروف</string>
     <string name="dir_left">يسار</string>
@@ -280,7 +280,7 @@
     <string name="ladder_you_here">أنت</string>
     <string name="ladder_continues_loading">الطريق مستمر (جارٍ التحميل)</string>
     <string name="ladder_ramp_to_format">منحدر إلى %1$s</string>
-    <string name="ladder_unnamed_street">شارع بلا اسم معروف</string>
+    <string name="ladder_unnamed_street">شارع بلا اسم</string>
     <string name="ladder_unknown_dest">غير معروف</string>
     <string name="settings_chase_camera_title">كاميرا المتابعة (منظور الشخص الثالث)</string>
     <string name="settings_chase_camera_sub">إمالة أقرب خلف المركبة مع استباق ناعم للمنعطفات</string>
@@ -344,4 +344,22 @@
     <string name="whole_road_show_minor">إظهار الفرعية</string>
     <string name="ladder_you_are_here">أنت هنا</string>
     <string name="ladder_updating">جارٍ التحديث…</string>
+
+    <!-- Fix Pass 4 -->
+    <string name="ladder_slow_road_ends_in">%1$s — ينتهي بعد %2$s</string>
+    <string name="settings_street_display">عرض الشوارع</string>
+    <string name="settings_street_display_sub">مكان إظهار أسماء الشوارع</string>
+    <string name="street_display_map_labels">على الخريطة</string>
+    <string name="street_display_ladder">قائمة الشوارع</string>
+    <string name="street_display_both">الاثنين</string>
+    <string name="settings_show_schematic">إظهار المخطط</string>
+    <string name="settings_show_schematic_sub">شريط رسم التقاطعات تحت العنوان</string>
+    <string name="hud_next">التالي</string>
+    <string name="hud_lr_counts">يسار %1$d · يمين %2$d</string>
+    <string name="hud_loading_ahead">جارٍ تحميل الطريق…</string>
+    <string name="hud_open_ladder">فتح قائمة الشوارع</string>
+    <string name="map_label_slow_lane">طريق جانبي</string>
+    <string name="map_attribution_info">مصادر بيانات الخريطة</string>
+    <string name="toggle_on">تشغيل</string>
+    <string name="toggle_off">إيقاف</string>
 </resources>

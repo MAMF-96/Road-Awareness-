@@ -7,8 +7,8 @@ package com.example.config
  */
 object AppConfig {
   // Replace CONTACT with your email or repository URL for compliant Overpass User-Agent identification
-  const val CONTACT = "https://github.com/road-awareness/android"
-  const val USER_AGENT = "RoadAwareness/1.0 ($CONTACT)"
+  const val CONTACT = "https://github.com/mamf-96/road-awareness-"
+  val USER_AGENT = "RoadAwareness/${com.example.BuildConfig.VERSION_NAME} ($CONTACT)"
 
   // Keyless MapLibre Style & Tile Fallback (used for both Light and runtime-generated Dark style)
   const val MAP_STYLE_LIGHT_URL = "https://tiles.openfreemap.org/styles/liberty"
@@ -83,6 +83,8 @@ object AppConfig {
   const val DRIVING_MIN_LOOKAHEAD_M = 1_000.0
   const val DRIVING_DEFAULT_HORIZON_M = 3_000.0
   const val DRIVING_MAX_LOOKAHEAD_M = 5_000.0
+  /** Fix Pass 4: tiles are prefetched continuously along the traced path up to this distance. */
+  const val AHEAD_PREFETCH_MAX_M = 3_000.0
   const val DRIVING_CORRIDOR_WIDTH_M = 300.0
   const val WALKING_LOOKAHEAD_M = 1_000.0
   const val WALKING_CORRIDOR_WIDTH_M = 200.0

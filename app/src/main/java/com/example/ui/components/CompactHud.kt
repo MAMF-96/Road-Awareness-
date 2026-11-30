@@ -1,0 +1,320 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MergeType
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.TurnLeft
+import androidx.compose.material.icons.filled.TurnRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.model.TravelMode
+import com.example.ui.RoadHudUiState
+
+/**
+ * Fix Pass 4 / B + C: thin top HUD.
+ * Line 1: road name "EN · AR" (+ small position arrow) + Driving/Walking toggle.
+ * Line 2: NEXT card (distance >= 24sp, side icon, nearest upcoming street >= 18sp) + "L n · R n" (next 500 m).
+ * Optional: 2-row ladder (Ladder/Both modes), schematic strip, pull-down handle (opens the full ladder sheet).
+ */
+@Composable
+internal fun CompactHudContent(
+  uiState: RoadHudUiState,
+  isLandscape: Boolean,
+  windowWidthDp: Int,
+  maxScreenHeight: Dp,
+  onSelectFeature: (Int) -> Unit,
+  onOpenWholeRoad: () -> Unit,
+  onOpenInspectorSpots: () -> Unit,
+  onModeSelected: ((TravelMode) -> Unit)?,
+  modifier: Modifier = Modifier,
+  emptyContent: @Composable () -> Unit = {},
+) {
+  val displayMode = uiState.settings.streetDisplayMode
+  val showLadderPanel = displayMode.showsLadderPanel
+  val showSchematic = uiState.settings.showSchematic(isLandscape)
+  val displayRoadCandidate = uiState.matchResult.primary ?: uiState.offRoadState.selectedCandidate?.candidate
+  val unit = uiState.effectiveUnitSystem
+  val nameOrder = LocalNameOrder.current
+
+  val ladder =
+    remember(uiState.features, uiState.timelineEntries, uiState.selectedFeatureIndex, uiState.horizonStoppedAtUnloadedBorder) {
+      RoadLadderBuilder.buildLadder(
+        features = uiState.features,
+        timelineEntries = uiState.timelineEntries,
+        selectedFeatureIndex = uiState.selectedFeatureIndex,
+        ladderOrder = com.example.data.model.LadderOrder.NEAREST_AT_TOP,
+        horizonStoppedAtUnloadedBorder = uiState.horizonStoppedAtUnloadedBorder,
+      )
+    }
+  val nextRow = ladder.rows.firstOrNull { !it.isLoadingContinues }
+  val (leftNear, rightNear) =
+    remember(ladder) {
+      var l = 0
+      var r = 0
+      for (row in ladder.rows) {
+        if (row.isLoadingContinues || row.distanceMeters > 500.0) continue
+        l += row.leftBranches.size
+        r += row.rightBranches.size
+      }
+      l to r
+    }
+
+  Column(
+    modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("compact_hud"),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    // Line 1: position arrow + "EN · AR" + Driving/Walking toggle (inside the HUD row)
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Default.Navigation,
+        contentDescription = stringResource(R.string.ladder_you_are_here),
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(16.dp),
+      )
+      HeaderRoadNameSlot(
+        uiState = uiState,
+        displayRoadCandidate = displayRoadCandidate,
+        maxArabicFontSize = 18.sp,
+        minArabicFontSize = 16.sp,
+        maxEnglishFontSize = 17.sp,
+        minEnglishFontSize = 16.sp,
+        onOpenInspectorSpots = onOpenInspectorSpots,
+        inline = true,
+        modifier = Modifier.weight(1f),
+      )
+      if (onModeSelected != null) {
+        CompactModeSegmentedControl(
+          selectedMode = uiState.travelMode,
+          compactHeight = 36.dp,
+          onSelect = onModeSelected,
+        )
+      }
+    }
+
+    // Line 2: NEXT card
+    if (nextRow != null) {
+      HudNextCard(
+        row = nextRow,
+        leftCount = leftNear,
+        rightCount = rightNear,
+        unitText = formatRoadDistance(nextRow.distanceMeters, unit),
+        nameText =
+          if (nextRow.isSlowRoadStretch) {
+            val side =
+              if (nextRow.leftBranches.isNotEmpty()) stringResource(R.string.ladder_slow_road_left)
+              else stringResource(R.string.ladder_slow_road_right)
+            side
+          } else {
+            val br = nextRow.leftBranches.firstOrNull() ?: nextRow.rightBranches.firstOrNull() ?: nextRow.aheadBranch
+            inlineBilingualName(br?.name?.takeIf { it.hasAny } ?: nextRow.centerName, nameOrder)
+          },
+        onClick = { nextRow.featureIndex?.let(onSelectFeature) },
+      )
+    } else {
+      emptyContent()
+    }
+
+    if (uiState.isLoadingAhead) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+        Text(
+          text = stringResource(R.string.hud_loading_ahead),
+          fontSize = 13.sp,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.testTag("hud_loading_ahead"),
+        )
+      }
+    }
+
+    if (showLadderPanel && ladder.rows.size > 1) {
+      RoadLadderSection(
+        features = uiState.features,
+        timelineEntries = uiState.timelineEntries,
+        selectedFeatureIndex = uiState.selectedFeatureIndex,
+        ladderOrder = uiState.settings.ladderOrder,
+        unitSystem = unit,
+        horizonStoppedAtUnloadedBorder = uiState.horizonStoppedAtUnloadedBorder,
+        compactMode = true,
+        onSelectFeature = onSelectFeature,
+        onExpandRequest = onOpenWholeRoad,
+        textSize = uiState.settings.ladderTextSize,
+        nameOrder = uiState.settings.nameOrder,
+        isLandscape = isLandscape,
+        windowWidthDp = windowWidthDp,
+        isUpdatingState = uiState.isLadderUpdatingState,
+        visibleRowCount = if (isLandscape) 4 else 2,
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+
+    if (showSchematic) {
+      val schematicFeature = uiState.selectedFeature ?: uiState.features.firstOrNull { it.distanceMeters >= 0.0 }
+      val stripMax = (maxScreenHeight * (if (isLandscape) 0.26f else 0.22f))
+      RoadSchematicCanvas(
+        feature = schematicFeature,
+        travelMode = uiState.travelMode,
+        offRoadState = uiState.offRoadState,
+        dividedRoadSideOffsetMeters = uiState.dividedRoadSideOffsetMeters,
+        modifier = Modifier.fillMaxWidth().heightIn(max = stripMax).height(minOf(stripMax, 140.dp)).testTag("hud_schematic_strip"),
+      )
+    }
+
+    HudPullHandle(onOpen = onOpenWholeRoad)
+  }
+}
+
+@Composable
+private fun HudNextCard(
+  row: RoadLadderRow,
+  leftCount: Int,
+  rightCount: Int,
+  unitText: String,
+  nameText: String,
+  onClick: () -> Unit,
+) {
+  val accent = MaterialTheme.colorScheme.primary
+  val icon =
+    when {
+      row.isSlowRoadStretch -> Icons.AutoMirrored.Filled.MergeType
+      row.leftBranches.isNotEmpty() -> Icons.Default.TurnLeft
+      row.rightBranches.isNotEmpty() -> Icons.Default.TurnRight
+      else -> Icons.Default.Navigation
+    }
+  val nextLabel = stringResource(R.string.hud_next)
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(10.dp))
+        .background(Color.White.copy(alpha = 0.08f))
+        .clickable(onClick = onClick)
+        .padding(horizontal = 6.dp, vertical = 4.dp)
+        .semantics { contentDescription = "$nextLabel $unitText $nameText" }
+        .testTag("hud_next_card"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = unitText,
+      fontSize = 24.sp,
+      lineHeight = 26.sp,
+      fontWeight = FontWeight.ExtraBold,
+      color = accent,
+      maxLines = 1,
+      softWrap = false,
+      modifier = Modifier.widthIn(min = 64.dp).testTag("hud_next_distance"),
+    )
+    Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+    Text(
+      text = nameText,
+      fontSize = 18.sp,
+      lineHeight = 21.sp,
+      fontWeight = FontWeight.Bold,
+      color = Color.White,
+      softWrap = true,
+      overflow = TextOverflow.Clip,
+      style = TextStyle(lineBreak = LineBreak.Simple),
+      modifier = Modifier.weight(1f).testTag("hud_next_name"),
+    )
+    if (leftCount + rightCount > 0) {
+      Text(
+        text = stringResource(R.string.hud_lr_counts, leftCount, rightCount),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Color.White.copy(alpha = 0.85f),
+        maxLines = 1,
+        softWrap = false,
+        modifier =
+          Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .testTag("hud_lr_chip"),
+      )
+    }
+  }
+}
+
+/** Slim pull-down handle: tap or drag down opens the full ladder sheet. */
+@Composable
+private fun HudPullHandle(onOpen: () -> Unit) {
+  var drag by remember { mutableFloatStateOf(0f) }
+  val label = stringResource(R.string.hud_open_ladder)
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(18.dp)
+        .clickable {
+          TouchTelemetry.recordControlHandled("hud_pull_handle")
+          onOpen()
+        }
+        .pointerInput(Unit) {
+          detectVerticalDragGestures(
+            onDragStart = { drag = 0f },
+            onDragEnd = {
+              if (drag > 18f) {
+                TouchTelemetry.recordControlHandled("hud_pull_handle")
+                onOpen()
+              }
+              drag = 0f
+            },
+            onDragCancel = { drag = 0f },
+            onVerticalDrag = { _, amount -> drag += amount },
+          )
+        }
+        .semantics { contentDescription = label }
+        .testTag("hud_pull_handle"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .size(width = 36.dp, height = 4.dp)
+          .clip(RoundedCornerShape(2.dp))
+          .background(Color.White.copy(alpha = 0.45f)),
+    )
+  }
+}

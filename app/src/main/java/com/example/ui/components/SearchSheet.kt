@@ -302,7 +302,7 @@ private fun SearchSheetContent(
         )
         Text(
           text = stringResource(R.string.search_moving_caution),
-          fontSize = 12.sp,
+          fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
           color = roadColors.unverifiedText,
         )
@@ -314,7 +314,7 @@ private fun SearchSheetContent(
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
           text = stringResource(R.string.search_recent_title),
-          fontSize = 12.sp,
+          fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -471,7 +471,7 @@ private fun FoundRelationBadge(
     }
   Text(
     text = label,
-    fontSize = 11.sp,
+    fontSize = 13.sp,
     fontWeight = FontWeight.Bold,
     color = RoadColors.PinPurple,
     modifier =
@@ -507,7 +507,7 @@ private fun EntryLegalityBadge(status: EntryLegalityStatus) {
     horizontalArrangement = Arrangement.spacedBy(3.dp),
   ) {
     Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(11.dp))
-    Text(text = label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
   }
 }
 
@@ -570,7 +570,7 @@ private fun SearchResultRow(
         ) {
           Text(
             text = place.placeType,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = RoadColors.PinPurple,
             modifier =
@@ -582,7 +582,7 @@ private fun SearchResultRow(
           if (!place.secondaryName.isNullOrBlank() && place.secondaryName != place.nameAr && place.secondaryName != place.nameEn) {
             Text(
               text = place.secondaryName,
-              fontSize = 12.sp,
+              fontSize = 13.sp,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
             )
@@ -634,7 +634,7 @@ private fun DistanceMetricColumn(
             } else {
               stringResource(R.string.distance_label_fastest)
             },
-          fontSize = 11.sp,
+          fontSize = 13.sp,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
@@ -1184,14 +1184,14 @@ private fun PinsSheetContent(
                     name = pin.toBilingualName(),
                     fallbackText = pin.primaryName,
                     arabicFontSize = 15.sp,
-                    englishFontSize = 12.sp,
+                    englishFontSize = 13.sp,
                     arabicWeight = FontWeight.SemiBold,
                     englishWeight = FontWeight.Medium,
                     maxLinesPerScript = 2,
                   )
                   Text(
                     text = pin.placeType,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = RoadColors.PinPurple,
                   )

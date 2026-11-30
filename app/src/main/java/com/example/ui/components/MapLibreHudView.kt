@@ -44,6 +44,9 @@ import com.example.data.model.TravelMode
 import com.example.data.remote.DarkMapStyleGenerator
 import com.example.data.remote.DebugNetworkSimulator
 import com.example.domain.GeoMath
+import com.example.domain.StreetLabelPlanner
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import com.example.ui.ChaseCameraPose
 import com.example.ui.ChaseCameraSmoother
 import com.example.ui.RoadHudUiState
@@ -246,6 +249,7 @@ private fun MapLibreHudViewInternal(
   var hasStarted by remember { mutableStateOf(false) }
   var hasResumed by remember { mutableStateOf(false) }
   var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
+  var cameraMoveTick by remember { mutableIntStateOf(0) }
   var cameraIdleTick by remember { mutableIntStateOf(0) }
   val chaseSmoother = remember { ChaseCameraSmoother() }
   var lastChasePose by remember { mutableStateOf<ChaseCameraPose?>(null) }
@@ -366,6 +370,10 @@ private fun MapLibreHudViewInternal(
 
       map.addOnCameraIdleListener {
         cameraIdleTick++
+      }
+      // Fix Pass 4 / D: map-anchored street labels follow every camera frame.
+      map.addOnCameraMoveListener {
+        cameraMoveTick++
       }
 
       map.addOnMapClickListener { latLng ->
@@ -963,11 +971,37 @@ private fun MapLibreHudViewInternal(
     currentOnFoundTargetOffScreenChange(offScreen)
   }
 
-  AndroidView(
-    factory = { mapView },
-    modifier = modifier.onSizeChanged { mapSizePx = it },
-    onRelease = { mv -> destroyMapViewSafely(mv) },
-  )
+  val labelSpecs =
+    remember(uiState.features, uiState.timelineEntries, uiState.lookaheadMeters) {
+      StreetLabelPlanner.collect(
+        features = uiState.features,
+        timelineEntries = uiState.timelineEntries,
+        horizonMeters = maxOf(uiState.lookaheadMeters, 3_000.0),
+      )
+    }
+  Box(modifier = modifier.onSizeChanged { mapSizePx = it }) {
+    AndroidView(
+      factory = { mapView },
+      modifier = Modifier.fillMaxSize(),
+      onRelease = { mv -> destroyMapViewSafely(mv) },
+    )
+    val labelMap = mapInstance
+    if (labelMap != null && uiState.settings.streetDisplayMode.showsMapLabels && !uiState.isOverviewMode) {
+      StreetLabelsOverlay(
+        map = labelMap,
+        cameraTick = cameraMoveTick,
+        specs = labelSpecs,
+        mapSize = mapSizePx,
+        padTopPx = cameraPaddingTopPx,
+        padBottomPx = cameraPaddingBottomPx,
+        padLeftPx = cameraPaddingLeftPx,
+        padRightPx = cameraPaddingRightPx,
+        unitSystem = uiState.effectiveUnitSystem,
+        nameOrder = uiState.settings.nameOrder,
+        onSelectFeature = { idx -> currentOnFeaturePinClick(idx) },
+      )
+    }
+  }
 }
 
 private fun setupHudLayers(style: Style) {
