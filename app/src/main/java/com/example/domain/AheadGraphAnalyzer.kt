@@ -176,6 +176,17 @@ object AheadGraphAnalyzer {
     }
   }
 
+  /**
+   * How far ahead streets are SHOWN (map signs, HUD L/R counts), scaled by speed:
+   * ~300 m at 20 km/h up to ~1 km at 90 km/h (driving); walking 200 m. Analysis horizon is separate.
+   */
+  fun computeDisplayRangeMeters(mode: TravelMode, speedMps: Double): Double {
+    if (mode == TravelMode.WALKING) return 200.0
+    val kmh = (speedMps * 3.6).coerceAtLeast(0.0)
+    val t = ((kmh - 20.0) / 70.0).coerceIn(0.0, 1.0)
+    return 300.0 + t * 700.0
+  }
+
   fun effectiveLayer(tags: OsmTags): Int {
     tags.layer?.trim()?.toIntOrNull()?.let { return it }
     if (tags.bridge != null && tags.bridge != "no") return 1

@@ -834,6 +834,14 @@ fun SettingsBottomSheet(
         }
       }
 
+      // Build identity: which code is actually running (version + git commit)
+      Text(
+        text = stringResource(R.string.settings_build_info, com.example.BuildConfig.VERSION_NAME, com.example.BuildConfig.VERSION_CODE, com.example.BuildConfig.GIT_SHA),
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().testTag("settings_build_info"),
+      )
+
       Spacer(modifier = Modifier.height(16.dp))
     }
   }

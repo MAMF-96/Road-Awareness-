@@ -362,4 +362,7 @@
     <string name="map_attribution_info">Map data attribution</string>
     <string name="toggle_on">On</string>
     <string name="toggle_off">Off</string>
+    <string name="settings_build_info">Version %1$s (%2$d) · build %3$s</string>
+    <string name="speed_limit_cd">Speed limit %1$d</string>
+    <string name="speed_limit_over_cd">Over the speed limit %1$d</string>
 </resources>

@@ -982,6 +982,7 @@ class RoadGraphRepository(
       barrier = ovTags.barrier ?: tileTags.barrier,
       noexit = ovTags.noexit ?: tileTags.noexit,
       military = ovTags.military ?: tileTags.military,
+      maxspeed = ovTags.maxspeed ?: tileTags.maxspeed,
     )
 
   companion object {
@@ -1119,6 +1120,7 @@ class RoadGraphRepository(
                 barrier = currentKept.tags.barrier ?: removed.tags.barrier,
                 noexit = currentKept.tags.noexit ?: removed.tags.noexit,
                 military = currentKept.tags.military ?: removed.tags.military,
+                maxspeed = currentKept.tags.maxspeed ?: removed.tags.maxspeed,
               )
             waysMut[oWay.id] = currentKept.copy(tags = mergedTags)
             wayAliases[other.id] = oWay.id

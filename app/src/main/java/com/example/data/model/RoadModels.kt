@@ -2,6 +2,7 @@ package com.example.data.model
 
 import androidx.compose.runtime.Immutable
 import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class TravelMode {
   DRIVING,
@@ -152,7 +153,13 @@ data class OsmTags(
   val barrier: String? = null,
   val noexit: String? = null,
   val military: String? = null,
+  /** Raw OSM maxspeed (e.g. "60", "40 mph"). Only present on Overpass data; vector tiles carry none. */
+  val maxspeed: String? = null,
 ) {
+  /** Posted limit in km/h, or null when absent/unparseable ("none", "signals", zone codes). */
+  val maxspeedKmh: Int?
+    get() = parseMaxspeedKmh(maxspeed)
+
   fun hasAnyTag(): Boolean =
     name != null ||
       nameAr != null ||
@@ -223,6 +230,7 @@ data class OsmTags(
     barrier?.let { put("barrier", it) }
     noexit?.let { put("noexit", it) }
     military?.let { put("military", it) }
+    maxspeed?.let { put("maxspeed", it) }
   }
 
   companion object {
@@ -251,7 +259,16 @@ data class OsmTags(
       "barrier",
       "noexit",
       "military",
+      "maxspeed",
     )
+
+    fun parseMaxspeedKmh(raw: String?): Int? {
+      val v = raw?.trim()?.lowercase(Locale.US) ?: return null
+      val m = Regex("""^(\d{1,3}(?:\.\d+)?)\s*(mph|km/h|kmh|kph)?$""").find(v) ?: return null
+      val num = m.groupValues[1].toDoubleOrNull() ?: return null
+      val kmh = if (m.groupValues[2] == "mph") num * 1.609344 else num
+      return kmh.roundToInt().takeIf { it in 5..200 }
+    }
 
     fun isAllowedKey(key: String): Boolean =
       key in ALLOWED_KEYS || (key.startsWith("name:") && key.length in 6..16)
@@ -290,6 +307,7 @@ data class OsmTags(
         barrier = raw["barrier"]?.takeIf { it.isNotBlank() },
         noexit = raw["noexit"]?.takeIf { it.isNotBlank() },
         military = raw["military"]?.takeIf { it.isNotBlank() },
+        maxspeed = raw["maxspeed"]?.takeIf { it.isNotBlank() },
       )
     }
   }

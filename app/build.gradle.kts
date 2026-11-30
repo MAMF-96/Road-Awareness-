@@ -20,6 +20,18 @@ android {
     versionName = "2.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Short git commit of this build (shown in Settings). Falls back when git is unavailable.
+    val gitSha =
+      (System.getenv("GITHUB_SHA")?.take(7)
+        ?: runCatching {
+          providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+            isIgnoreExitValue = true
+          }.standardOutput.asText.get().trim()
+        }.getOrNull())
+        ?.takeIf { it.isNotBlank() } ?: "unknown"
+    buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

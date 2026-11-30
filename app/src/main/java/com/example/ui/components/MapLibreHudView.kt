@@ -45,6 +45,8 @@ import com.example.data.remote.DarkMapStyleGenerator
 import com.example.data.remote.DebugNetworkSimulator
 import com.example.domain.GeoMath
 import com.example.domain.StreetLabelPlanner
+import com.example.domain.AheadGraphAnalyzer
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import com.example.ui.ChaseCameraPose
@@ -972,10 +974,15 @@ private fun MapLibreHudViewInternal(
   }
 
   val labelSpecs =
-    remember(uiState.features, uiState.timelineEntries) {
+    // Fix #5: display range follows speed (rounded to 50 m so it does not change every fix).
+    val displayRange =
+      (AheadGraphAnalyzer.computeDisplayRangeMeters(uiState.travelMode, uiState.location?.speedMps ?: 0.0) / 50.0)
+        .roundToInt() * 50.0
+    remember(uiState.features, uiState.timelineEntries, displayRange) {
       StreetLabelPlanner.collect(
         features = uiState.features,
         timelineEntries = uiState.timelineEntries,
+        maxMeters = displayRange,
       )
     }
   Box(modifier = modifier.onSizeChanged { mapSizePx = it }) {

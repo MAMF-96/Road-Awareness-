@@ -362,4 +362,7 @@
     <string name="map_attribution_info">مصادر بيانات الخريطة</string>
     <string name="toggle_on">تشغيل</string>
     <string name="toggle_off">إيقاف</string>
+    <string name="settings_build_info">الإصدار %1$s (%2$d) · build %3$s</string>
+    <string name="speed_limit_cd">الحد الأقصى للسرعة %1$d</string>
+    <string name="speed_limit_over_cd">تجاوزت الحد الأقصى للسرعة %1$d</string>
 </resources>

@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import kotlin.math.roundToInt
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -85,12 +88,13 @@ internal fun CompactHudContent(
       )
     }
   val nextRow = ladder.rows.firstOrNull { !it.isLoadingContinues }
+  val lrRange = com.example.domain.AheadGraphAnalyzer.computeDisplayRangeMeters(uiState.travelMode, uiState.location?.speedMps ?: 0.0)
   val (leftNear, rightNear) =
-    remember(ladder) {
+    remember(ladder, (lrRange / 100.0).toInt()) {
       var l = 0
       var r = 0
       for (row in ladder.rows) {
-        if (row.isLoadingContinues || row.distanceMeters > 500.0) continue
+        if (row.isLoadingContinues || row.distanceMeters > lrRange) continue
         l += row.leftBranches.size
         r += row.rightBranches.size
       }
@@ -124,6 +128,14 @@ internal fun CompactHudContent(
         inline = true,
         modifier = Modifier.weight(1f),
       )
+      val limitKmh = displayRoadCandidate?.way?.tags?.maxspeedKmh
+      if (limitKmh != null && uiState.travelMode == TravelMode.DRIVING) {
+        SpeedLimitBadge(
+          limitKmh = limitKmh,
+          speedKmh = (uiState.location?.speedMps ?: 0.0) * 3.6,
+          imperial = unit == com.example.data.model.UnitSystem.IMPERIAL,
+        )
+      }
       if (onModeSelected != null) {
         CompactModeSegmentedControl(
           selectedMode = uiState.travelMode,
@@ -318,3 +330,34 @@ private fun HudPullHandle(onOpen: () -> Unit) {
     )
   }
 }
+
+/** Fix #7: OSM maxspeed of the matched road; turns red when driving > limit + 5 km/h. */
+@Composable
+private fun SpeedLimitBadge(limitKmh: Int, speedKmh: Double, imperial: Boolean) {
+  val over = speedKmh > limitKmh + SPEED_LIMIT_TOLERANCE_KMH
+  val shown = if (imperial) (limitKmh / 1.609344).roundToInt() else limitKmh
+  val label = stringResource(if (over) R.string.speed_limit_over_cd else R.string.speed_limit_cd, shown)
+  val red = Color(0xFFD32F2F)
+  Box(
+    modifier =
+      Modifier
+        .size(38.dp)
+        .clip(CircleShape)
+        .background(if (over) red else Color.White)
+        .border(3.dp, red, CircleShape)
+        .semantics { contentDescription = label }
+        .testTag(if (over) "speed_limit_badge_over" else "speed_limit_badge"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = shown.toString(),
+      fontSize = 15.sp,
+      fontWeight = FontWeight.ExtraBold,
+      color = if (over) Color.White else Color.Black,
+      maxLines = 1,
+      softWrap = false,
+    )
+  }
+}
+
+const val SPEED_LIMIT_TOLERANCE_KMH = 5.0
