@@ -43,7 +43,9 @@ class RoadGraphEngineTest {
     assertEquals("شارع النيل", tagMap["name:ar"])
     assertEquals("M12", tagMap["ref"])
     assertEquals("yes", tagMap["oneway"])
-    assertFalse(tagMap.containsKey("maxspeed"))
+    // maxspeed is kept since the speed-limit badge (OSM maxspeed); unknown keys are still dropped.
+    assertEquals("80", tagMap["maxspeed"])
+    assertFalse(graph.nodes[2L]?.tags?.toDisplayMap()?.containsKey("secret_custom") ?: false)
     assertEquals("crossing", graph.nodes[2L]?.tags?.highway)
   }
 

@@ -12,7 +12,7 @@ on:
         default: ""
 
 concurrency:
-  group: android-ci-${{ github.sha }}
+  group: android-ci-${{ github.sha }}-${{ github.event_name }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 permissions:
