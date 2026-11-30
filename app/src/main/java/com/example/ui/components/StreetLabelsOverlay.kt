@@ -103,11 +103,13 @@ internal fun StreetLabelsOverlay(
   val slowGapPx = with(density) { 24.dp.toPx() }
   val iconPx = with(density) { 14.dp.toPx() }
   // Fixed distance slot ("888 m" / "8.8 km") so the box does not resize as distances count down.
+  val slotSampleShort = formatRoadDistance(888.0, unitSystem)
+  val slotSampleLong = formatRoadDistance(8_800.0, unitSystem)
   val distSlotPx =
-    remember(unitSystem, density) {
+    remember(slotSampleShort, slotSampleLong, density) {
       maxOf(
-        measurer.measure(formatRoadDistance(888.0, unitSystem), style = distStyle).size.width,
-        measurer.measure(formatRoadDistance(8_800.0, unitSystem), style = distStyle).size.width,
+        measurer.measure(slotSampleShort, style = distStyle).size.width,
+        measurer.measure(slotSampleLong, style = distStyle).size.width,
       ).toFloat()
     }
   val sepPx = with(density) { 6.dp.toPx() }

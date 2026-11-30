@@ -273,6 +273,7 @@ fun IllustrationPanel(
         onToggleOverview = onToggleOverview,
         windowWidthDp = windowWidthDp,
         onOpenWholeRoad = onOpenWholeRoad,
+        onModeSelected = onModeSelected,
       )
     }
   }
@@ -296,6 +297,7 @@ private fun PortraitAndTabletCardContent(
   onToggleOverview: () -> Unit,
   windowWidthDp: Int,
   onOpenWholeRoad: () -> Unit,
+  onModeSelected: ((com.example.data.model.TravelMode) -> Unit)? = null,
 ) {
   val offRoad = uiState.offRoadState
   val displayRoadCandidate = uiState.matchResult.primary ?: offRoad.selectedCandidate?.candidate
