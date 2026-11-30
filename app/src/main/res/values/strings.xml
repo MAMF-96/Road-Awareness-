@@ -368,4 +368,10 @@
     <string name="ladder_no_exit_for">No exit for %1$s</string>
     <string name="ladder_no_exit_loaded_range">No exit within loaded range</string>
     <string name="ladder_curve_angle">Curve %1$d°</string>
+    <string name="trip_history_title">Trip history</string>
+    <string name="trip_history_sub">Save the names of streets you drive on this phone only (no GPS trail)</string>
+    <string name="trip_history_empty">No trips recorded yet</string>
+    <string name="trip_history_clear">Clear history</string>
+    <string name="trip_history_show">Show history</string>
+    <string name="trip_history_hide">Hide history</string>
 </resources>

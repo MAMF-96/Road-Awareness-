@@ -168,6 +168,8 @@ data class RoadHudUiState(
   val lookaheadMeters: Double = AppConfig.DRIVING_MIN_LOOKAHEAD_M,
   /** True only while ahead tiles are actually being fetched (Fix Pass 4 / H-c). */
   val isLoadingAhead: Boolean = false,
+  /** Opt-in trip history (newest first). */
+  val tripHistory: List<com.example.data.local.TripHistoryEntry> = emptyList(),
   val isDividedRoad: Boolean = false,
   val dividedRoadSeparationMeters: Double? = null,
   val dividedRoadSideOffsetMeters: Double? = null,
@@ -353,10 +355,19 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   internal fun currentGraphSnapshot(): RoadGraphRepository.GraphSnapshot =
     roadGraphRepository.currentSnapshot()
 
+  private val tripHistoryStore =
+    com.example.data.local.TripHistoryStore(
+      java.io.File(application.filesDir, com.example.data.local.TripHistoryStore.FILE_NAME),
+    )
+
   init {
     viewModelScope.launch(Dispatchers.IO) {
       val summary = CrashDiagnostics.readLastExitSummary(getApplication())
       _uiState.update { it.copy(lastExitSummary = summary) }
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+      val history = tripHistoryStore.load()
+      _uiState.update { it.copy(tripHistory = history) }
     }
     viewModelScope.launch {
       TrackingForegroundService.stopRequests.collect {
@@ -1470,6 +1481,33 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   fun setShowSchematic(enabled: Boolean) {
     _uiState.update { it.copy(settings = it.settings.copy(showSchematicOverride = enabled)) }
     viewModelScope.launch { settingsRepo.setShowSchematic(enabled) }
+  }
+
+  fun setTripHistoryEnabled(enabled: Boolean) {
+    _uiState.update { it.copy(settings = it.settings.copy(tripHistoryEnabled = enabled)) }
+    viewModelScope.launch { settingsRepo.setTripHistoryEnabled(enabled) }
+  }
+
+  fun clearTripHistory() {
+    _uiState.update { it.copy(tripHistory = emptyList()) }
+    viewModelScope.launch(Dispatchers.IO) { tripHistoryStore.clear() }
+  }
+
+  /** Records the matched road when it changes (only when the user enabled trip history). */
+  private fun recordTripRoad(name: com.example.data.model.BilingualName?) {
+    if (name == null || !name.hasAny || !_uiState.value.settings.tripHistoryEnabled) return
+    val last = _uiState.value.tripHistory.firstOrNull()
+    if (last != null && last.nameEn == name.english && last.nameAr == name.arabic) return
+    val entry =
+      com.example.data.local.TripHistoryEntry(
+        nameEn = name.english ?: name.primaryText,
+        nameAr = name.arabic,
+        startedAtMs = System.currentTimeMillis(),
+      )
+    viewModelScope.launch(Dispatchers.IO) {
+      val updated = tripHistoryStore.append(entry)
+      _uiState.update { it.copy(tripHistory = updated) }
+    }
   }
 
   fun setLadderOrder(order: LadderOrder) {
@@ -3095,6 +3133,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         refreshPipelineDiagnostics(snap)
         rebuildDebugEdges(snap)
         scheduleLazyCensus(snap)
+        recordTripRoad(match.primary?.name)
 
         if (_uiState.value.settings.arabicTtsEnabled && features.isNotEmpty()) {
           val first = features.first()

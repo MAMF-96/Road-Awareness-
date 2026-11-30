@@ -3,4 +3,5 @@
      Database (saved pins) and DataStore settings stay included. -->
 <full-backup-content>
     <exclude domain="file" path="map_styles/" />
+        <exclude domain="file" path="trip_history.json" />
 </full-backup-content>

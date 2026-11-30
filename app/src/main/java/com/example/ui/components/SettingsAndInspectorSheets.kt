@@ -161,6 +161,8 @@ fun SettingsBottomSheet(
   onSelectLadderOrder: (LadderOrder) -> Unit = {},
   onSelectStreetDisplay: (com.example.data.model.StreetDisplayMode) -> Unit = {},
   onSetShowSchematic: (Boolean) -> Unit = {},
+  onToggleTripHistory: (Boolean) -> Unit = {},
+  onClearTripHistory: () -> Unit = {},
   onToggleChaseCamera: (Boolean) -> Unit = {},
   onSelectChaseCameraDistance: (ChaseCameraDistance) -> Unit = {},
   onOpenTuneCamera: () -> Unit = {},
@@ -833,6 +835,16 @@ fun SettingsBottomSheet(
           }
         }
       }
+
+      // Trip history (opt-in, device only): street names driven, separate from the HUD/ladder.
+      TripHistorySection(
+        enabled = uiState.settings.tripHistoryEnabled,
+        entries = uiState.tripHistory,
+        onToggle = onToggleTripHistory,
+        onClear = onClearTripHistory,
+      )
+
+      HorizontalDivider(color = roadColors.divider)
 
       // Build identity: which code is actually running (version + git commit)
       Text(

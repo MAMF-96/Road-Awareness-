@@ -74,6 +74,8 @@ data class UserSettings(
   val streetDisplayMode: StreetDisplayMode = StreetDisplayMode.MAP_LABELS,
   /** null = auto (off in portrait, on in landscape when space allows). */
   val showSchematicOverride: Boolean? = null,
+  /** Opt-in: record street names driven (device only, no GPS trail). */
+  val tripHistoryEnabled: Boolean = false,
 ) {
   fun showSchematic(isLandscape: Boolean): Boolean = showSchematicOverride ?: isLandscape
 }
@@ -122,6 +124,7 @@ class SettingsRepository(private val context: Context) {
   private val keyChaseCurveLeanPercent = androidx.datastore.preferences.core.intPreferencesKey("chase_curve_lean_percent")
   private val keyStreetDisplayMode = stringPreferencesKey("street_display_mode")
   private val keyShowSchematic = booleanPreferencesKey("show_schematic")
+  private val keyTripHistory = booleanPreferencesKey("trip_history_enabled")
 
   val settingsFlow: Flow<UserSettings> =
     context.settingsDataStore.data.map { prefs ->
@@ -211,6 +214,7 @@ class SettingsRepository(private val context: Context) {
           runCatching { StreetDisplayMode.valueOf(prefs[keyStreetDisplayMode] ?: StreetDisplayMode.MAP_LABELS.name) }
             .getOrDefault(StreetDisplayMode.MAP_LABELS),
         showSchematicOverride = prefs[keyShowSchematic],
+        tripHistoryEnabled = prefs[keyTripHistory] ?: false,
       )
     }
 
@@ -338,6 +342,10 @@ class SettingsRepository(private val context: Context) {
 
   suspend fun setStreetDisplayMode(mode: StreetDisplayMode) {
     context.settingsDataStore.edit { it[keyStreetDisplayMode] = mode.name }
+  }
+
+  suspend fun setTripHistoryEnabled(enabled: Boolean) {
+    context.settingsDataStore.edit { it[keyTripHistory] = enabled }
   }
 
   suspend fun setShowSchematic(enabled: Boolean) {

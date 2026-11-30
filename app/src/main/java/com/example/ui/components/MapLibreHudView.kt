@@ -973,11 +973,11 @@ private fun MapLibreHudViewInternal(
     currentOnFoundTargetOffScreenChange(offScreen)
   }
 
+  // Fix #5: display range follows speed (rounded to 50 m so it does not change every fix).
+  val displayRange =
+    (AheadGraphAnalyzer.computeDisplayRangeMeters(uiState.travelMode, uiState.location?.speedMps ?: 0.0) / 50.0)
+      .roundToInt() * 50.0
   val labelSpecs =
-    // Fix #5: display range follows speed (rounded to 50 m so it does not change every fix).
-    val displayRange =
-      (AheadGraphAnalyzer.computeDisplayRangeMeters(uiState.travelMode, uiState.location?.speedMps ?: 0.0) / 50.0)
-        .roundToInt() * 50.0
     remember(uiState.features, uiState.timelineEntries, displayRange) {
       StreetLabelPlanner.collect(
         features = uiState.features,

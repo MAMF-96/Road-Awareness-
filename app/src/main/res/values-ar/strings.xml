@@ -368,4 +368,10 @@
     <string name="ladder_no_exit_for">لا يوجد مخرج لمسافة %1$s</string>
     <string name="ladder_no_exit_loaded_range">لا يوجد مخرج في الجزء المحمّل</string>
     <string name="ladder_curve_angle">منحنى %1$d°</string>
+    <string name="trip_history_title">سجل الرحلات</string>
+    <string name="trip_history_sub">حفظ أسماء الشوارع اللي سقت فيها على الموبايل ده بس (من غير مسار GPS)</string>
+    <string name="trip_history_empty">مفيش رحلات متسجلة</string>
+    <string name="trip_history_clear">مسح السجل</string>
+    <string name="trip_history_show">عرض السجل</string>
+    <string name="trip_history_hide">إخفاء السجل</string>
 </resources>
