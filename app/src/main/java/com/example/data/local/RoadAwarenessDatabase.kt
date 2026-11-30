@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
   entities = [CorridorCacheEntity::class, TileCacheEntity::class, SavedPinEntity::class],
   version = 3,
-  exportSchema = false,
+  exportSchema = true,
 )
 abstract class RoadAwarenessDatabase : RoomDatabase() {
   abstract fun corridorCacheDao(): CorridorCacheDao
@@ -55,7 +55,10 @@ abstract class RoadAwarenessDatabase : RoomDatabase() {
                 "road_awareness_cache.db",
               )
               .addMigrations(MIGRATION_2_3)
-              .fallbackToDestructiveMigration(dropAllTables = true)
+              // Only pre-v2 installs are wiped. Every future version bump MUST add an explicit
+              // Migration so saved pins survive app updates.
+              .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
+              .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
               .build()
               .also { instance = it }
         }

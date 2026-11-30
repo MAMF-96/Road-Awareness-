@@ -7,8 +7,8 @@ package com.example.config
  */
 object AppConfig {
   // Replace CONTACT with your email or repository URL for compliant Overpass User-Agent identification
-  const val CONTACT = "https://github.com/road-awareness/android"
-  const val USER_AGENT = "RoadAwareness/1.0 ($CONTACT)"
+  const val CONTACT = "https://github.com/mamf-96/road-awareness-"
+  val USER_AGENT = "RoadAwareness/${com.example.BuildConfig.VERSION_NAME} ($CONTACT)"
 
   // Keyless MapLibre Style & Tile Fallback (used for both Light and runtime-generated Dark style)
   const val MAP_STYLE_LIGHT_URL = "https://tiles.openfreemap.org/styles/liberty"
