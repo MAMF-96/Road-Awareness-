@@ -27,6 +27,9 @@ jobs:
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
+        with:
+          # default also installs the removed "tools" package, which now fails
+          packages: platform-tools
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -63,6 +66,9 @@ jobs:
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
+        with:
+          # default also installs the removed "tools" package, which now fails
+          packages: platform-tools
 
       - uses: gradle/actions/setup-gradle@v4
         with:
