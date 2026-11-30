@@ -1,3 +1,4 @@
+import java.time.Duration
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 plugins {
@@ -86,7 +87,7 @@ android {
           events("started", "passed", "failed", "skipped")
           exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
-        it.timeout.set(java.time.Duration.ofMinutes(25))
+        it.timeout.set(Duration.ofMinutes(25))
       }
     }
   }
