@@ -141,852 +141,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SettingsBottomSheet(
-  uiState: RoadHudUiState,
-  onSelectTheme: (ThemePreference) -> Unit,
-  onSelectPanelStyle: (PanelStyle) -> Unit = {},
-  onToggleExperimentalBlur: (Boolean) -> Unit,
-  onToggleReduceTransparency: (Boolean) -> Unit,
-  onToggleArabicTts: (Boolean) -> Unit,
-  onToggleShowInspector: (Boolean) -> Unit,
-  onToggleMockMode: (Boolean) -> Unit,
-  onOfflineOverrideChange: (Boolean) -> Unit = {},
-  onSelectDeveloperOrientation: (DeveloperOrientation) -> Unit = {},
-  onSelectLandscapePanelSide: (LandscapePanelSide) -> Unit = {},
-  onSelectUnitPreference: (UnitPreference) -> Unit = {},
-  onSelectHorizon: (Double) -> Unit = {},
-  onToggleShowMinorJunctions: (Boolean) -> Unit = {},
-  onToggleLandmarksAhead: (Boolean) -> Unit = {},
-  onSelectLadderOrder: (LadderOrder) -> Unit = {},
-  onSelectStreetDisplay: (com.example.data.model.StreetDisplayMode) -> Unit = {},
-  onSetShowSchematic: (Boolean) -> Unit = {},
-  onToggleTripHistory: (Boolean) -> Unit = {},
-  onClearTripHistory: () -> Unit = {},
-  onToggleChaseCamera: (Boolean) -> Unit = {},
-  onSelectChaseCameraDistance: (ChaseCameraDistance) -> Unit = {},
-  onOpenTuneCamera: () -> Unit = {},
-  onTogglePerformanceMode: (Boolean) -> Unit = {},
-  onSelectQualitySetting: (QualitySetting) -> Unit = {},
-  onToggleKeepScreenOn: (Boolean) -> Unit = {},
-  onToggleBackgroundTracking: (Boolean) -> Unit = {},
-  onSelectLadderTextSize: (LadderTextSize) -> Unit = {},
-  onSelectNameOrder: (NameOrder) -> Unit = {},
-  onToggleShowDataSourceChips: (Boolean) -> Unit = {},
-  onToggleShowGraphEdges: (Boolean) -> Unit = {},
-  onResetDebugOverrides: () -> Unit,
-  onClearCache: () -> Unit,
-  onDismiss: () -> Unit,
-) {
-  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  val roadColors = LocalRoadColors.current
-  val layoutDir = LocalLayoutDirection.current
-  val effectiveLandscapeSide =
-    uiState.settings.landscapePanelSide
-      ?: if (layoutDir == LayoutDirection.Rtl) LandscapePanelSide.RIGHT else LandscapePanelSide.LEFT
-
-  ModalBottomSheet(
-    onDismissRequest = onDismiss,
-    sheetState = sheetState,
-    containerColor = if (roadColors.isDark) BottomSheetDefaults.ContainerColor else GlassTokens.LightSolidSurface,
-  ) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 20.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-      Text(
-        text = stringResource(R.string.settings_title),
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-      )
-
-      // Appearance: Theme + Experimental Glass Blur + Reduce Transparency
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = stringResource(R.string.settings_theme),
-          fontSize = 16.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.theme_auto),
-            selected = uiState.settings.themePreference == ThemePreference.AUTO,
-            onClick = { onSelectTheme(ThemePreference.AUTO) },
-            modifier = Modifier.weight(1f).testTag("theme_auto_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.theme_light),
-            selected = uiState.settings.themePreference == ThemePreference.LIGHT,
-            onClick = { onSelectTheme(ThemePreference.LIGHT) },
-            modifier = Modifier.weight(1f).testTag("theme_light_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.theme_dark),
-            selected = uiState.settings.themePreference == ThemePreference.DARK,
-            onClick = { onSelectTheme(ThemePreference.DARK) },
-            modifier = Modifier.weight(1f).testTag("theme_dark_chip"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_panel_style),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.panel_style_always_dark),
-            selected = uiState.settings.panelStyle == PanelStyle.ALWAYS_DARK,
-            onClick = { onSelectPanelStyle(PanelStyle.ALWAYS_DARK) },
-            modifier = Modifier.weight(1f).testTag("panel_style_always_dark_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.panel_style_follow_map),
-            selected = uiState.settings.panelStyle == PanelStyle.FOLLOW_MAP,
-            onClick = { onSelectPanelStyle(PanelStyle.FOLLOW_MAP) },
-            modifier = Modifier.weight(1f).testTag("panel_style_follow_map_chip"),
-          )
-        }
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_glass_blur_title),
-          subtitle = stringResource(R.string.settings_glass_blur_subtitle),
-          checked = uiState.settings.experimentalBlurEnabled,
-          onCheckedChange = onToggleExperimentalBlur,
-          switchTestTag = "experimental_blur_switch",
-        )
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_reduce_transparency_title),
-          subtitle = stringResource(R.string.settings_reduce_transparency_subtitle),
-          checked = uiState.settings.reduceTransparencyEnabled,
-          onCheckedChange = onToggleReduceTransparency,
-          switchTestTag = "reduce_transparency_switch",
-        )
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_chase_camera_title),
-          subtitle = stringResource(R.string.settings_chase_camera_sub),
-          checked = uiState.settings.chaseCameraEnabled,
-          onCheckedChange = onToggleChaseCamera,
-          switchTestTag = "chase_camera_switch",
-        )
-
-        Text(
-          text = stringResource(R.string.settings_camera_distance),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color =
-            if (uiState.settings.chaseCameraEnabled) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            ThemeOptionChip(
-              label = stringResource(R.string.camera_dist_very_close),
-              selected = uiState.settings.chaseCameraDistance == ChaseCameraDistance.VERY_CLOSE,
-              enabled = uiState.settings.chaseCameraEnabled,
-              onClick = { onSelectChaseCameraDistance(ChaseCameraDistance.VERY_CLOSE) },
-              modifier = Modifier.weight(1f).testTag("chase_dist_very_close"),
-            )
-            ThemeOptionChip(
-              label = stringResource(R.string.camera_dist_close),
-              selected = uiState.settings.chaseCameraDistance == ChaseCameraDistance.CLOSE,
-              enabled = uiState.settings.chaseCameraEnabled,
-              onClick = { onSelectChaseCameraDistance(ChaseCameraDistance.CLOSE) },
-              modifier = Modifier.weight(1f).testTag("chase_dist_close"),
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            ThemeOptionChip(
-              label = stringResource(R.string.camera_dist_normal),
-              selected = uiState.settings.chaseCameraDistance == ChaseCameraDistance.NORMAL,
-              enabled = uiState.settings.chaseCameraEnabled,
-              onClick = { onSelectChaseCameraDistance(ChaseCameraDistance.NORMAL) },
-              modifier = Modifier.weight(1f).testTag("chase_dist_normal"),
-            )
-            ThemeOptionChip(
-              label = stringResource(R.string.camera_dist_far),
-              selected = uiState.settings.chaseCameraDistance == ChaseCameraDistance.FAR,
-              enabled = uiState.settings.chaseCameraEnabled,
-              onClick = { onSelectChaseCameraDistance(ChaseCameraDistance.FAR) },
-              modifier = Modifier.weight(1f).testTag("chase_dist_far"),
-            )
-          }
-        }
-
-        val tuneInteraction = rememberPressHapticInteractionSource()
-        OutlinedButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("tune_camera_button")
-            onOpenTuneCamera()
-          },
-          enabled = uiState.settings.chaseCameraEnabled,
-          interactionSource = tuneInteraction,
-          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("tune_camera_button"),
-        ) {
-          Row(
-            modifier = Modifier.innerPressScale(tuneInteraction),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(text = stringResource(R.string.action_tune_camera))
-          }
-        }
-
-        Text(
-          text = stringResource(R.string.settings_quality_label),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.quality_auto),
-            selected = uiState.settings.qualitySetting == QualitySetting.AUTO,
-            onClick = { onSelectQualitySetting(QualitySetting.AUTO) },
-            modifier = Modifier.weight(1f).testTag("quality_auto_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.quality_high),
-            selected = uiState.settings.qualitySetting == QualitySetting.HIGH,
-            onClick = { onSelectQualitySetting(QualitySetting.HIGH) },
-            modifier = Modifier.weight(1f).testTag("quality_high_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.quality_low),
-            selected = uiState.settings.qualitySetting == QualitySetting.LOW,
-            onClick = { onSelectQualitySetting(QualitySetting.LOW) },
-            modifier = Modifier.weight(1f).testTag("quality_low_chip"),
-          )
-        }
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_performance_mode),
-          subtitle = stringResource(R.string.settings_performance_mode_sub),
-          checked = uiState.settings.performanceModeEnabled,
-          onCheckedChange = onTogglePerformanceMode,
-          switchTestTag = "performance_mode_switch",
-        )
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_keep_screen_on),
-          subtitle = stringResource(R.string.settings_keep_screen_on_sub),
-          checked = uiState.settings.keepScreenOn,
-          onCheckedChange = onToggleKeepScreenOn,
-          switchTestTag = "keep_screen_on_switch",
-        )
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_background_tracking),
-          subtitle = stringResource(R.string.settings_background_tracking_sub),
-          checked = uiState.settings.backgroundTrackingWhileDriving,
-          onCheckedChange = onToggleBackgroundTracking,
-          switchTestTag = "background_tracking_switch",
-        )
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Units: Auto / Metric / Imperial
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = stringResource(R.string.settings_units),
-          fontSize = 16.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.units_auto),
-            selected = uiState.settings.unitPreference == UnitPreference.AUTO,
-            onClick = { onSelectUnitPreference(UnitPreference.AUTO) },
-            modifier = Modifier.weight(1f).testTag("units_auto_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.units_metric),
-            selected = uiState.settings.unitPreference == UnitPreference.METRIC,
-            onClick = { onSelectUnitPreference(UnitPreference.METRIC) },
-            modifier = Modifier.weight(1f).testTag("units_metric_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.units_imperial),
-            selected = uiState.settings.unitPreference == UnitPreference.IMPERIAL,
-            onClick = { onSelectUnitPreference(UnitPreference.IMPERIAL) },
-            modifier = Modifier.weight(1f).testTag("units_imperial_chip"),
-          )
-        }
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Road-ahead horizon (1 / 2 / 3 / 5 km) + minor junctions + landmarks ahead
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = stringResource(R.string.settings_horizon),
-          fontSize = 16.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          listOf(1000.0, 2000.0, 3000.0, 5000.0).forEach { meters ->
-            val kmInt = (meters / 1000.0).toInt()
-            val selected = kotlin.math.abs(uiState.settings.horizonDistanceMeters - meters) < 100.0
-            ThemeOptionChip(
-              label = formatRoadDistance(meters, uiState.effectiveUnitSystem),
-              selected = selected,
-              onClick = { onSelectHorizon(meters) },
-              modifier = Modifier.weight(1f).testTag("horizon_option_${kmInt}km"),
-            )
-          }
-        }
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_show_minor_junctions),
-          subtitle = stringResource(R.string.settings_show_minor_junctions_sub),
-          checked = uiState.settings.showMinorJunctions,
-          onCheckedChange = onToggleShowMinorJunctions,
-          switchTestTag = "show_minor_junctions_switch",
-        )
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_landmarks_ahead),
-          subtitle = stringResource(R.string.settings_landmarks_ahead_sub),
-          checked = uiState.settings.landmarksAheadEnabled,
-          onCheckedChange = onToggleLandmarksAhead,
-          switchTestTag = "landmarks_ahead_switch",
-        )
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Layout: Landscape panel side (Left / Right)
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = stringResource(R.string.settings_layout_title),
-          fontSize = 16.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-          text = stringResource(R.string.settings_landscape_panel_side),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.side_left),
-            selected = effectiveLandscapeSide == LandscapePanelSide.LEFT,
-            onClick = { onSelectLandscapePanelSide(LandscapePanelSide.LEFT) },
-            modifier = Modifier.weight(1f).testTag("layout_side_left"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.side_right),
-            selected = effectiveLandscapeSide == LandscapePanelSide.RIGHT,
-            onClick = { onSelectLandscapePanelSide(LandscapePanelSide.RIGHT) },
-            modifier = Modifier.weight(1f).testTag("layout_side_right"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_street_display),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          val sdm = uiState.settings.streetDisplayMode
-          ThemeOptionChip(
-            label = stringResource(R.string.street_display_map_labels),
-            selected = sdm == com.example.data.model.StreetDisplayMode.MAP_LABELS,
-            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.MAP_LABELS) },
-            modifier = Modifier.weight(1f).testTag("street_display_map"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.street_display_ladder),
-            selected = sdm == com.example.data.model.StreetDisplayMode.LADDER,
-            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.LADDER) },
-            modifier = Modifier.weight(1f).testTag("street_display_ladder"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.street_display_both),
-            selected = sdm == com.example.data.model.StreetDisplayMode.BOTH,
-            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.BOTH) },
-            modifier = Modifier.weight(1f).testTag("street_display_both"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_show_schematic),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          val cfg = LocalConfiguration.current
-          val schematicOn = uiState.settings.showSchematic(isLandscape = cfg.screenWidthDp > cfg.screenHeightDp)
-          ThemeOptionChip(
-            label = stringResource(R.string.toggle_on),
-            selected = schematicOn,
-            onClick = { onSetShowSchematic(true) },
-            modifier = Modifier.weight(1f).testTag("show_schematic_on"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.toggle_off),
-            selected = !schematicOn,
-            onClick = { onSetShowSchematic(false) },
-            modifier = Modifier.weight(1f).testTag("show_schematic_off"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.ladder_order_label),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.ladder_nearest_bottom),
-            selected = uiState.settings.ladderOrder == LadderOrder.NEAREST_AT_BOTTOM,
-            onClick = { onSelectLadderOrder(LadderOrder.NEAREST_AT_BOTTOM) },
-            modifier = Modifier.weight(1f).testTag("ladder_order_bottom"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.ladder_nearest_top),
-            selected = uiState.settings.ladderOrder == LadderOrder.NEAREST_AT_TOP,
-            onClick = { onSelectLadderOrder(LadderOrder.NEAREST_AT_TOP) },
-            modifier = Modifier.weight(1f).testTag("ladder_order_top"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_ladder_text_size),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.text_size_normal),
-            selected = uiState.settings.ladderTextSize == LadderTextSize.NORMAL,
-            onClick = { onSelectLadderTextSize(LadderTextSize.NORMAL) },
-            modifier = Modifier.weight(1f).testTag("ladder_text_normal"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.text_size_large),
-            selected = uiState.settings.ladderTextSize == LadderTextSize.LARGE,
-            onClick = { onSelectLadderTextSize(LadderTextSize.LARGE) },
-            modifier = Modifier.weight(1f).testTag("ladder_text_large"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.text_size_extra_large),
-            selected = uiState.settings.ladderTextSize == LadderTextSize.EXTRA_LARGE,
-            onClick = { onSelectLadderTextSize(LadderTextSize.EXTRA_LARGE) },
-            modifier = Modifier.weight(1f).testTag("ladder_text_xl"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_name_order),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.name_order_auto),
-            selected = uiState.settings.nameOrder == NameOrder.AUTO,
-            onClick = { onSelectNameOrder(NameOrder.AUTO) },
-            modifier = Modifier.weight(1f).testTag("name_order_auto"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.name_order_ar_first),
-            selected = uiState.settings.nameOrder == NameOrder.ARABIC_FIRST,
-            onClick = { onSelectNameOrder(NameOrder.ARABIC_FIRST) },
-            modifier = Modifier.weight(1f).testTag("name_order_ar"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.name_order_en_first),
-            selected = uiState.settings.nameOrder == NameOrder.ENGLISH_FIRST,
-            onClick = { onSelectNameOrder(NameOrder.ENGLISH_FIRST) },
-            modifier = Modifier.weight(1f).testTag("name_order_en"),
-          )
-        }
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Optional Arabic TTS (Default OFF)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = stringResource(R.string.settings_tts_title),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
-          Text(
-            text = stringResource(R.string.settings_tts_subtitle),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        val ttsInteraction = rememberPressHapticInteractionSource()
-        Switch(
-          checked = uiState.settings.arabicTtsEnabled,
-          onCheckedChange = {
-            TouchTelemetry.recordControlHandled("tts_switch")
-            onToggleArabicTts(it)
-          },
-          interactionSource = ttsInteraction,
-          modifier = Modifier.testTag("tts_switch"),
-        )
-      }
-
-      // Debug-only Developer section (not compiled into release UI)
-      if (BuildConfig.DEBUG) {
-        HorizontalDivider(color = roadColors.divider)
-
-        Column(
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.testTag("settings_developer_section"),
-        ) {
-          Text(
-            text = stringResource(R.string.settings_developer_title),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.settings_show_inspector),
-            subtitle = stringResource(R.string.settings_inspector_subtitle),
-            checked = uiState.isInspectorOpen,
-            onCheckedChange = onToggleShowInspector,
-            switchTestTag = "show_inspector_switch",
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.settings_mock_mode),
-            subtitle = null,
-            checked = uiState.isMockModeActive,
-            onCheckedChange = onToggleMockMode,
-            switchTestTag = "mock_mode_switch",
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.settings_offline_mode),
-            subtitle = null,
-            checked = uiState.debugOffline,
-            onCheckedChange = onOfflineOverrideChange,
-            switchTestTag = "settings_offline_switch",
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.inspector_show_graph_edges),
-            subtitle = null,
-            checked = uiState.settings.showGraphEdges,
-            onCheckedChange = onToggleShowGraphEdges,
-            switchTestTag = "inspector_show_graph_edges",
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.settings_show_data_source_chips),
-            subtitle = null,
-            checked = uiState.settings.showDataSourceChips,
-            onCheckedChange = onToggleShowDataSourceChips,
-            switchTestTag = "show_data_source_chips_switch",
-          )
-
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-              text = stringResource(R.string.settings_dev_orientation),
-              fontSize = 14.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              ThemeOptionChip(
-                label = stringResource(R.string.orientation_auto),
-                selected = uiState.settings.developerOrientation == DeveloperOrientation.AUTO,
-                onClick = { onSelectDeveloperOrientation(DeveloperOrientation.AUTO) },
-                modifier = Modifier.weight(1f).testTag("dev_orientation_auto"),
-              )
-              ThemeOptionChip(
-                label = stringResource(R.string.orientation_landscape),
-                selected = uiState.settings.developerOrientation == DeveloperOrientation.LANDSCAPE,
-                onClick = { onSelectDeveloperOrientation(DeveloperOrientation.LANDSCAPE) },
-                modifier = Modifier.weight(1f).testTag("dev_orientation_landscape"),
-              )
-              ThemeOptionChip(
-                label = stringResource(R.string.orientation_portrait),
-                selected = uiState.settings.developerOrientation == DeveloperOrientation.PORTRAIT,
-                onClick = { onSelectDeveloperOrientation(DeveloperOrientation.PORTRAIT) },
-                modifier = Modifier.weight(1f).testTag("dev_orientation_portrait"),
-              )
-            }
-          }
-
-          val resetInteraction = rememberPressHapticInteractionSource()
-          OutlinedButton(
-            onClick = {
-              TouchTelemetry.recordControlHandled("reset_overrides_button")
-              onResetDebugOverrides()
-            },
-            enabled = uiState.hasAnyDebugOverride,
-            interactionSource = resetInteraction,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reset_overrides_button"),
-          ) {
-            Text(
-              text = stringResource(R.string.settings_reset_overrides),
-              modifier = Modifier.innerPressScale(resetInteraction),
-            )
-          }
-        }
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Cache clear
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = formatCacheStatsText(uiState),
-          fontSize = 13.sp,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("settings_cache_stats"),
-        )
-        val clearCacheInteraction = rememberPressHapticInteractionSource()
-        OutlinedButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("clear_cache_button")
-            onClearCache()
-          },
-          interactionSource = clearCacheInteraction,
-          modifier = Modifier.heightIn(min = 48.dp).testTag("clear_cache_button"),
-        ) {
-          Row(
-            modifier = Modifier.innerPressScale(clearCacheInteraction),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(Icons.Default.DeleteSweep, contentDescription = null)
-            Text(
-              text = stringResource(R.string.settings_clear_cache),
-              modifier = Modifier.padding(start = 6.dp),
-            )
-          }
-        }
-      }
-
-      // Trip history (opt-in, device only): street names driven, separate from the HUD/ladder.
-      TripHistorySection(
-        enabled = uiState.settings.tripHistoryEnabled,
-        entries = uiState.tripHistory,
-        onToggle = onToggleTripHistory,
-        onClear = onClearTripHistory,
-      )
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Build identity: which code is actually running (version + git commit)
-      Text(
-        text = stringResource(R.string.settings_build_info, com.example.BuildConfig.VERSION_NAME, com.example.BuildConfig.VERSION_CODE, com.example.BuildConfig.GIT_SHA),
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().testTag("settings_build_info"),
-      )
-
-      Spacer(modifier = Modifier.height(16.dp))
-    }
-  }
-}
-
-@Composable
-private fun SettingsSwitchRow(
-  title: String,
-  subtitle: String?,
-  checked: Boolean,
-  onCheckedChange: (Boolean) -> Unit,
-  switchTestTag: String,
-) {
-  val switchInteraction = rememberPressHapticInteractionSource()
-  Row(
-    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = title,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-      )
-      if (!subtitle.isNullOrBlank()) {
-        Text(
-          text = subtitle,
-          fontSize = 13.sp,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-    Switch(
-      checked = checked,
-      onCheckedChange = {
-        TouchTelemetry.recordControlHandled(switchTestTag)
-        onCheckedChange(it)
-      },
-      interactionSource = switchInteraction,
-      modifier = Modifier.testTag(switchTestTag),
-    )
-  }
-}
-
-@Composable
-private fun CompactDebugSwitchRow(
-  label: String,
-  checked: Boolean,
-  onCheckedChange: (Boolean) -> Unit,
-  switchTestTag: String,
-) {
-  val switchInteraction = rememberPressHapticInteractionSource()
-  Row(
-    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Text(
-      text = label,
-      fontSize = 13.sp,
-      fontWeight = FontWeight.Medium,
-      color = MaterialTheme.colorScheme.onSurface,
-      modifier = Modifier.weight(1f).padding(end = 8.dp),
-    )
-    Switch(
-      checked = checked,
-      onCheckedChange = {
-        TouchTelemetry.recordControlHandled(switchTestTag)
-        onCheckedChange(it)
-      },
-      interactionSource = switchInteraction,
-      modifier = Modifier.testTag(switchTestTag),
-    )
-  }
-}
-
-@Composable
-private fun ThemeOptionChip(
-  label: String,
-  selected: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  enabled: Boolean = true,
-) {
-  val interactionSource = rememberPressHapticInteractionSource()
-  val pressed by interactionSource.collectIsPressedAsState()
-  val bg =
-    when {
-      !enabled && selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-      !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-      selected && pressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-      selected -> MaterialTheme.colorScheme.primary
-      pressed -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-      else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-  val fg =
-    when {
-      !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-      selected -> MaterialTheme.colorScheme.onPrimary
-      else -> MaterialTheme.colorScheme.onSurface
-    }
-  Button(
-    onClick = {
-      TouchTelemetry.recordControlHandled("theme_or_layout_chip_$label")
-      onClick()
-    },
-    enabled = enabled,
-    interactionSource = interactionSource,
-    shape = CircleShape,
-    colors =
-      ButtonDefaults.buttonColors(
-        containerColor = bg,
-        contentColor = fg,
-        disabledContainerColor = bg,
-        disabledContentColor = fg,
-      ),
-    elevation = null,
-    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-    modifier = modifier.height(48.dp),
-  ) {
-    Text(
-      text = label,
-      color = fg,
-      fontWeight = FontWeight.SemiBold,
-      fontSize = 14.sp,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.innerPressScale(interactionSource),
-    )
-  }
-}
 
 /**
  * Debug-only non-modal 3-state draggable Liquid Glass Graph Inspector bottom sheet:
@@ -3214,7 +2368,7 @@ fun GraphInspectorBottomSheet(
 }
 
 @Composable
-private fun OrientationDiagnosticsCard(
+internal fun OrientationDiagnosticsCard(
   uiState: RoadHudUiState,
   windowWidthDp: Int,
   windowHeightDp: Int,
@@ -3301,7 +2455,7 @@ private tailrec fun Context.findActivity(): Activity? =
     else -> null
   }
 
-private fun orientationConstantName(code: Int): String =
+internal fun orientationConstantName(code: Int): String =
   when (code) {
     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED -> "unspecified"
     ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> "landscape"
@@ -3323,7 +2477,7 @@ private fun orientationConstantName(code: Int): String =
   }
 
 @Composable
-private fun InspectorReportFullScreenDialog(
+internal fun InspectorReportFullScreenDialog(
   reportText: String,
   onCopy: () -> Unit,
   onDismiss: () -> Unit,
@@ -3414,7 +2568,7 @@ private fun InspectorReportFullScreenDialog(
 }
 
 @Composable
-private fun DebugOverrideBadge() {
+internal fun DebugOverrideBadge() {
   val roadColors = LocalRoadColors.current
   Box(
     modifier =
@@ -3435,7 +2589,7 @@ private fun DebugOverrideBadge() {
 }
 
 @Composable
-private fun DebugTouchTelemetryLine() {
+internal fun DebugTouchTelemetryLine() {
   val action by TouchTelemetry.debugLastTouchAction
   val latencyMs by TouchTelemetry.debugLastTouchLatencyMs
   val controlId by TouchTelemetry.debugLastControlId
@@ -3452,7 +2606,7 @@ private fun DebugTouchTelemetryLine() {
 }
 
 @Composable
-private fun InspectorTapTestSection() {
+internal fun InspectorTapTestSection() {
   val tapCounts = remember { mutableStateListOf(0, 0, 0, 0, 0, 0, 0, 0, 0) }
   var tapTestSlider by remember { mutableFloatStateOf(50f) }
   val sliderInteraction = rememberPressHapticInteractionSource()
@@ -3541,7 +2695,7 @@ private fun InspectorTapTestSection() {
 }
 
 @Composable
-private fun InspectorMiniChip(
+internal fun InspectorMiniChip(
   label: String,
   active: Boolean,
   enabled: Boolean = true,
@@ -3594,7 +2748,7 @@ private fun InspectorMiniChip(
   }
 }
 
-private fun buildSingleStatusSummary(
+internal fun buildSingleStatusSummary(
   uiState: RoadHudUiState,
   currentRoadLabel: String,
   diagnosticReason: String?,
@@ -3634,7 +2788,7 @@ private fun buildSingleStatusSummary(
   return if (diagnosticReason != null) "$matchStr | $diagnosticReason" else matchStr
 }
 
-private fun computeDiagnosticReason(uiState: RoadHudUiState): String? =
+internal fun computeDiagnosticReason(uiState: RoadHudUiState): String? =
   when {
     uiState.mapStyleError != null -> uiState.mapStyleError
     uiState.loadingStallReason != null -> uiState.loadingStallReason
@@ -3662,7 +2816,7 @@ internal fun formatCacheStatsText(uiState: RoadHudUiState): String {
   )
 }
 
-private fun formatAgeShort(ageMs: Long?): String {
+internal fun formatAgeShort(ageMs: Long?): String {
   if (ageMs == null) return "none"
   val totalSec = (ageMs / 1000L).coerceAtLeast(0L)
   return when {
@@ -3673,10 +2827,10 @@ private fun formatAgeShort(ageMs: Long?): String {
   }
 }
 
-private fun extractHost(url: String): String =
+internal fun extractHost(url: String): String =
   runCatching { URI(url).host ?: url }.getOrDefault(url)
 
-private fun displayNameOrRef(name: BilingualName, fallback: String = "unknown"): String {
+internal fun displayNameOrRef(name: BilingualName, fallback: String = "unknown"): String {
   val prim = name.primaryText?.takeIf { it.isNotBlank() }
   val en = name.english?.takeIf { it.isNotBlank() }
   val ar = name.arabic?.takeIf { it.isNotBlank() }
@@ -3684,7 +2838,7 @@ private fun displayNameOrRef(name: BilingualName, fallback: String = "unknown"):
   return prim ?: en ?: ar ?: ref ?: fallback
 }
 
-private fun shortFeatureTypeName(type: FeatureType): String =
+internal fun shortFeatureTypeName(type: FeatureType): String =
   when (type) {
     FeatureType.FOUR_WAY -> "4-Way"
     FeatureType.MULTI_WAY -> "5-Way+"
@@ -3726,21 +2880,21 @@ private fun shortFeatureTypeName(type: FeatureType): String =
     FeatureType.SPEED_BUMP -> "Speed bump"
   }
 
-private fun shortDirName(dir: RelativeDirection): String =
+internal fun shortDirName(dir: RelativeDirection): String =
   when (dir) {
     RelativeDirection.LEFT -> "Left"
     RelativeDirection.RIGHT -> "Right"
     RelativeDirection.AHEAD -> "Ahead"
   }
 
-private fun shortStatusWord(status: BranchStatus): String =
+internal fun shortStatusWord(status: BranchStatus): String =
   when (status) {
     BranchStatus.OPEN -> "Open"
     BranchStatus.BLOCKED -> "Blocked"
     BranchStatus.UNVERIFIED -> "Unverified"
   }
 
-private fun expectsMultipleBranches(type: FeatureType): Boolean =
+internal fun expectsMultipleBranches(type: FeatureType): Boolean =
   when (type) {
     FeatureType.FOUR_WAY,
     FeatureType.MULTI_WAY,
@@ -4002,221 +3156,4 @@ internal fun buildInspectorPlainText(uiState: RoadHudUiState): String {
   }
 
   return lines.take(60).joinToString("\n")
-}
-
-@Composable
-fun TuneCameraSheet(
-  uiState: RoadHudUiState,
-  maxScreenHeight: Dp,
-  onUpdateTuning: (
-    zoomTrim: Double?,
-    tiltOverrideDeg: Double?,
-    vehiclePosFraction: Double?,
-    curveLeanPercent: Int?,
-  ) -> Unit,
-  onReset: () -> Unit,
-  onClose: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val roadColors = LocalRoadColors.current
-  val settings = uiState.settings
-  val maxSheetHeight = (maxScreenHeight * 0.45f).coerceAtLeast(180.dp)
-  val defaultTilt =
-    when (settings.chaseCameraDistance) {
-      ChaseCameraDistance.VERY_CLOSE -> 68.0
-      ChaseCameraDistance.CLOSE -> 66.0
-      ChaseCameraDistance.NORMAL -> 62.0
-      ChaseCameraDistance.FAR -> 60.0
-    }
-  val defaultPosPct =
-    when (settings.chaseCameraDistance) {
-      ChaseCameraDistance.VERY_CLOSE -> 86f
-      ChaseCameraDistance.CLOSE -> 84f
-      ChaseCameraDistance.NORMAL -> 80f
-      ChaseCameraDistance.FAR -> 78f
-    }
-
-  val curTilt = (settings.chaseTiltOverrideDeg ?: defaultTilt).toFloat().coerceIn(40f, 75f)
-  val curPosPct = ((settings.chaseVehiclePosFraction ?: (defaultPosPct / 100.0)) * 100.0).toFloat().coerceIn(65f, 90f)
-  val curZoomTrim = settings.chaseZoomTrim.toFloat().coerceIn(-2.0f, 1.0f)
-  val curLean = settings.chaseCurveLeanPercent.toFloat().coerceIn(0f, 100f)
-
-  GlassSurface(
-    shape = RoundedCornerShape(24.dp),
-    highOpacity = true,
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .heightIn(max = maxSheetHeight)
-        .testTag("tune_camera_sheet"),
-  ) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = stringResource(R.string.tune_camera_title),
-          fontSize = 15.sp,
-          fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.weight(1f),
-        )
-        val resetInteraction = rememberPressHapticInteractionSource()
-        TextButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("tune_camera_reset_button")
-            onReset()
-          },
-          interactionSource = resetInteraction,
-          modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tune_camera_reset_button"),
-        ) {
-          Text(
-            text = stringResource(R.string.action_reset),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.innerPressScale(resetInteraction),
-          )
-        }
-        val closeInteraction = rememberPressHapticInteractionSource()
-        IconButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("tune_camera_close_button")
-            onClose()
-          },
-          interactionSource = closeInteraction,
-          modifier = Modifier.size(48.dp).testTag("tune_camera_close_button"),
-        ) {
-          Icon(
-            imageVector = Icons.Default.Close,
-            contentDescription = stringResource(R.string.action_close),
-            modifier = Modifier.innerPressScale(closeInteraction).size(20.dp),
-          )
-        }
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      Column(
-        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-      ) {
-        TuneSliderRow(
-          label = stringResource(R.string.tune_camera_distance),
-          valueText = String.format(Locale.US, "%+.1f", curZoomTrim),
-          value = curZoomTrim,
-          valueRange = -2.0f..1.0f,
-          onValueChange = { v ->
-            val stepped = ((v * 10f).roundToInt() / 10.0)
-            onUpdateTuning(stepped, null, null, null)
-          },
-          testTag = "tune_camera_distance_slider",
-        )
-        TuneSliderRow(
-          label = stringResource(R.string.tune_camera_tilt),
-          valueText = "${curTilt.roundToInt()}°",
-          value = curTilt,
-          valueRange = 40f..75f,
-          onValueChange = { v ->
-            onUpdateTuning(null, v.roundToInt().toDouble(), null, null)
-          },
-          testTag = "tune_camera_tilt_slider",
-        )
-        TuneSliderRow(
-          label = stringResource(R.string.tune_camera_vehicle_pos),
-          valueText = "${curPosPct.roundToInt()}%",
-          value = curPosPct,
-          valueRange = 65f..90f,
-          onValueChange = { v ->
-            onUpdateTuning(null, null, v.roundToInt() / 100.0, null)
-          },
-          testTag = "tune_camera_pos_slider",
-        )
-        TuneSliderRow(
-          label = stringResource(R.string.tune_camera_curve_lean),
-          valueText = "${curLean.roundToInt()}%",
-          value = curLean,
-          valueRange = 0f..100f,
-          onValueChange = { v ->
-            onUpdateTuning(null, null, null, v.roundToInt())
-          },
-          testTag = "tune_camera_lean_slider",
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun TuneSliderRow(
-  label: String,
-  valueText: String,
-  value: Float,
-  valueRange: ClosedFloatingPointRange<Float>,
-  onValueChange: (Float) -> Unit,
-  testTag: String,
-) {
-  val interaction = rememberPressHapticInteractionSource()
-  Row(
-    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Text(
-      text = label,
-      fontSize = 13.sp,
-      fontWeight = FontWeight.SemiBold,
-      color = MaterialTheme.colorScheme.onSurface,
-      modifier = Modifier.width(104.dp),
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-    Slider(
-      value = value,
-      onValueChange = {
-        TouchTelemetry.recordControlHandled(testTag)
-        onValueChange(it)
-      },
-      valueRange = valueRange,
-      interactionSource = interaction,
-      modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(testTag),
-    )
-    Text(
-      text = valueText,
-      fontFamily = FontFamily.Monospace,
-      fontSize = 13.sp,
-      fontWeight = FontWeight.Bold,
-      color = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.width(44.dp),
-    )
-  }
-}
-
-/** Fix Pass 4 / I: Details lines for ladder, merges, map labels, horizon and missing-street diagnostics. */
-internal fun fixPass4HealthLines(uiState: com.example.ui.RoadHudUiState): List<String> {
-  val ladder =
-    RoadLadderBuilder.buildLadder(
-      features = uiState.features,
-      timelineEntries = uiState.timelineEntries,
-      selectedFeatureIndex = uiState.selectedFeatureIndex,
-      ladderOrder = com.example.data.model.LadderOrder.NEAREST_AT_TOP,
-      horizonStoppedAtUnloadedBorder = uiState.horizonStoppedAtUnloadedBorder,
-    )
-  val required = minOf(uiState.lookaheadMeters, com.example.config.AppConfig.AHEAD_PREFETCH_MAX_M)
-  val ah = uiState.analysisHealth
-  return listOf(
-    RoadLadderBuilder.healthLine(ladder),
-    ah.mergedLine(),
-    com.example.domain.StreetLabelTelemetry.line(),
-    "Horizon: loaded=${uiState.loadedCorridorMeters.toInt()}/required=${required.toInt()}${if (uiState.isLoadingAhead) " (loading ahead)" else ""}",
-    "Unnamed streets kept: ${ah.unnamedKept}",
-    ah.excludedLine(),
-  )
 }
