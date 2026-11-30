@@ -374,4 +374,5 @@
     <string name="trip_history_clear">Clear history</string>
     <string name="trip_history_show">Show history</string>
     <string name="trip_history_hide">Hide history</string>
+    <string name="feature_speed_bump">Speed bump</string>
 </resources>

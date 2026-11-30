@@ -3723,6 +3723,7 @@ private fun shortFeatureTypeName(type: FeatureType): String =
     FeatureType.DIAMOND -> "Diamond"
     FeatureType.TRUMPET -> "Trumpet"
     FeatureType.DIRECTIONAL -> "Directional IC"
+    FeatureType.SPEED_BUMP -> "Speed bump"
   }
 
 private fun shortDirName(dir: RelativeDirection): String =

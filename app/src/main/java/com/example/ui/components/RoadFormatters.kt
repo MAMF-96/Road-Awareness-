@@ -497,6 +497,7 @@ fun featureTypeTitle(type: FeatureType): String =
     FeatureType.MEDIAN_OPENING -> stringResource(R.string.feature_median_opening)
     FeatureType.FRONTAGE_ROAD -> stringResource(R.string.feature_frontage_road)
     FeatureType.INTERCHANGE, FeatureType.DIRECTIONAL -> stringResource(R.string.feature_interchange)
+    FeatureType.SPEED_BUMP -> stringResource(R.string.feature_speed_bump)
     FeatureType.CLOVERLEAF -> stringResource(R.string.feature_cloverleaf)
     FeatureType.DIAMOND -> stringResource(R.string.feature_diamond)
     FeatureType.TRUMPET -> stringResource(R.string.feature_trumpet)

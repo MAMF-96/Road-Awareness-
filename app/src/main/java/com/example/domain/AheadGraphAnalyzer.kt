@@ -49,6 +49,7 @@ object AheadGraphAnalyzer {
     setOf("motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link")
   private val BARRIER_BLOCKING_TYPES = setOf("gate", "lift_gate", "bollard")
   private val CHECKPOINT_BARRIER_TYPES = setOf("border_control", "checkpoint")
+  private val SPEED_BUMP_VALUES = setOf("bump", "hump", "table", "cushion", "yes", "dip", "rumble_strip", "speed_bump", "speed_hump")
   private val ONEWAY_VALUES = setOf("yes", "-1")
 
   private const val DRIVING_COMPOSITE_CORRIDOR_M = 800.0
@@ -1983,6 +1984,8 @@ object AheadGraphAnalyzer {
       b in CHECKPOINT_BARRIER_TYPES -> ClassificationOutcome(FeatureType.CHECKPOINT, "osm_barrier_$b", 0.97)
       b in BARRIER_BLOCKING_TYPES -> ClassificationOutcome(FeatureType.BARRIER, "osm_barrier_$b", 0.96)
       hw == "mini_roundabout" -> ClassificationOutcome(FeatureType.MINI_ROUNDABOUT, "osm_mini_roundabout", 0.98)
+      tags.trafficCalming?.lowercase() in SPEED_BUMP_VALUES ->
+        ClassificationOutcome(FeatureType.SPEED_BUMP, "osm_traffic_calming_${tags.trafficCalming}", 0.95)
       else -> null
     }
   }

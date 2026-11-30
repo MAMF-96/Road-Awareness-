@@ -1628,12 +1628,14 @@ class OverpassMapDataSource(
         if (boxes.size == 1) {
           val b = boxes[0]
           val bboxStr = String.format(Locale.US, "%.6f,%.6f,%.6f,%.6f", b.south, b.west, b.north, b.east)
-          """$wayClause($bboxStr);"""
+          if (servicePassOnly) """$wayClause($bboxStr);"""
+          else """($wayClause($bboxStr); node["traffic_calming"]($bboxStr););"""
         } else {
           val parts =
             boxes.joinToString(" ") { b ->
               val bboxStr = String.format(Locale.US, "%.6f,%.6f,%.6f,%.6f", b.south, b.west, b.north, b.east)
-              """$wayClause($bboxStr);"""
+              if (servicePassOnly) """$wayClause($bboxStr);"""
+              else """$wayClause($bboxStr); node["traffic_calming"]($bboxStr);"""
             }
           """($parts);"""
         }

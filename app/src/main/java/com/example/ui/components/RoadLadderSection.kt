@@ -1874,7 +1874,7 @@ private fun ladderTypeIcon(type: FeatureType): ImageVector =
     FeatureType.DIAMOND, FeatureType.TRUMPET, FeatureType.DIRECTIONAL -> Icons.AutoMirrored.Filled.AltRoute
     FeatureType.SHARP_CURVE, FeatureType.HAIRPIN, FeatureType.WINDING_ROAD -> Icons.Default.TurnLeft
     FeatureType.U_TURN, FeatureType.MEDIAN_OPENING -> Icons.Default.UTurnLeft
-    FeatureType.DEAD_END, FeatureType.BARRIER, FeatureType.ROAD_WORKS -> Icons.Default.Warning
+    FeatureType.DEAD_END, FeatureType.BARRIER, FeatureType.ROAD_WORKS, FeatureType.SPEED_BUMP -> Icons.Default.Warning
     FeatureType.BRIDGE, FeatureType.OVERPASS_ABOVE, FeatureType.UNDERPASS_BELOW, FeatureType.TUNNEL -> Icons.Default.ArrowUpward
     FeatureType.SERVICE_ROAD, FeatureType.FRONTAGE_ROAD -> Icons.Default.Home
     else -> Icons.Default.Directions

@@ -155,6 +155,8 @@ data class OsmTags(
   val military: String? = null,
   /** Raw OSM maxspeed (e.g. "60", "40 mph"). Only present on Overpass data; vector tiles carry none. */
   val maxspeed: String? = null,
+  /** OSM traffic_calming (speed bump/hump/table...), node tag. */
+  val trafficCalming: String? = null,
 ) {
   /** Posted limit in km/h, or null when absent/unparseable ("none", "signals", zone codes). */
   val maxspeedKmh: Int?
@@ -185,7 +187,8 @@ data class OsmTags(
       construction != null ||
       barrier != null ||
       noexit != null ||
-      military != null
+      military != null ||
+      trafficCalming != null
 
   /**
    * Per OSM tagging conventions: motorway, motorway_link, and junction=roundabout|circular
@@ -231,6 +234,7 @@ data class OsmTags(
     noexit?.let { put("noexit", it) }
     military?.let { put("military", it) }
     maxspeed?.let { put("maxspeed", it) }
+    trafficCalming?.let { put("traffic_calming", it) }
   }
 
   companion object {
@@ -260,6 +264,7 @@ data class OsmTags(
       "noexit",
       "military",
       "maxspeed",
+      "traffic_calming",
     )
 
     fun parseMaxspeedKmh(raw: String?): Int? {
@@ -308,6 +313,7 @@ data class OsmTags(
         noexit = raw["noexit"]?.takeIf { it.isNotBlank() },
         military = raw["military"]?.takeIf { it.isNotBlank() },
         maxspeed = raw["maxspeed"]?.takeIf { it.isNotBlank() },
+        trafficCalming = raw["traffic_calming"]?.takeIf { it.isNotBlank() },
       )
     }
   }
@@ -444,6 +450,8 @@ enum class FeatureType {
   DIAMOND,
   TRUMPET,
   DIRECTIONAL,
+  /** OSM traffic_calming=bump/hump/table/cushion... on the road ahead (Overpass data only). */
+  SPEED_BUMP,
 }
 
 /**

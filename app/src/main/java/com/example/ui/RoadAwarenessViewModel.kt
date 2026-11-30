@@ -3603,6 +3603,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         FeatureType.MEDIAN_OPENING -> "فتحة دوران بالجزيرة"
         FeatureType.FRONTAGE_ROAD -> "طريق خدمة موازٍ"
         FeatureType.INTERCHANGE, FeatureType.DIRECTIONAL -> "تقاطع حُر"
+        FeatureType.SPEED_BUMP -> "مطب"
         FeatureType.CLOVERLEAF -> "تقاطع ورقة برسيم"
         FeatureType.DIAMOND -> "تقاطع ماسي"
         FeatureType.TRUMPET -> "تقاطع بوق"
