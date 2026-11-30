@@ -55,7 +55,9 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      // R8 shrink + obfuscate; rules in proguard-rules.pro. Revert to false if a release build crashes.
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -87,6 +89,11 @@ android {
         it.timeout.set(java.time.Duration.ofMinutes(25))
       }
     }
+  }
+  lint {
+    // Report-only for now: the code base has never been linted; see CI "lint-report" artifact.
+    abortOnError = false
+    checkReleaseBuilds = false
   }
   dependenciesInfo {
     includeInApk = false
