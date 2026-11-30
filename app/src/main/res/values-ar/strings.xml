@@ -342,4 +342,6 @@
     <string name="whole_road_horizon_label">المدى</string>
     <string name="whole_road_empty">لا شوارع أمامك ضمن المدى</string>
     <string name="whole_road_show_minor">إظهار الفرعية</string>
+    <string name="ladder_you_are_here">أنت هنا</string>
+    <string name="ladder_updating">جارٍ التحديث…</string>
 </resources>

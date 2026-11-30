@@ -110,6 +110,8 @@ class SpatialGraphIndex private constructor(
   }
 
   fun computeLocalStats(center: GeoPoint): LocalStats {
+    computeLocalStatsCalls.incrementAndGet()
+    lastComputeLocalStatsThreadName = Thread.currentThread().name
     if (graph.ways.isEmpty() && graph.nodes.isEmpty()) {
       return LocalStats(0, 0, 0, 0, null)
     }
@@ -268,5 +270,8 @@ class SpatialGraphIndex private constructor(
 
     private fun packCell(cy: Int, cx: Int): Long =
       (cy.toLong() shl 32) or (cx.toLong() and 0xFFFFFFFFL)
+
+    internal val computeLocalStatsCalls = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile internal var lastComputeLocalStatsThreadName: String? = null
   }
 }

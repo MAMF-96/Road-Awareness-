@@ -354,6 +354,8 @@ data class RoadGraph(
   val borderStitchStats: BorderStitchStats = BorderStitchStats(),
   val planarizeStats: PlanarizeStats = PlanarizeStats(),
   val hasBeenPlanarized: Boolean = false,
+  val wayAliases: Map<Long, Long> = emptyMap(),
+  val duplicateGroupsByKeptId: Map<Long, List<String>> = emptyMap(),
 )
 
 enum class BranchStatus {
@@ -681,6 +683,57 @@ data class TracedPathSegment(
   val forkReason: String? = null,
 )
 
+enum class EmptyCorridorReason {
+  NONE,
+  MATCHED_WAY_MISSING,
+  DEADLINE_BEFORE_FIRST_SEG,
+  ABORTED,
+  NO_OUTGOING_PATH,
+  OTHER,
+}
+
+@Immutable
+data class UnnamedStreetLabelAudit(
+  val wayId: Long,
+  val highway: String,
+  val alongDistMeters: Double,
+  val nearestLabelName: String?,
+  val nearestLabelClass: String?,
+  val distanceMeters: Double?,
+  val rejectReason: String,
+) {
+  fun toReportLine(): String {
+    val lbl = nearestLabelName ?: "none"
+    val cls = nearestLabelClass ?: "-"
+    val dist = distanceMeters?.let { String.format(Locale.US, "%.1fm", it) } ?: "-"
+    return "way=$wayId($highway @${alongDistMeters.toInt()}m) nearest='$lbl' cls=$cls d=$dist [$rejectReason]"
+  }
+}
+
+@Immutable
+data class AnalysisHealthInfo(
+  val matchedWayId: Long? = null,
+  val matchedWaySource: String = "none",
+  val matchedWayInGraph: Boolean = false,
+  val resolvedFromAliasWayId: Long? = null,
+  val fallbackNearestWayId: Long? = null,
+  val duplicateMatchedIds: List<String> = emptyList(),
+  val tracedSegmentsCount: Int = 0,
+  val tracedMeters: Double = 0.0,
+  val stepTimingsMs: Map<String, Long> = emptyMap(),
+  val budgetHitStep: String? = null,
+  val bandScanStatus: String = "not_run",
+  val bandScanReason: String? = null,
+  val trackerKept: Int = 0,
+  val trackerAdded: Int = 0,
+  val trackerDropped: Int = 0,
+  val trackerDropReason: String = "none",
+  val consecutiveNoCorridor: Int = 0,
+  val emptyCorridorReason: EmptyCorridorReason = EmptyCorridorReason.NONE,
+  val chunkCountPublished: Int = 0,
+  val chunk1Ms: Long = 0L,
+)
+
 @Immutable
 data class AheadAnalysisResult(
   val features: List<RoadFeature>,
@@ -698,6 +751,8 @@ data class AheadAnalysisResult(
   val loadingAheadTileKeys: List<String> = emptyList(),
   val bandDiagnostics: List<BandRoadDiagnostic> = emptyList(),
   val bandCounts: BandRelationCounts = BandRelationCounts(),
+  val analysisHealth: AnalysisHealthInfo = AnalysisHealthInfo(),
+  val unnamedLabelAudits: List<UnnamedStreetLabelAudit> = emptyList(),
 )
 
 enum class SearchScope {
@@ -1111,6 +1166,8 @@ data class PipelineDiagnostics(
   val repoLockMaxHoldMs: Double = 0.0,
   val planarizeStats: PlanarizeStats = PlanarizeStats(),
   val trackerStatsSummary: String = "",
+  val analysisHealth: AnalysisHealthInfo = AnalysisHealthInfo(),
+  val unnamedLabelAudits: List<UnnamedStreetLabelAudit> = emptyList(),
 )
 
 enum class DebugEdgeCategory {

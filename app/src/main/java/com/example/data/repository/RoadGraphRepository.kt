@@ -714,7 +714,9 @@ class RoadGraphRepository(
     val waysPerTileMax = if (tileWayCounts.isEmpty()) 0 else tileWayCounts.max()
     val waysPerTileAvg = if (tileWayCounts.isEmpty()) 0.0 else tileWayCounts.sum().toDouble() / tileWayCounts.size.toDouble()
 
-    // 2. Overpass enrichment
+    // 2. Overpass enrichment with >=70% within 3m geometric dedupe & alias tracking
+    val wayAliases = HashMap<Long, Long>()
+    val duplicateGroupsByKeptId = HashMap<Long, MutableList<String>>()
     var hasOverpass = false
     if (overpassMap.isNotEmpty()) {
       val baseIndex =
@@ -743,20 +745,27 @@ class RoadGraphRepository(
         for ((_, oWay) in cell.graph.ways) {
           var mergedTags = oWay.tags
           if (baseIndex != null && oWay.points.size >= 2) {
-            val oBearing = GeoMath.bearingDeg(oWay.points.first(), oWay.points.last())
-            val midPt = oWay.points[oWay.points.size / 2]
-            val nearbyBaseWays = baseIndex.queryWaysAround(midPt, 24.0)
-            for (bWay in nearbyBaseWays) {
-              if (bWay.points.size < 2 || bWay.id !in mergedWays) continue
-              val bMid = bWay.points[bWay.points.size / 2]
-              val d = GeoMath.snapToPolyline(bMid, oWay.points).distanceMeters
-              if (d <= 16.0) {
-                val bBearing = GeoMath.bearingDeg(bWay.points.first(), bWay.points.last())
-                val delta = GeoMath.absAngleDiff(bBearing, oBearing)
-                if (delta <= 28.0 || abs(delta - 180.0) <= 28.0) {
-                  mergedTags = mergeTagsPreferOverpass(bWay.tags, mergedTags)
-                  toReplaceTileIds += bWay.id
+            val candidateTileWays = LinkedHashMap<Long, OsmWay>()
+            val probeIndices =
+              listOf(0, oWay.points.size / 4, oWay.points.size / 2, (oWay.points.size * 3) / 4, oWay.points.lastIndex)
+                .distinct()
+            for (pIdx in probeIndices) {
+              for (bWay in baseIndex.queryWaysAround(oWay.points[pIdx], 24.0)) {
+                if (bWay.id in mergedWays && bWay.points.size >= 2) {
+                  candidateTileWays[bWay.id] = bWay
                 }
+              }
+            }
+            for ((_, bWay) in candidateTileWays) {
+              if (areWaysDuplicatePhysicalRoad(bWay, oWay)) {
+                mergedTags = mergeTagsPreferOverpass(bWay.tags, mergedTags)
+                toReplaceTileIds += bWay.id
+                wayAliases[bWay.id] = oWay.id
+                val group = duplicateGroupsByKeptId.getOrPut(oWay.id) { mutableListOf() }
+                val ovDesc = "${oWay.id}(${oWay.source.name.lowercase()})"
+                val tileDesc = "${bWay.id}(${bWay.source.name.lowercase()})"
+                if (ovDesc !in group) group += ovDesc
+                if (tileDesc !in group) group += tileDesc
               }
             }
           }
@@ -867,6 +876,38 @@ class RoadGraphRepository(
         rejectedLayerMismatches = aggMismatch,
       )
 
+    // 4. Clean up any remaining geometric duplicates between tile and overpass/map ways (e.g. from cache/live fallback)
+    if (mergedWays.size >= 2) {
+      val ovWays = mergedWays.values.filter { it.source == GraphDataSource.OVERPASS }
+      if (ovWays.isNotEmpty()) {
+        val cleanTemp =
+          RoadGraph(mergedNodes, mergedWays, nodeToWays, latestFetchedAt, allFromCache, source, loadedTiles)
+        val dedupeIdx = SpatialGraphIndex.build(cleanTemp, captured.entriesVersion + 1000L, "dedupe")
+        for (oWay in ovWays) {
+        if (oWay.id !in mergedWays || oWay.points.size < 2) continue
+        val nearby = dedupeIdx.queryWaysAround(oWay.points[oWay.points.size / 2], 12.0)
+        for (other in nearby) {
+          if (other.id == oWay.id || other.id !in mergedWays) continue
+          if (other.source != GraphDataSource.TILES && other.source != GraphDataSource.MAP) continue
+          if (areWaysDuplicatePhysicalRoad(other, oWay)) {
+            val removed = mergedWays.remove(other.id) ?: continue
+            wayOriginTileById.remove(other.id)
+            for (nid in removed.nodeIds.distinct()) {
+              nodeToWays[nid]?.remove(other.id)
+            }
+            mergedWays[oWay.id] = oWay.copy(tags = mergeTagsPreferOverpass(removed.tags, oWay.tags))
+            wayAliases[other.id] = oWay.id
+            val group = duplicateGroupsByKeptId.getOrPut(oWay.id) { mutableListOf() }
+            val ovDesc = "${oWay.id}(${oWay.source.name.lowercase()})"
+            val remDesc = "${removed.id}(${removed.source.name.lowercase()})"
+            if (ovDesc !in group) group += ovDesc
+            if (remDesc !in group) group += remDesc
+            }
+          }
+        }
+      }
+    }
+
     val combinedGraph =
       RoadGraph(
         nodes = mergedNodes,
@@ -879,6 +920,8 @@ class RoadGraphRepository(
         borderStitchStats = borderStitchStats,
         planarizeStats = combinedPlanarizeStats,
         hasBeenPlanarized = mergedWays.isNotEmpty(),
+        wayAliases = wayAliases,
+        duplicateGroupsByKeptId = duplicateGroupsByKeptId.mapValues { it.value.toList() },
       )
     val buildSeq = captured.entriesVersion + 1L
     val index = SpatialGraphIndex.build(combinedGraph, buildSeq, sourceLabel)
@@ -940,4 +983,159 @@ class RoadGraphRepository(
       noexit = ovTags.noexit ?: tileTags.noexit,
       military = ovTags.military ?: tileTags.military,
     )
+
+  companion object {
+    fun sameRoadClassFamily(a: OsmTags, b: OsmTags): Boolean {
+      val ha = a.highway?.lowercase()?.trim()?.removeSuffix("_link")
+      val hb = b.highway?.lowercase()?.trim()?.removeSuffix("_link")
+      if (ha == null || hb == null) return true
+      if (ha == hb) return true
+      return roadClassFamily(ha) == roadClassFamily(hb)
+    }
+
+    fun highwayClassFamily(highway: String?): String =
+      roadClassFamily(highway?.lowercase()?.trim()?.removeSuffix("_link").orEmpty())
+
+    private fun roadClassFamily(hw: String): String =
+      when (hw) {
+        "motorway", "trunk" -> "express"
+        "primary", "secondary", "tertiary" -> "arterial"
+        "residential", "unclassified", "living_street", "service", "track", "minor" -> "local"
+        "footway", "path", "pedestrian", "steps", "cycleway" -> "nonmotorized"
+        else -> hw
+      }
+
+    fun computePolylineOverlapFraction(
+      shorter: List<GeoPoint>,
+      longer: List<GeoPoint>,
+      toleranceMeters: Double = 3.0,
+    ): Double {
+      if (shorter.size < 2 || longer.size < 2) return 0.0
+      val totalLen = GeoMath.polylineLengthMeters(shorter)
+      if (totalLen <= 1.0) {
+        val mid = shorter[shorter.size / 2]
+        return if (GeoMath.snapToPolyline(mid, longer).distanceMeters <= toleranceMeters) 1.0 else 0.0
+      }
+      var coveredMeters = 0.0
+      for (i in 0 until shorter.lastIndex) {
+        val a = shorter[i]
+        val b = shorter[i + 1]
+        val segLen = GeoMath.haversineMeters(a, b)
+        if (segLen <= 0.1) continue
+        val steps = max(2, (segLen / 10.0).toInt().coerceAtMost(20))
+        var hits = 0
+        for (s in 0..steps) {
+          val f = s.toDouble() / steps.toDouble()
+          val pt = GeoPoint(a.lat + (b.lat - a.lat) * f, a.lon + GeoMath.unwrapLonDelta(b.lon - a.lon) * f)
+          if (GeoMath.snapToPolyline(pt, longer).distanceMeters <= toleranceMeters) {
+            hits++
+          }
+        }
+        coveredMeters += segLen * (hits.toDouble() / (steps + 1).toDouble())
+      }
+      return (coveredMeters / totalLen).coerceIn(0.0, 1.0)
+    }
+
+    fun areWaysDuplicatePhysicalRoad(a: OsmWay, b: OsmWay): Boolean {
+      if (a.points.size < 2 || b.points.size < 2) return false
+      if (!sameRoadClassFamily(a.tags, b.tags)) return false
+      val lenA = GeoMath.polylineLengthMeters(a.points)
+      val lenB = GeoMath.polylineLengthMeters(b.points)
+      val shorter = if (lenA <= lenB) a else b
+      val longer = if (lenA <= lenB) b else a
+
+      // Opposite oneway carriageways (divided road) must never collapse into one way
+      val owA = a.tags.effectiveOneway()
+      val owB = b.tags.effectiveOneway()
+      val brA = GeoMath.bearingDeg(a.points.first(), a.points.last())
+      val brB = GeoMath.bearingDeg(b.points.first(), b.points.last())
+      val dirDelta = GeoMath.absAngleDiff(brA, brB)
+      if ((owA == "yes" || owA == "-1") && (owB == "yes" || owB == "-1")) {
+        val signedA = if (owA == "-1") (brA + 180.0) % 360.0 else brA
+        val signedB = if (owB == "-1") (brB + 180.0) % 360.0 else brB
+        if (GeoMath.absAngleDiff(signedA, signedB) > 135.0) return false
+      }
+
+      val overlap = computePolylineOverlapFraction(shorter.points, longer.points, toleranceMeters = 3.0)
+      if (overlap >= 0.70) return true
+
+      // Secondary check for slightly coarser simplified tile curves inside Overpass geometry
+      val bMid = a.points[a.points.size / 2]
+      val snapD = GeoMath.snapToPolyline(bMid, b.points).distanceMeters
+      return snapD <= 3.0 && (dirDelta <= 22.0 || abs(dirDelta - 180.0) <= 22.0) && overlap >= 0.55
+    }
+
+    /**
+     * Pure helper to deduplicate overlapping tile/Overpass ways on a standalone [RoadGraph].
+     */
+    fun dedupeOverlappingWays(graph: RoadGraph): RoadGraph {
+      if (graph.ways.size < 2) return graph
+      val waysMut = HashMap(graph.ways)
+      val nodeToWaysMut = HashMap<Long, MutableList<Long>>(graph.nodeToWays.size)
+      for ((nid, wList) in graph.nodeToWays) {
+        nodeToWaysMut[nid] = wList.toMutableList()
+      }
+      val wayAliases = HashMap(graph.wayAliases)
+      val dupGroups = HashMap<Long, MutableList<String>>()
+      for ((k, v) in graph.duplicateGroupsByKeptId) dupGroups[k] = v.toMutableList()
+
+      val idx = SpatialGraphIndex.build(graph, 1L, "dedupe_helper")
+      val ovWays = graph.ways.values.filter { it.source == GraphDataSource.OVERPASS }
+      for (oWay in ovWays) {
+        if (oWay.id !in waysMut || oWay.points.size < 2) continue
+        val nearby = idx.queryWaysAround(oWay.points[oWay.points.size / 2], 12.0)
+        for (other in nearby) {
+          if (other.id == oWay.id || other.id !in waysMut) continue
+          if (areWaysDuplicatePhysicalRoad(other, oWay)) {
+            val removed = waysMut.remove(other.id) ?: continue
+            for (nid in removed.nodeIds.distinct()) {
+              nodeToWaysMut[nid]?.remove(other.id)
+            }
+            val currentKept = waysMut[oWay.id] ?: oWay
+            val mergedTags =
+              OsmTags(
+                name = currentKept.tags.name ?: removed.tags.name,
+                nameAr = currentKept.tags.nameAr ?: removed.tags.nameAr,
+                nameEn = currentKept.tags.nameEn ?: removed.tags.nameEn,
+                nameLocalized = currentKept.tags.nameLocalized ?: removed.tags.nameLocalized,
+                nameNonLatin = currentKept.tags.nameNonLatin ?: removed.tags.nameNonLatin,
+                nameLatin = currentKept.tags.nameLatin ?: removed.tags.nameLatin,
+                ref = currentKept.tags.ref ?: removed.tags.ref,
+                destination = currentKept.tags.destination ?: removed.tags.destination,
+                destinationRef = currentKept.tags.destinationRef ?: removed.tags.destinationRef,
+                oneway = currentKept.tags.oneway ?: removed.tags.oneway,
+                junction = currentKept.tags.junction ?: removed.tags.junction,
+                highway = currentKept.tags.highway ?: removed.tags.highway,
+                service = currentKept.tags.service ?: removed.tags.service,
+                bridge = currentKept.tags.bridge ?: removed.tags.bridge,
+                tunnel = currentKept.tags.tunnel ?: removed.tags.tunnel,
+                layer = currentKept.tags.layer ?: removed.tags.layer,
+                lanes = currentKept.tags.lanes ?: removed.tags.lanes,
+                footway = currentKept.tags.footway ?: removed.tags.footway,
+                crossing = currentKept.tags.crossing ?: removed.tags.crossing,
+                toll = currentKept.tags.toll ?: removed.tags.toll,
+                access = currentKept.tags.access ?: removed.tags.access,
+                construction = currentKept.tags.construction ?: removed.tags.construction,
+                barrier = currentKept.tags.barrier ?: removed.tags.barrier,
+                noexit = currentKept.tags.noexit ?: removed.tags.noexit,
+                military = currentKept.tags.military ?: removed.tags.military,
+              )
+            waysMut[oWay.id] = currentKept.copy(tags = mergedTags)
+            wayAliases[other.id] = oWay.id
+            val grp = dupGroups.getOrPut(oWay.id) { mutableListOf() }
+            val d1 = "${oWay.id}(${oWay.source.name.lowercase()})"
+            val d2 = "${other.id}(${other.source.name.lowercase()})"
+            if (d1 !in grp) grp += d1
+            if (d2 !in grp) grp += d2
+          }
+        }
+      }
+      return graph.copy(
+        ways = waysMut,
+        nodeToWays = nodeToWaysMut,
+        wayAliases = wayAliases,
+        duplicateGroupsByKeptId = dupGroups.mapValues { it.value.toList() },
+      )
+    }
+  }
 }

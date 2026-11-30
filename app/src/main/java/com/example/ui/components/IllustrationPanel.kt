@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
@@ -66,6 +68,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -148,8 +151,47 @@ fun IllustrationPanel(
 ) {
   val selectedFeature = uiState.selectedFeature
 
-  val compactMaxCardHeight = (maxScreenHeight * 0.42f - outerVerticalMargin).coerceAtLeast(100.dp)
-  val expandedMaxCardHeight = (maxScreenHeight * 0.56f - outerVerticalMargin).coerceAtLeast(compactMaxCardHeight)
+  val offRoadUnresolvedForSizing =
+    (uiState.offRoadState.isOffRoad && uiState.offRoadState.selectedCandidate == null) ||
+      (uiState.offRoadState.isOffRoad && uiState.offRoadState.needsDirectionChoice && uiState.offRoadState.chosenForwardAlongWay == null)
+  val hasCompactLadderContent =
+    !isExpanded &&
+      !isLandscape &&
+      !offRoadUnresolvedForSizing &&
+      (uiState.features.isNotEmpty() || uiState.timelineEntries.any { it.isPassByStreet })
+  val compactRowEstimate =
+    remember(
+      hasCompactLadderContent,
+      uiState.features,
+      uiState.timelineEntries,
+      uiState.selectedFeatureIndex,
+      uiState.settings.ladderOrder,
+      uiState.horizonStoppedAtUnloadedBorder,
+    ) {
+      if (hasCompactLadderContent) {
+        RoadLadderBuilder.buildRows(
+          features = uiState.features,
+          timelineEntries = uiState.timelineEntries,
+          selectedFeatureIndex = uiState.selectedFeatureIndex,
+          ladderOrder = uiState.settings.ladderOrder,
+          horizonStoppedAtUnloadedBorder = uiState.horizonStoppedAtUnloadedBorder,
+        ).size
+      } else {
+        0
+      }
+    }
+  val baseCompactMaxCardHeight = (maxScreenHeight * 0.42f - outerVerticalMargin).coerceAtLeast(100.dp)
+  val compactMaxCardHeight =
+    if (hasCompactLadderContent && compactRowEstimate >= 4) {
+      val fourRowsDesired = (minOf(compactRowEstimate, 4) * 78 + 156).dp
+      maxOf(
+        baseCompactMaxCardHeight,
+        minOf(fourRowsDesired, (maxScreenHeight * 0.62f - outerVerticalMargin).coerceAtLeast(baseCompactMaxCardHeight)),
+      )
+    } else {
+      baseCompactMaxCardHeight
+    }
+  val expandedMaxCardHeight = (maxScreenHeight * 0.56f - outerVerticalMargin).coerceAtLeast(baseCompactMaxCardHeight)
   val maxPanelHeight = if (isExpanded) expandedMaxCardHeight else compactMaxCardHeight
 
   val surfaceModifier =
@@ -236,21 +278,46 @@ private fun PortraitAndTabletCardContent(
   val hasFeatureOrOffRoadChips =
     uiState.features.size > 1 || (offRoad.isOffRoad && offRoad.selectedCandidate != null)
 
+  val offRoadUnresolved =
+    (offRoad.isOffRoad && offRoad.selectedCandidate == null) ||
+      (offRoad.isOffRoad && offRoad.needsDirectionChoice && offRoad.chosenForwardAlongWay == null)
+  val showRoadLadder =
+    !isExpanded &&
+      !offRoadUnresolved &&
+      (uiState.features.isNotEmpty() || uiState.timelineEntries.any { it.isPassByStreet } || uiState.showLadderLoadingSkeleton)
+
   Column(
-    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 2.dp),
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(
+          start = if (showRoadLadder) 10.dp else 12.dp,
+          end = if (showRoadLadder) 10.dp else 12.dp,
+          top = if (showRoadLadder) 6.dp else 8.dp,
+          bottom = 2.dp,
+        ),
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    // Row 1: ONLY road name using FULL card width (AR line 1, EN line 2)
-    HeaderRoadNameSlot(
-      uiState = uiState,
-      displayRoadCandidate = displayRoadCandidate,
-      maxArabicFontSize = if (isTablet) 24.sp else 22.sp,
-      minArabicFontSize = 16.sp,
-      maxEnglishFontSize = if (isTablet) 18.sp else 16.sp,
-      minEnglishFontSize = 13.sp,
-      onOpenInspectorSpots = onOpenInspectorSpots,
-      modifier = Modifier.fillMaxWidth(),
-    )
+    // Row 1: Header (~64dp) with road name AR/EN on left + "Whole road" list icon button on right
+    Row(
+      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      HeaderRoadNameSlot(
+        uiState = uiState,
+        displayRoadCandidate = displayRoadCandidate,
+        maxArabicFontSize = if (isTablet) 24.sp else 22.sp,
+        minArabicFontSize = 16.sp,
+        maxEnglishFontSize = if (isTablet) 18.sp else 16.sp,
+        minEnglishFontSize = 13.sp,
+        onOpenInspectorSpots = onOpenInspectorSpots,
+        modifier = Modifier.weight(1f),
+      )
+      if (!isExpanded && (uiState.features.isNotEmpty() || uiState.timelineEntries.any { it.isPassByStreet })) {
+        WholeRoadHeaderIconButton(onClick = onOpenWholeRoad)
+      }
+    }
 
     if (isExpanded) {
       // Feature Title (full width, 1-line auto-shrink down to 20sp then wrap max 2 lines)
@@ -273,14 +340,6 @@ private fun PortraitAndTabletCardContent(
         )
       }
     }
-
-    val offRoadUnresolved =
-      (offRoad.isOffRoad && offRoad.selectedCandidate == null) ||
-        (offRoad.isOffRoad && offRoad.needsDirectionChoice && offRoad.chosenForwardAlongWay == null)
-    val showRoadLadder =
-      !isExpanded &&
-        !offRoadUnresolved &&
-        (uiState.features.isNotEmpty() || uiState.timelineEntries.any { it.isPassByStreet })
 
     if (isExpanded) {
       // Expanded Body: Left (~40%) schematic canvas + Right (~60%) detailed branches & timeline
@@ -374,10 +433,10 @@ private fun PortraitAndTabletCardContent(
         }
       }
     } else if (showRoadLadder) {
-      // Compact mode: full-width Road Ladder (zero schematic sharing)
-      val compactLadderMaxH = (maxPanelHeight - 96.dp).coerceAtLeast(150.dp)
+      // Compact mode: full-width vertical Road Ladder (zero schematic sharing)
+      val compactLadderMaxH = (maxPanelHeight - 118.dp).coerceAtLeast(150.dp)
       Box(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = compactLadderMaxH),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp, max = compactLadderMaxH),
       ) {
         RoadLadderSection(
           features = uiState.features,
@@ -395,7 +454,9 @@ private fun PortraitAndTabletCardContent(
           isLandscape = false,
           windowWidthDp = windowWidthDp,
           onOpenWholeRoad = onOpenWholeRoad,
-          modifier = Modifier.fillMaxSize(),
+          isUpdatingState = uiState.isLadderUpdatingState,
+          showLoadingSkeleton = uiState.showLadderLoadingSkeleton,
+          modifier = Modifier.fillMaxWidth(),
         )
       }
     } else {
@@ -532,8 +593,8 @@ private fun PortraitEmptyOrErrorRow(
         }
       }
     }
-    uiState.isLoadingGraph || (!uiState.hasConfirmedGraphData && !(BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null) && uiState.pipelineDiagnostics.stages.none { it.isEmptyArea }) -> {
-      PanelRowsSkeleton(count = 2)
+    uiState.showLadderLoadingSkeleton || uiState.isLoadingGraph || (!uiState.hasConfirmedGraphData && !(BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null) && uiState.pipelineDiagnostics.stages.none { it.isEmptyArea }) -> {
+      PanelRowsSkeleton(count = if (uiState.showLadderLoadingSkeleton) 4 else 2)
     }
     BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null -> {
       Spacer(modifier = Modifier.height(4.dp))
@@ -620,17 +681,26 @@ private fun LandscapeSidePanelContent(
       modifier = Modifier.fillMaxSize(),
       verticalArrangement = Arrangement.spacedBy(sectionSpacing),
     ) {
-      // (a) Road name block: AR 20sp bold over EN 14sp, auto-shrink then wrap, never ellipsis
-      HeaderRoadNameSlot(
-        uiState = uiState,
-        displayRoadCandidate = displayRoadCandidate,
-        maxArabicFontSize = 20.sp,
-        minArabicFontSize = 14.sp,
-        maxEnglishFontSize = 14.sp,
-        minEnglishFontSize = 11.sp,
-        onOpenInspectorSpots = onOpenInspectorSpots,
-        modifier = Modifier.fillMaxWidth(),
-      )
+      // (a) Road name block + compact "Whole road" list icon button (~64dp)
+      Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        HeaderRoadNameSlot(
+          uiState = uiState,
+          displayRoadCandidate = displayRoadCandidate,
+          maxArabicFontSize = 20.sp,
+          minArabicFontSize = 14.sp,
+          maxEnglishFontSize = 14.sp,
+          minEnglishFontSize = 11.sp,
+          onOpenInspectorSpots = onOpenInspectorSpots,
+          modifier = Modifier.weight(1f),
+        )
+        if (!isExpanded && (uiState.features.isNotEmpty() || uiState.timelineEntries.any { it.isPassByStreet })) {
+          WholeRoadHeaderIconButton(onClick = onOpenWholeRoad)
+        }
+      }
 
       if (isExpanded) {
         // (b) Feature title + feature selector as dots on ONE row
@@ -829,7 +899,7 @@ private fun LandscapeSidePanelContent(
                 },
               )
             }
-            uiState.features.isNotEmpty() || uiState.timelineEntries.any { it.isPassByStreet } -> {
+            uiState.features.isNotEmpty() || uiState.timelineEntries.any { it.isPassByStreet } || uiState.showLadderLoadingSkeleton -> {
               RoadLadderSection(
                 features = uiState.features,
                 timelineEntries = uiState.timelineEntries,
@@ -837,7 +907,7 @@ private fun LandscapeSidePanelContent(
                 ladderOrder = uiState.settings.ladderOrder,
                 unitSystem = uiState.effectiveUnitSystem,
                 horizonStoppedAtUnloadedBorder = uiState.horizonStoppedAtUnloadedBorder,
-                compactMode = compactSpace,
+                compactMode = true,
                 onSelectFeature = onSelectFeature,
                 onExpandRequest = { onToggleExpand(true) },
                 textSize = uiState.settings.ladderTextSize,
@@ -846,6 +916,8 @@ private fun LandscapeSidePanelContent(
                 isLandscape = true,
                 windowWidthDp = windowWidthDp,
                 onOpenWholeRoad = onOpenWholeRoad,
+                isUpdatingState = uiState.isLadderUpdatingState,
+                showLoadingSkeleton = uiState.showLadderLoadingSkeleton,
                 modifier = Modifier.fillMaxSize(),
               )
             }
@@ -945,8 +1017,8 @@ private fun LandscapeEmptyOrErrorRow(
         }
       }
     }
-    uiState.isLoadingGraph || (!uiState.hasConfirmedGraphData && !(BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null) && uiState.pipelineDiagnostics.stages.none { it.isEmptyArea }) -> {
-      PanelRowsSkeleton(count = 2)
+    uiState.showLadderLoadingSkeleton || uiState.isLoadingGraph || (!uiState.hasConfirmedGraphData && !(BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null) && uiState.pipelineDiagnostics.stages.none { it.isEmptyArea }) -> {
+      PanelRowsSkeleton(count = if (uiState.showLadderLoadingSkeleton) 4 else 2)
     }
     BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null -> {
       Spacer(modifier = Modifier.height(4.dp))
@@ -2112,7 +2184,32 @@ private fun HeaderRoadNameSlot(
 }
 
 @Composable
-private fun PanelRowsSkeleton(count: Int) {
+private fun WholeRoadHeaderIconButton(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  IconButton(
+    onClick = {
+      TouchTelemetry.recordControlHandled("ladder_whole_road_button")
+      onClick()
+    },
+    modifier =
+      modifier
+        .defaultMinSize(minWidth = 48.dp, minHeight = 56.dp)
+        .sizeIn(minWidth = 48.dp, minHeight = 56.dp)
+        .testTag("ladder_whole_road_button"),
+  ) {
+    Icon(
+      imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
+      contentDescription = stringResource(R.string.action_whole_road),
+      tint = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.size(24.dp),
+    )
+  }
+}
+
+@Composable
+internal fun PanelRowsSkeleton(count: Int) {
   Column(
     modifier = Modifier.fillMaxWidth().testTag("panel_rows_skeleton"),
     verticalArrangement = Arrangement.spacedBy(6.dp),

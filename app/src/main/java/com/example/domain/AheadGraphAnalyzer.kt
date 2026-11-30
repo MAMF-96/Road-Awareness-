@@ -3,11 +3,13 @@ package com.example.domain
 import com.example.config.AppConfig
 import com.example.data.model.AheadAnalysisResult
 import com.example.data.model.AheadTimelineEntry
+import com.example.data.model.AnalysisHealthInfo
 import com.example.data.model.BandRelationCounts
 import com.example.data.model.BandRoadDiagnostic
 import com.example.data.model.BilingualName
 import com.example.data.model.BranchStatus
 import com.example.data.model.DividedRoadInfo
+import com.example.data.model.EmptyCorridorReason
 import com.example.data.model.FeatureCensusEntry
 import com.example.data.model.FeatureType
 import com.example.data.model.GeoPoint
@@ -24,8 +26,12 @@ import com.example.data.model.RoadBranch
 import com.example.data.model.RoadCandidate
 import com.example.data.model.RoadFeature
 import com.example.data.model.RoadGraph
+import com.example.data.model.TileNameLabelRecord
 import com.example.data.model.TracedPathSegment
 import com.example.data.model.TravelMode
+import com.example.data.model.UnnamedStreetLabelAudit
+import com.example.data.remote.TileRoadGraphSource
+import com.example.data.repository.RoadGraphRepository
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -43,10 +49,11 @@ object AheadGraphAnalyzer {
     setOf("motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link")
   private val BARRIER_BLOCKING_TYPES = setOf("gate", "lift_gate", "bollard")
   private val CHECKPOINT_BARRIER_TYPES = setOf("border_control", "checkpoint")
+  private val ONEWAY_VALUES = setOf("yes", "-1")
 
   private const val DRIVING_COMPOSITE_CORRIDOR_M = 800.0
   private const val WALKING_COMPOSITE_CORRIDOR_M = 250.0
-  private const val MAX_COMPOSITE_CACHE_ENTRIES = 64
+  private const val MAX_COMPOSITE_CACHE_ENTRIES = 12
 
   private data class CompositeCacheKey(
     val cellGroup: String,
@@ -67,6 +74,7 @@ object AheadGraphAnalyzer {
     val landmarksEnabled: Boolean,
     val poisHash: Int,
     val hasBeenPlanarized: Boolean,
+    val tileLabelsSize: Int = 0,
   )
 
   private data class CycleCacheKey(
@@ -85,9 +93,9 @@ object AheadGraphAnalyzer {
         size > MAX_COMPOSITE_CACHE_ENTRIES
     }
   private val roundaboutCycleCache =
-    object : LinkedHashMap<CycleCacheKey, RoundaboutCycleInfo>(4, 0.75f, true) {
+    object : LinkedHashMap<CycleCacheKey, RoundaboutCycleInfo>(2, 0.75f, true) {
       override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CycleCacheKey, RoundaboutCycleInfo>?): Boolean =
-        size > 4
+        size > 2
     }
 
   fun clearCompositeCache() {
@@ -99,6 +107,18 @@ object AheadGraphAnalyzer {
 
   private fun computeTaggedNodesHash(graph: RoadGraph): Int {
     var h = graph.nodes.size
+    if (graph.nodes.size > 8_000) {
+      // Fast sample + key-tag check on large graphs to keep Chunk 1 sub-200ms
+      var idx = 0
+      for (node in graph.nodes.values) {
+        if ((idx++ and 7) == 0 && node.tags.hasAnyTag()) {
+          h = 31 * h + node.id.hashCode()
+          h = 31 * h + (node.tags.highway?.hashCode() ?: 0)
+          h = 31 * h + (node.tags.barrier?.hashCode() ?: 0)
+        }
+      }
+      return h
+    }
     for (node in graph.nodes.values) {
       if (node.tags.hasAnyTag()) {
         h = 31 * h + node.id.hashCode()
@@ -110,10 +130,14 @@ object AheadGraphAnalyzer {
 
   private fun computeWaysSignatureHash(graph: RoadGraph): Int {
     var h = graph.ways.size
+    val large = graph.ways.size > 4_000
+    var idx = 0
     for (way in graph.ways.values) {
+      if (large && (idx++ and 3) != 0) continue
       h = 31 * h + way.id.hashCode()
-      h = 31 * h + way.tags.hashCode()
       h = 31 * h + way.nodeIds.size
+      h = 31 * h + (way.tags.highway?.hashCode() ?: 0)
+      h = 31 * h + (way.tags.oneway?.hashCode() ?: 0)
     }
     return h
   }
@@ -122,6 +146,9 @@ object AheadGraphAnalyzer {
     val cellDeg = AppConfig.CACHE_CELL_SIZE_DEG
     val originLat = floor(origin.lat / cellDeg).toInt()
     val originLon = floor(origin.lon / cellDeg).toInt()
+    if (graph.ways.size > 4_000) {
+      return "${originLat}_${originLon}:${graph.loadedTiles.size}"
+    }
     val cells = sortedSetOf("${originLat}_${originLon}")
     for (way in graph.ways.values) {
       val pt = way.points.firstOrNull() ?: continue
@@ -185,6 +212,165 @@ object AheadGraphAnalyzer {
     speedMps: Double,
   ): List<RoadFeature> = analyzeAheadDetailed(graph, matched, mode, speedMps).features
 
+  private data class StartResolution(
+    val candidate: RoadCandidate,
+    val originalMatchedId: Long,
+    val originalMatchedInGraph: Boolean,
+    val resolvedFromAliasWayId: Long?,
+    val fallbackNearestWayId: Long?,
+    val duplicateMatchedIds: List<String>,
+  )
+
+  private fun resolveStartCandidate(
+    graph: RoadGraph,
+    matched: RoadCandidate,
+    mode: TravelMode,
+  ): StartResolution {
+    val origId = matched.way.id
+    val inGraphDirect = graph.ways[origId]
+    var aliasId: Long? = null
+    var fallbackId: Long? = null
+
+    val resolvedWayCand: RoadCandidate =
+      when {
+        inGraphDirect != null -> {
+          val clampedIdx = matched.segmentIndex.coerceIn(0, (inGraphDirect.points.size - 2).coerceAtLeast(0))
+          matched.copy(way = inGraphDirect, segmentIndex = clampedIdx)
+        }
+        else -> {
+          val aliasedWay = graph.wayAliases[origId]?.let { graph.ways[it] }
+          if (aliasedWay != null && aliasedWay.points.size >= 2) {
+            aliasId = aliasedWay.id
+            projectCandidateOntoWay(matched, aliasedWay)
+          } else {
+            val fam = RoadGraphRepository.highwayClassFamily(matched.way.tags.highway)
+            val fallbackWay =
+              findNearestFallbackWay(graph, matched.snappedPoint, fam, maxDistMeters = 10.0, requireSameFamily = true, mode = mode)
+                ?: findNearestFallbackWay(graph, matched.snappedPoint, fam, maxDistMeters = 30.0, requireSameFamily = false, mode = mode)
+            if (fallbackWay != null && fallbackWay.points.size >= 2) {
+              fallbackId = fallbackWay.id
+              projectCandidateOntoWay(matched, fallbackWay)
+            } else {
+              matched
+            }
+          }
+        }
+      }
+
+    val dupDescriptions = LinkedHashSet<String>()
+    graph.duplicateGroupsByKeptId[resolvedWayCand.way.id]?.let { dupDescriptions.addAll(it) }
+    graph.duplicateGroupsByKeptId[origId]?.let { dupDescriptions.addAll(it) }
+    for ((aliasKey, keptVal) in graph.wayAliases) {
+      if (keptVal == resolvedWayCand.way.id || keptVal == origId) {
+        dupDescriptions += "$aliasKey(alias)"
+      }
+    }
+    if (resolvedWayCand.way.points.size >= 2) {
+      val pt = resolvedWayCand.snappedPoint
+      val degLatPad = 0.0020
+      val degLonPad = 0.0025
+      for (cand in graph.ways.values) {
+        if (cand.id == resolvedWayCand.way.id || cand.points.size < 2) continue
+        var cMinLat = 90.0
+        var cMaxLat = -90.0
+        var cMinLon = 180.0
+        var cMaxLon = -180.0
+        for (p in cand.points) {
+          if (p.lat < cMinLat) cMinLat = p.lat
+          if (p.lat > cMaxLat) cMaxLat = p.lat
+          if (p.lon < cMinLon) cMinLon = p.lon
+          if (p.lon > cMaxLon) cMaxLon = p.lon
+        }
+        if (pt.lat < cMinLat - degLatPad || pt.lat > cMaxLat + degLatPad ||
+          pt.lon < cMinLon - degLonPad || pt.lon > cMaxLon + degLonPad
+        ) {
+          continue
+        }
+        val p0 = cand.points.first()
+        val pLast = cand.points.last()
+        val nearBox =
+          (abs(p0.lat - pt.lat) <= 0.008 && abs(p0.lon - pt.lon) <= 0.008) ||
+            (abs(pLast.lat - pt.lat) <= 0.008 && abs(pLast.lon - pt.lon) <= 0.008) ||
+            GeoMath.snapToPolyline(pt, cand.points).distanceMeters <= 12.0
+        if (nearBox && RoadGraphRepository.areWaysDuplicatePhysicalRoad(resolvedWayCand.way, cand)) {
+          dupDescriptions += "${cand.id}(${cand.source.name.lowercase()})"
+        }
+      }
+    }
+
+    return StartResolution(
+      candidate = resolvedWayCand,
+      originalMatchedId = origId,
+      originalMatchedInGraph = inGraphDirect != null,
+      resolvedFromAliasWayId = aliasId,
+      fallbackNearestWayId = fallbackId,
+      duplicateMatchedIds = dupDescriptions.toList(),
+    )
+  }
+
+  private fun projectCandidateOntoWay(orig: RoadCandidate, targetWay: OsmWay): RoadCandidate {
+    val snap = GeoMath.snapToPolyline(orig.snappedPoint, targetWay.points)
+    val origPts = orig.way.points
+    val origIdx = orig.segmentIndex.coerceIn(0, (origPts.size - 2).coerceAtLeast(0))
+    val origBearing =
+      if (origPts.size >= 2) {
+        val b = GeoMath.bearingDeg(origPts[origIdx], origPts[origIdx + 1])
+        if (orig.forwardAlongWay) b else (b + 180.0) % 360.0
+      } else {
+        0.0
+      }
+    val fwd = GeoMath.absAngleDiff(snap.segmentBearingDeg, origBearing) <= 90.0
+    return RoadCandidate(
+      way = targetWay,
+      name = BilingualName.fromOsmTags(targetWay.tags).takeIf { it.hasAny } ?: orig.name,
+      confidence = orig.confidence,
+      lateralOffsetMeters = snap.distanceMeters,
+      bearingDiffDeg = min(orig.bearingDiffDeg, GeoMath.absAngleDiff(snap.segmentBearingDeg, origBearing)),
+      snappedPoint = snap.snappedPoint,
+      segmentIndex = snap.segmentIndex.coerceIn(0, (targetWay.points.size - 2).coerceAtLeast(0)),
+      forwardAlongWay = fwd,
+    )
+  }
+
+  private fun findNearestFallbackWay(
+    graph: RoadGraph,
+    point: GeoPoint,
+    targetFamily: String,
+    maxDistMeters: Double,
+    requireSameFamily: Boolean,
+    mode: TravelMode,
+  ): OsmWay? {
+    val degPad = (maxDistMeters / 111_000.0) + 0.002
+    var bestWay: OsmWay? = null
+    var bestDist = maxDistMeters
+    for (way in graph.ways.values) {
+      if (way.points.size < 2) continue
+      if (!isRelevantForMode(way, mode) && !isRoadWorksWay(way)) continue
+      if (requireSameFamily && RoadGraphRepository.highwayClassFamily(way.tags.highway) != targetFamily) continue
+      var minLat = 90.0
+      var maxLat = -90.0
+      var minLon = 180.0
+      var maxLon = -180.0
+      for (p in way.points) {
+        if (p.lat < minLat) minLat = p.lat
+        if (p.lat > maxLat) maxLat = p.lat
+        if (p.lon < minLon) minLon = p.lon
+        if (p.lon > maxLon) maxLon = p.lon
+      }
+      if (point.lat < minLat - degPad || point.lat > maxLat + degPad ||
+        point.lon < minLon - degPad || point.lon > maxLon + degPad
+      ) {
+        continue
+      }
+      val d = GeoMath.snapToPolyline(point, way.points).distanceMeters
+      if (d <= bestDist) {
+        bestDist = d
+        bestWay = way
+      }
+    }
+    return bestWay
+  }
+
   fun analyzeAheadDetailed(
     graph: RoadGraph,
     matched: RoadCandidate,
@@ -196,26 +382,32 @@ object AheadGraphAnalyzer {
     landmarksEnabled: Boolean = true,
     budgetMs: Long = 150L,
     shouldAbort: () -> Boolean = { false },
+    tileLabels: List<TileNameLabelRecord> = emptyList(),
+    onChunkPublished: ((AheadAnalysisResult) -> Unit)? = null,
   ): AheadAnalysisResult {
     val startNs = System.nanoTime()
-    val deadlineNs =
-      if (budgetMs in 1L..30_000L) startNs + budgetMs * 1_000_000L
-      else Long.MAX_VALUE
+    val hardSafetyDeadlineNs = startNs + 600_000_000L
     val isReducedHorizon = graph.ways.size > 8_000
     val rawLookahead = computeLookaheadMeters(mode, speedMps, configuredHorizonMeters)
     val maxLookahead = if (isReducedHorizon) min(rawLookahead, 3_000.0) else rawLookahead
     val compositeCorridorMeters =
       if (mode == TravelMode.DRIVING) DRIVING_COMPOSITE_CORRIDOR_M else WALKING_COMPOSITE_CORRIDOR_M
+
+    val resolveStartNs = System.nanoTime()
+    val resolution = resolveStartCandidate(graph, matched, mode)
+    val resolvedMatched = resolution.candidate
+    val resolveMs = (System.nanoTime() - resolveStartNs) / 1_000_000L
+
     val cacheKey =
       CompositeCacheKey(
-        cellGroup = buildCellGroupKey(graph, matched.snappedPoint),
+        cellGroup = buildCellGroupKey(graph, resolvedMatched.snappedPoint),
         fetchedAtMs = graph.fetchedAtMs,
         wayCount = graph.ways.size,
         nodeCount = graph.nodes.size,
         source = graph.source,
-        matchedWayId = matched.way.id,
-        segmentIndex = matched.segmentIndex,
-        forwardAlongWay = matched.forwardAlongWay,
+        matchedWayId = resolvedMatched.way.id,
+        segmentIndex = resolvedMatched.segmentIndex,
+        forwardAlongWay = resolvedMatched.forwardAlongWay,
         mode = mode,
         lookaheadBucket = (maxLookahead / 50.0).toInt(),
         loadedTileCount = graph.loadedTiles.size,
@@ -226,9 +418,35 @@ object AheadGraphAnalyzer {
         landmarksEnabled = landmarksEnabled,
         poisHash = pois.size * 31 + pois.firstOrNull()?.id.hashCode(),
         hasBeenPlanarized = graph.hasBeenPlanarized,
+        tileLabelsSize = tileLabels.size,
       )
     synchronized(compositeCacheLock) {
-      compositeAnalysisCache[cacheKey]?.let { return it }
+      compositeAnalysisCache[cacheKey]?.let { cached ->
+        val h = cached.analysisHealth
+        val sameResolution =
+          h.matchedWayId == resolution.originalMatchedId &&
+            h.matchedWayInGraph == resolution.originalMatchedInGraph &&
+            h.resolvedFromAliasWayId == resolution.resolvedFromAliasWayId &&
+            h.fallbackNearestWayId == resolution.fallbackNearestWayId &&
+            h.duplicateMatchedIds == resolution.duplicateMatchedIds
+        val out =
+          if (sameResolution) {
+            cached
+          } else {
+            cached.copy(
+              analysisHealth =
+                h.copy(
+                  matchedWayId = resolution.originalMatchedId,
+                  matchedWayInGraph = resolution.originalMatchedInGraph,
+                  resolvedFromAliasWayId = resolution.resolvedFromAliasWayId,
+                  fallbackNearestWayId = resolution.fallbackNearestWayId,
+                  duplicateMatchedIds = resolution.duplicateMatchedIds,
+                ),
+            )
+          }
+        onChunkPublished?.invoke(out)
+        return out
+      }
     }
 
     val traceLimit = min(maxOf(maxLookahead, compositeCorridorMeters), if (isReducedHorizon) 3_000.0 else Double.MAX_VALUE)
@@ -240,26 +458,45 @@ object AheadGraphAnalyzer {
     val tracedSegments = mutableListOf<TracedSegment>()
     val loadingAheadTileKeys = LinkedHashSet<String>()
     var isPartialBudgetResult = false
+    val stepTimings = LinkedHashMap<String, Long>()
+    stepTimings["resolve"] = resolveMs
+    var budgetHitStep: String? = null
 
-    val roundaboutInfo = detectGeometricCycles(graph)
+    val cycleStartNs = System.nanoTime()
+    val cycleBudgetNs =
+      when {
+        graph.ways.size > 4_000 -> 12_000_000L
+        else -> 80_000_000L
+      }
+    val roundaboutInfo =
+      detectGeometricCyclesLocal(
+        graph = graph,
+        center = resolvedMatched.snappedPoint,
+        maxRadiusMeters = min(maxLookahead, if (isReducedHorizon) 650.0 else 900.0),
+        deadlineNs = min(startNs + cycleBudgetNs, hardSafetyDeadlineNs),
+      )
+    stepTimings["cycles"] = (System.nanoTime() - cycleStartNs) / 1_000_000L
 
-    var currentWay = matched.way
-    var forward = matched.forwardAlongWay
-    var startNodeIndex = if (forward) matched.segmentIndex + 1 else matched.segmentIndex
-    var prevPoint = matched.snappedPoint
+    var currentWay = resolvedMatched.way
+    var forward = resolvedMatched.forwardAlongWay
+    var startNodeIndex = if (forward) resolvedMatched.segmentIndex + 1 else resolvedMatched.segmentIndex
+    var prevPoint = resolvedMatched.snappedPoint
     var prevNodeId: Long? = null
-    var prevIdx = matched.segmentIndex
+    var prevIdx = resolvedMatched.segmentIndex
     var accumulatedDist = 0.0
     var stepGuard = 0
     var currentForkReason = "matched_start"
     var horizonStoppedAtUnloadedBorder = false
 
     // If the user is already matched onto a highway=construction or access=no way, surface ROAD_WORKS immediately
-    if (isRoadWorksWay(currentWay)) {
+    if (isRoadWorksWay(currentWay) && currentWay.points.size >= 2) {
       val aheadPts = sliceWorldPath(currentWay, startNodeIndex.coerceIn(0, currentWay.points.lastIndex), forward, takeBack = false, maxMeters = 60.0)
       val bearing =
         if (aheadPts.size >= 2) GeoMath.bearingDeg(aheadPts[0], aheadPts[1])
-        else GeoMath.bearingDeg(currentWay.points[matched.segmentIndex], currentWay.points[(matched.segmentIndex + 1).coerceAtMost(currentWay.points.lastIndex)])
+        else GeoMath.bearingDeg(
+          currentWay.points[resolvedMatched.segmentIndex],
+          currentWay.points[(resolvedMatched.segmentIndex + 1).coerceAtMost(currentWay.points.lastIndex)],
+        )
       val blockedBranch =
         RoadBranch(
           badgeId = "1A",
@@ -271,7 +508,7 @@ object AheadGraphAnalyzer {
           relativeDirection = RelativeDirection.AHEAD,
           bearingDeltaDeg = 0.0,
           worldPoints = aheadPts,
-          localPoints = aheadPts.map { GeoMath.projectToHeadingFrame(matched.snappedPoint, bearing, it) },
+          localPoints = aheadPts.map { GeoMath.projectToHeadingFrame(resolvedMatched.snappedPoint, bearing, it) },
           osmTags = currentWay.tags,
         )
       features +=
@@ -279,8 +516,8 @@ object AheadGraphAnalyzer {
           index = 1,
           type = FeatureType.ROAD_WORKS,
           distanceMeters = 0.0,
-          anchor = matched.snappedPoint,
-          anchorNodeId = currentWay.nodeIds.getOrNull(matched.segmentIndex),
+          anchor = resolvedMatched.snappedPoint,
+          anchorNodeId = currentWay.nodeIds.getOrNull(resolvedMatched.segmentIndex),
           incomingLocalPoints = emptyList(),
           incomingWorldPoints = emptyList(),
           outgoingMainLocalPoints = blockedBranch.localPoints,
@@ -293,592 +530,779 @@ object AheadGraphAnalyzer {
         )
     }
 
-    while (accumulatedDist < traceLimit && stepGuard++ < 260) {
-      if (shouldAbort() || System.nanoTime() > deadlineNs) {
-        isPartialBudgetResult = true
-        break
-      }
-      visitedWayIds += currentWay.id
-      val indices =
-        if (forward) {
-          (startNodeIndex until currentWay.points.size).toList()
-        } else {
-          (startNodeIndex downTo 0).toList()
+    var traceExhausted = false
+    val canTraceStart =
+      (resolution.originalMatchedInGraph || resolution.resolvedFromAliasWayId != null || resolution.fallbackNearestWayId != null || graph.ways.containsKey(currentWay.id)) &&
+        currentWay.points.size >= 2
+
+    fun traceUpTo(
+      limitMeters: Double,
+      stageDeadlineNs: Long,
+      allowFirstSegmentGrace: Boolean,
+    ) {
+      if (!canTraceStart || traceExhausted) return
+      while (accumulatedDist < limitMeters && stepGuard++ < 320) {
+        val nowNs = System.nanoTime()
+        if (shouldAbort()) {
+          isPartialBudgetResult = true
+          if (budgetHitStep == null) budgetHitStep = "trace_aborted"
+          break
         }
-
-      if (indices.isEmpty()) break
-
-      var lastTraversedNodeId: Long? = null
-      var lastIncomingBearing =
-        if (indices.isNotEmpty()) {
-          val firstPt = currentWay.points[indices.first()]
-          if (GeoMath.haversineMeters(prevPoint, firstPt) > 1.0) {
-            GeoMath.bearingDeg(prevPoint, firstPt)
-          } else {
-            val pIdx = if (forward) (indices.first() - 1).coerceAtLeast(0) else (indices.first() + 1).coerceAtMost(currentWay.points.lastIndex)
-            GeoMath.bearingDeg(currentWay.points[pIdx], currentWay.points[indices.first()])
+        val exceededStage = nowNs > stageDeadlineNs
+        if (exceededStage && (!allowFirstSegmentGrace || tracedSegments.isNotEmpty() || nowNs > hardSafetyDeadlineNs)) {
+          isPartialBudgetResult = true
+          if (budgetHitStep == null) {
+            budgetHitStep = if (nowNs > hardSafetyDeadlineNs) "chunk1_safety_600ms" else "trace_budget"
           }
-        } else {
-          0.0
+          break
         }
+        visitedWayIds += currentWay.id
+        val indices =
+          if (forward) {
+            if (startNodeIndex <= currentWay.points.lastIndex) (startNodeIndex until currentWay.points.size).toList()
+            else emptyList()
+          } else {
+            if (startNodeIndex >= 0) (startNodeIndex downTo 0).toList()
+            else emptyList()
+          }
 
-      for (posInList in indices.indices) {
-        val idx = indices[posInList]
-        val pt = currentWay.points[idx]
-        val segStartDist = accumulatedDist
-        val segDist = GeoMath.haversineMeters(prevPoint, pt)
-        accumulatedDist += segDist
-        if (segDist > 1.0) {
-          lastIncomingBearing = GeoMath.bearingDeg(prevPoint, pt)
-        }
-        val nodeId = currentWay.nodeIds.getOrNull(idx)
-        if (segDist > 0.5) {
-          tracedSegments +=
-            TracedSegment(
-              p1 = prevPoint,
-              p2 = pt,
-              nodeId1 = prevNodeId,
-              nodeId2 = nodeId,
-              cumDistAtP1 = segStartDist,
-              segLenMeters = segDist,
-              bearingDeg = lastIncomingBearing,
-              way = currentWay,
-              idx1 = prevIdx,
-              forward = forward,
-              forkReason = currentForkReason,
-            )
-        }
-        if (accumulatedDist > traceLimit) break
+        var lastTraversedNodeId: Long? =
+          if (indices.isEmpty()) {
+            currentWay.nodeIds.getOrNull(prevIdx.coerceIn(0, currentWay.nodeIds.lastIndex))
+          } else {
+            null
+          }
+        var lastIncomingBearing =
+          if (indices.isNotEmpty()) {
+            val firstPt = currentWay.points[indices.first()]
+            if (GeoMath.haversineMeters(prevPoint, firstPt) > 1.0) {
+              GeoMath.bearingDeg(prevPoint, firstPt)
+            } else {
+              val pIdx = if (forward) (indices.first() - 1).coerceAtLeast(0) else (indices.first() + 1).coerceAtMost(currentWay.points.lastIndex)
+              GeoMath.bearingDeg(currentWay.points[pIdx], currentWay.points[indices.first()])
+            }
+          } else if (currentWay.points.size >= 2) {
+            val i0 = resolvedMatched.segmentIndex.coerceIn(0, currentWay.points.lastIndex - 1)
+            val b = GeoMath.bearingDeg(currentWay.points[i0], currentWay.points[i0 + 1])
+            if (forward) b else (b + 180.0) % 360.0
+          } else {
+            0.0
+          }
 
-        lastTraversedNodeId = nodeId
+        for (posInList in indices.indices) {
+          val idx = indices[posInList]
+          val pt = currentWay.points[idx]
+          val segStartDist = accumulatedDist
+          val segDist = GeoMath.haversineMeters(prevPoint, pt)
+          accumulatedDist += segDist
+          if (segDist > 1.0) {
+            lastIncomingBearing = GeoMath.bearingDeg(prevPoint, pt)
+          }
+          val nodeId = currentWay.nodeIds.getOrNull(idx)
+          if (segDist > 0.25) {
+            tracedSegments +=
+              TracedSegment(
+                p1 = prevPoint,
+                p2 = pt,
+                nodeId1 = prevNodeId,
+                nodeId2 = nodeId,
+                cumDistAtP1 = segStartDist,
+                segLenMeters = segDist,
+                bearingDeg = lastIncomingBearing,
+                way = currentWay,
+                idx1 = prevIdx,
+                forward = forward,
+                forkReason = currentForkReason,
+              )
+          }
+          if (accumulatedDist >= limitMeters) {
+            lastTraversedNodeId = nodeId
+            prevPoint = pt
+            prevNodeId = nodeId
+            prevIdx = idx
+            startNodeIndex = if (forward) idx + 1 else idx - 1
+            break
+          }
 
-        // 1) Node-level Overpass features (Crosswalk in Walking; Toll/Checkpoint/Barrier/Mini-Roundabout in Overpass)
-        if (nodeId != null && nodeId !in visitedPointNodes) {
-          val node = graph.nodes[nodeId]
-          if (node != null) {
-            if (mode == TravelMode.WALKING && (node.tags.highway == "crossing" || node.tags.crossing != null)) {
-              visitedPointNodes += nodeId
-              val incoming = sliceWorldPath(currentWay, idx, forward, takeBack = true, maxMeters = 45.0)
-              val outgoing = sliceWorldPath(currentWay, idx, forward, takeBack = false, maxMeters = 45.0)
-              features +=
-                buildPointFeature(
-                  index = features.size + 1,
-                  type = FeatureType.CROSSWALK,
-                  distance = accumulatedDist,
-                  anchor = pt,
-                  nodeId = nodeId,
-                  headingDeg = lastIncomingBearing,
-                  incomingWorld = incoming,
-                  outgoingWorld = outgoing,
-                  tags = node.tags.takeIf { it.hasAnyTag() } ?: currentWay.tags,
-                  isCrosswalk = true,
-                  source = currentWay.source,
-                  ruleId = "osm_crossing",
-                  confidence = 0.96,
-                )
-            } else if (currentWay.source != GraphDataSource.TILES && nodeId > 0L) {
-              val nodeFeature = classifyOverpassNodeTag(node.tags)
-              if (nodeFeature != null) {
+          lastTraversedNodeId = nodeId
+
+          // 1) Node-level Overpass features
+          if (nodeId != null && nodeId !in visitedPointNodes) {
+            val node = graph.nodes[nodeId]
+            if (node != null) {
+              if (mode == TravelMode.WALKING && (node.tags.highway == "crossing" || node.tags.crossing != null)) {
                 visitedPointNodes += nodeId
-                val incoming = sliceWorldPath(currentWay, idx, forward, takeBack = true, maxMeters = 50.0)
-                val outgoing = sliceWorldPath(currentWay, idx, forward, takeBack = false, maxMeters = 50.0)
+                val incoming = sliceWorldPath(currentWay, idx, forward, takeBack = true, maxMeters = 45.0)
+                val outgoing = sliceWorldPath(currentWay, idx, forward, takeBack = false, maxMeters = 45.0)
                 features +=
                   buildPointFeature(
                     index = features.size + 1,
-                    type = nodeFeature.type,
+                    type = FeatureType.CROSSWALK,
                     distance = accumulatedDist,
                     anchor = pt,
                     nodeId = nodeId,
                     headingDeg = lastIncomingBearing,
                     incomingWorld = incoming,
                     outgoingWorld = outgoing,
-                    tags = node.tags,
-                    source = GraphDataSource.OVERPASS,
-                    ruleId = nodeFeature.ruleId,
-                    confidence = nodeFeature.confidence,
+                    tags = node.tags.takeIf { it.hasAnyTag() } ?: currentWay.tags,
+                    isCrosswalk = true,
+                    source = currentWay.source,
+                    ruleId = "osm_crossing",
+                    confidence = 0.96,
                   )
+              } else if (currentWay.source != GraphDataSource.TILES && nodeId > 0L) {
+                val nodeFeature = classifyOverpassNodeTag(node.tags)
+                if (nodeFeature != null) {
+                  visitedPointNodes += nodeId
+                  val incoming = sliceWorldPath(currentWay, idx, forward, takeBack = true, maxMeters = 50.0)
+                  val outgoing = sliceWorldPath(currentWay, idx, forward, takeBack = false, maxMeters = 50.0)
+                  features +=
+                    buildPointFeature(
+                      index = features.size + 1,
+                      type = nodeFeature.type,
+                      distance = accumulatedDist,
+                      anchor = pt,
+                      nodeId = nodeId,
+                      headingDeg = lastIncomingBearing,
+                      incomingWorld = incoming,
+                      outgoingWorld = outgoing,
+                      tags = node.tags,
+                      source = GraphDataSource.OVERPASS,
+                      ruleId = nodeFeature.ruleId,
+                      confidence = nodeFeature.confidence,
+                    )
+                }
               }
             }
           }
-        }
 
-        // 2) Connected ways at node (path-based curves are detected after full trace)
-        val connectedWaysAtNode =
-          if (nodeId != null) {
-            (graph.nodeToWays[nodeId] ?: emptyList())
-              .mapNotNull { graph.ways[it] }
-              .filter { isWayCountedAtNode(it, currentWay.id, mode, includeMinorServices = showMinorJunctions) }
-          } else {
-            emptyList()
-          }
+          // 2) Connected ways at node
+          val connectedWaysAtNode =
+            if (nodeId != null) {
+              (graph.nodeToWays[nodeId] ?: emptyList())
+                .mapNotNull { graph.ways[it] }
+                .filter { isWayCountedAtNode(it, currentWay.id, mode, includeMinorServices = showMinorJunctions) }
+            } else {
+              emptyList()
+            }
 
-        // 3) Junction / Branching / Endpoint detection
-        if (nodeId != null && nodeId !in visitedJunctionNodes) {
-          val isEndpoint = idx == if (forward) currentWay.points.lastIndex else 0
-          val hasOtherWays = connectedWaysAtNode.any { it.id != currentWay.id }
-          val currentWayHasAheadSegment = !isEndpoint
+          // 3) Junction / Branching / Endpoint detection
+          if (nodeId != null && nodeId !in visitedJunctionNodes) {
+            val isEndpoint = idx == if (forward) currentWay.points.lastIndex else 0
+            val hasOtherWays = connectedWaysAtNode.any { it.id != currentWay.id }
+            val currentWayHasAheadSegment = !isEndpoint
 
-          if (hasOtherWays || (isEndpoint && connectedWaysAtNode.size <= 1)) {
-            val nextHopAtNode =
-              if (isEndpoint) {
-                findContinuationWay(
+            if (hasOtherWays || (isEndpoint && connectedWaysAtNode.size <= 1)) {
+              val nextHopAtNode =
+                if (isEndpoint) {
+                  findContinuationWay(
+                    graph = graph,
+                    fromNodeId = nodeId,
+                    currentWay = currentWay,
+                    incomingBearing = lastIncomingBearing,
+                    visitedWayIds = visitedWayIds,
+                    mode = mode,
+                  )
+                } else {
+                  null
+                }
+              val outgoingEdges =
+                extractOutgoingEdges(
                   graph = graph,
-                  fromNodeId = nodeId,
-                  currentWay = currentWay,
-                  incomingBearing = lastIncomingBearing,
-                  visitedWayIds = visitedWayIds,
-                  mode = mode,
-                )
-              } else {
-                null
-              }
-            val outgoingEdges =
-              extractOutgoingEdges(
-                graph = graph,
-                junctionNodeId = nodeId,
-                incomingWay = currentWay,
-                incomingForward = forward,
-                incomingBearing = lastIncomingBearing,
-                includeCurrentAhead = currentWayHasAheadSegment,
-                currentIdx = idx,
-                mode = mode,
-                includeMinorServices = showMinorJunctions,
-              )
-
-            if (outgoingEdges.isNotEmpty() || isEndpoint) {
-              val incomingWorld = sliceWorldPath(currentWay, idx, forward, takeBack = true, maxMeters = 60.0)
-              val feature =
-                classifyJunctionOrEndpoint(
-                  graph = graph,
-                  roundaboutInfo = roundaboutInfo,
-                  visitedRoundaboutCycles = visitedRoundaboutCycles,
-                  featureIndex = features.size + 1,
-                  distance = accumulatedDist,
-                  junctionPoint = pt,
                   junctionNodeId = nodeId,
                   incomingWay = currentWay,
+                  incomingForward = forward,
                   incomingBearing = lastIncomingBearing,
-                  incomingWorld = incomingWorld,
-                  edges = outgoingEdges,
                   includeCurrentAhead = currentWayHasAheadSegment,
-                  nextHop = nextHopAtNode,
+                  currentIdx = idx,
                   mode = mode,
+                  includeMinorServices = showMinorJunctions,
                 )
-              if (feature != null) {
-                visitedJunctionNodes += nodeId
-                features += feature
+
+              if (outgoingEdges.isNotEmpty() || isEndpoint) {
+                val incomingWorld = sliceWorldPath(currentWay, idx, forward, takeBack = true, maxMeters = 60.0)
+                val feature =
+                  classifyJunctionOrEndpoint(
+                    graph = graph,
+                    roundaboutInfo = roundaboutInfo,
+                    visitedRoundaboutCycles = visitedRoundaboutCycles,
+                    featureIndex = features.size + 1,
+                    distance = accumulatedDist,
+                    junctionPoint = pt,
+                    junctionNodeId = nodeId,
+                    incomingWay = currentWay,
+                    incomingBearing = lastIncomingBearing,
+                    incomingWorld = incomingWorld,
+                    edges = outgoingEdges,
+                    includeCurrentAhead = currentWayHasAheadSegment,
+                    nextHop = nextHopAtNode,
+                    mode = mode,
+                  )
+                if (feature != null) {
+                  visitedJunctionNodes += nodeId
+                  features += feature
+                }
               }
+            }
+          }
+
+          prevPoint = pt
+          prevNodeId = nodeId
+          prevIdx = idx
+          startNodeIndex = if (forward) idx + 1 else idx - 1
+        }
+
+        if (accumulatedDist >= limitMeters) {
+          break
+        }
+        if (lastTraversedNodeId == null) {
+          if (accumulatedDist < traceLimit &&
+            isNearUnloadedOrPendingTileBorder(prevPoint, graph, currentWay.id, loadingAheadTileKeys)
+          ) {
+            horizonStoppedAtUnloadedBorder = true
+          }
+          traceExhausted = true
+          break
+        }
+
+        // Continue along straightest open continuation way from lastTraversedNodeId
+        val nextHop =
+          findContinuationWay(
+            graph = graph,
+            fromNodeId = lastTraversedNodeId,
+            currentWay = currentWay,
+            incomingBearing = lastIncomingBearing,
+            visitedWayIds = visitedWayIds,
+            mode = mode,
+          )
+        if (nextHop == null) {
+          val stopPt = graph.nodes[lastTraversedNodeId]?.point ?: prevPoint
+          if (isNearUnloadedOrPendingTileBorder(stopPt, graph, currentWay.id, loadingAheadTileKeys)) {
+            horizonStoppedAtUnloadedBorder = true
+          }
+          traceExhausted = true
+          break
+        }
+
+        val prevWay = currentWay
+        currentWay = nextHop.way
+        forward = nextHop.forward
+        currentForkReason = nextHop.reason
+        startNodeIndex = if (forward) nextHop.nodeIndex + 1 else nextHop.nodeIndex - 1
+        prevNodeId = lastTraversedNodeId
+        prevIdx = nextHop.nodeIndex
+
+        // Rule 3: Detect road continuation under another name/ref and emit center "Road continues as <name>"
+        if (!isRoadWorksWay(prevWay) && !isRoadWorksWay(currentWay)) {
+          val nextName = BilingualName.fromOsmTags(currentWay.tags)
+          if (nextName.hasAny &&
+            !hasSameRefOrName(prevWay.tags, currentWay.tags) &&
+            !sameRoadIdentityForDivided(prevWay.tags, currentWay.tags)
+          ) {
+            val existingIdx =
+              features.indexOfLast {
+                it.anchorNodeId == lastTraversedNodeId &&
+                  it.type in setOf(
+                    FeatureType.T_JUNCTION,
+                    FeatureType.Y_JUNCTION,
+                    FeatureType.FOUR_WAY,
+                    FeatureType.MULTI_WAY,
+                    FeatureType.FORK,
+                    FeatureType.MERGE,
+                  )
+              }
+            if (existingIdx >= 0) {
+              val existing = features[existingIdx]
+              if (existing.continuesAsName == null) {
+                features[existingIdx] = existing.copy(continuesAsName = nextName)
+              }
+            } else {
+              val transitionPt = currentWay.points[nextHop.nodeIndex]
+              val prevContIdx = if (prevWay.nodeIds.isNotEmpty()) prevWay.nodeIds.indexOf(lastTraversedNodeId).coerceAtLeast(0) else 0
+              val incomingW = sliceWorldPath(prevWay, prevContIdx, tracedSegments.lastOrNull()?.forward ?: forward, takeBack = true, maxMeters = 45.0)
+              val outgoingW = sliceWorldPath(currentWay, nextHop.nodeIndex, forward, takeBack = false, maxMeters = 60.0)
+              features +=
+                buildPointFeature(
+                  index = features.size + 1,
+                  type = FeatureType.FORK,
+                  distance = accumulatedDist,
+                  anchor = transitionPt,
+                  nodeId = lastTraversedNodeId,
+                  headingDeg = lastIncomingBearing,
+                  incomingWorld = incomingW,
+                  outgoingWorld = outgoingW,
+                  tags = currentWay.tags,
+                  source = currentWay.source,
+                  ruleId = "road_continues_as_name",
+                  confidence = 0.95,
+                ).copy(continuesAsName = nextName)
             }
           }
         }
 
-        prevPoint = pt
-        prevNodeId = nodeId
-        prevIdx = idx
-      }
-
-      if (accumulatedDist >= traceLimit || lastTraversedNodeId == null) {
-        if (accumulatedDist < traceLimit &&
-          isNearUnloadedOrPendingTileBorder(prevPoint, graph, currentWay.id, loadingAheadTileKeys)
-        ) {
-          horizonStoppedAtUnloadedBorder = true
+        if (isRoadWorksWay(currentWay)) {
+          traceExhausted = true
+          break
         }
-        break
-      }
 
-      // Continue along straightest open continuation way from lastTraversedNodeId
-      val nextHop =
-        findContinuationWay(
-          graph = graph,
-          fromNodeId = lastTraversedNodeId,
-          currentWay = currentWay,
-          incomingBearing = lastIncomingBearing,
-          visitedWayIds = visitedWayIds,
-          mode = mode,
-        )
-      if (nextHop == null) {
-        val stopPt = graph.nodes[lastTraversedNodeId]?.point ?: prevPoint
-        if (isNearUnloadedOrPendingTileBorder(stopPt, graph, currentWay.id, loadingAheadTileKeys)) {
-          horizonStoppedAtUnloadedBorder = true
-        }
-        break
-      }
-
-      val prevWay = currentWay
-      currentWay = nextHop.way
-      forward = nextHop.forward
-      currentForkReason = nextHop.reason
-      startNodeIndex = if (forward) nextHop.nodeIndex + 1 else nextHop.nodeIndex - 1
-      prevNodeId = lastTraversedNodeId
-      prevIdx = nextHop.nodeIndex
-
-      // Rule 3: Detect road continuation under another name/ref and emit center "Road continues as <name>"
-      if (!isRoadWorksWay(prevWay) && !isRoadWorksWay(currentWay)) {
-        val nextName = BilingualName.fromOsmTags(currentWay.tags)
-        if (nextName.hasAny &&
-          !hasSameRefOrName(prevWay.tags, currentWay.tags) &&
-          !sameRoadIdentityForDivided(prevWay.tags, currentWay.tags)
-        ) {
-          val existingIdx =
-            features.indexOfLast {
+        // Detect entering a bridge / tunnel / footbridge on way transition
+        val wayIsBridge = currentWay.tags.bridge != null && currentWay.tags.bridge != "no"
+        val wayIsTunnel = currentWay.tags.tunnel != null && currentWay.tags.tunnel != "no"
+        val wayIsFootbridge = wayIsBridge && mode == TravelMode.WALKING && currentWay.tags.highway in WALKING_PATH_HIGHWAYS
+        if ((wayIsBridge || wayIsTunnel) && accumulatedDist > 8.0) {
+          val anchorPt = currentWay.points[nextHop.nodeIndex]
+          val alreadyAtNode =
+            features.any {
               it.anchorNodeId == lastTraversedNodeId &&
-                it.type in setOf(
-                  FeatureType.T_JUNCTION,
-                  FeatureType.Y_JUNCTION,
-                  FeatureType.FOUR_WAY,
-                  FeatureType.MULTI_WAY,
-                  FeatureType.FORK,
-                  FeatureType.MERGE,
-                )
+                (it.type == FeatureType.BRIDGE || it.type == FeatureType.TUNNEL || it.type == FeatureType.FOOTBRIDGE)
             }
-          if (existingIdx >= 0) {
-            val existing = features[existingIdx]
-            if (existing.continuesAsName == null) {
-              features[existingIdx] = existing.copy(continuesAsName = nextName)
-            }
-          } else {
-            val transitionPt = currentWay.points[nextHop.nodeIndex]
-            val prevContIdx = if (prevWay.nodeIds.isNotEmpty()) prevWay.nodeIds.indexOf(lastTraversedNodeId).coerceAtLeast(0) else 0
-            val incomingW = sliceWorldPath(prevWay, prevContIdx, tracedSegments.lastOrNull()?.forward ?: forward, takeBack = true, maxMeters = 45.0)
-            val outgoingW = sliceWorldPath(currentWay, nextHop.nodeIndex, forward, takeBack = false, maxMeters = 60.0)
+          if (!alreadyAtNode) {
+            val incoming = listOf(prevPoint, anchorPt)
+            val outgoing = sliceWorldPath(currentWay, nextHop.nodeIndex, forward, takeBack = false, maxMeters = 60.0)
+            val (fType, rId) =
+              when {
+                wayIsFootbridge -> FeatureType.FOOTBRIDGE to "osm_footbridge"
+                wayIsBridge -> FeatureType.BRIDGE to "osm_bridge"
+                else -> FeatureType.TUNNEL to "osm_tunnel"
+              }
             features +=
               buildPointFeature(
                 index = features.size + 1,
-                type = FeatureType.FORK,
+                type = fType,
                 distance = accumulatedDist,
-                anchor = transitionPt,
+                anchor = anchorPt,
                 nodeId = lastTraversedNodeId,
                 headingDeg = lastIncomingBearing,
-                incomingWorld = incomingW,
-                outgoingWorld = outgoingW,
+                incomingWorld = incoming,
+                outgoingWorld = outgoing,
                 tags = currentWay.tags,
+                isBridge = wayIsBridge && !wayIsFootbridge,
+                isTunnel = wayIsTunnel,
+                isFootbridge = wayIsFootbridge,
                 source = currentWay.source,
-                ruleId = "road_continues_as_name",
-                confidence = 0.95,
-              ).copy(continuesAsName = nextName)
+                ruleId = rId,
+                confidence = if (currentWay.source == GraphDataSource.TILES) 0.88 else 0.96,
+              )
           }
         }
       }
+    }
 
-      // Stop advancing past a ROAD_WORKS way after it has been emitted at the transition
-      if (isRoadWorksWay(currentWay)) break
-
-      // Detect entering a bridge / tunnel / footbridge on way transition
-      val wayIsBridge = currentWay.tags.bridge != null && currentWay.tags.bridge != "no"
-      val wayIsTunnel = currentWay.tags.tunnel != null && currentWay.tags.tunnel != "no"
-      val wayIsFootbridge = wayIsBridge && mode == TravelMode.WALKING && currentWay.tags.highway in WALKING_PATH_HIGHWAYS
-      if ((wayIsBridge || wayIsTunnel) && accumulatedDist > 8.0) {
-        val anchorPt = currentWay.points[nextHop.nodeIndex]
-        val alreadyAtNode =
-          features.any {
-            it.anchorNodeId == lastTraversedNodeId &&
-              (it.type == FeatureType.BRIDGE || it.type == FeatureType.TUNNEL || it.type == FeatureType.FOOTBRIDGE)
-          }
-        if (!alreadyAtNode) {
-          val incoming = listOf(prevPoint, anchorPt)
-          val outgoing = sliceWorldPath(currentWay, nextHop.nodeIndex, forward, takeBack = false, maxMeters = 60.0)
-          val (fType, rId) =
-            when {
-              wayIsFootbridge -> FeatureType.FOOTBRIDGE to "osm_footbridge"
-              wayIsBridge -> FeatureType.BRIDGE to "osm_bridge"
-              else -> FeatureType.TUNNEL to "osm_tunnel"
-            }
-          features +=
-            buildPointFeature(
-              index = features.size + 1,
-              type = fType,
-              distance = accumulatedDist,
-              anchor = anchorPt,
-              nodeId = lastTraversedNodeId,
-              headingDeg = lastIncomingBearing,
-              incomingWorld = incoming,
-              outgoingWorld = outgoing,
-              tags = currentWay.tags,
-              isBridge = wayIsBridge && !wayIsFootbridge,
-              isTunnel = wayIsTunnel,
-              isFootbridge = wayIsFootbridge,
-              source = currentWay.source,
-              ruleId = rId,
-              confidence = if (currentWay.source == GraphDataSource.TILES) 0.88 else 0.96,
+    fun ensureFallbackSegmentIfTraceEmpty() {
+      if (tracedSegments.isEmpty() && canTraceStart && resolvedMatched.way.points.size >= 2) {
+        val w = resolvedMatched.way
+        val idx = resolvedMatched.segmentIndex.coerceIn(0, w.points.lastIndex - 1)
+        val pFrom = resolvedMatched.snappedPoint
+        val pTo = if (resolvedMatched.forwardAlongWay) w.points[idx + 1] else w.points[idx]
+        val altFrom = w.points[idx]
+        val altTo = w.points[idx + 1]
+        val segFrom = if (GeoMath.haversineMeters(pFrom, pTo) > 0.25) pFrom else altFrom
+        val segTo = if (GeoMath.haversineMeters(pFrom, pTo) > 0.25) pTo else altTo
+        val segLen = GeoMath.haversineMeters(segFrom, segTo)
+        if (segLen > 0.1) {
+          tracedSegments +=
+            TracedSegment(
+              p1 = segFrom,
+              p2 = segTo,
+              nodeId1 = w.nodeIds.getOrNull(idx),
+              nodeId2 = w.nodeIds.getOrNull(idx + 1),
+              cumDistAtP1 = 0.0,
+              segLenMeters = segLen,
+              bearingDeg = GeoMath.bearingDeg(segFrom, segTo),
+              way = w,
+              idx1 = idx,
+              forward = resolvedMatched.forwardAlongWay,
+              forkReason = "terminal_segment_fallback",
             )
         }
       }
     }
 
-    // 3b) Path-based curve & S-bend detector (5m resample, 40m sliding window)
-    if (!shouldAbort() && System.nanoTime() <= deadlineNs) {
-      val curveFeatures =
-        detectPathCurves(
-          matched = matched,
-          tracedSegments = tracedSegments,
-          maxLookahead = maxLookahead,
-        )
-      features += curveFeatures
-    } else {
-      isPartialBudgetResult = true
-    }
-
-    // 4) Grade-separated Overpass / Underpass crossings (ways crossing user's path WITHOUT a shared node)
-    if (!shouldAbort() && System.nanoTime() <= deadlineNs) {
-      detectGradeSeparatedCrossings(
-        graph = graph,
-        tracedSegments = tracedSegments,
-        maxLookahead = traceLimit,
-        existingFeatures = features,
-      )
-    } else {
-      isPartialBudgetResult = true
-    }
-
-    // 5) Composite features strictly on the corridor ahead (Driving 800m, Walking 250m)
-    val dividedRoadInfo = detectDividedRoadPartner(graph, matched, tracedSegments, mode)
-    val dividedPartnerWayIds =
-      if (dividedRoadInfo != null) {
-        graph.ways[dividedRoadInfo.partnerWayId]
-          ?.let { collectConnectedSameIdentityOneway(graph, it, mode) }
-          .orEmpty()
-          .mapTo(HashSet()) { it.id }
-      } else {
-        emptySet()
+    fun runBandScanForHorizon(
+      horizonM: Double,
+      dividedRoadInfo: DividedRoadInfo?,
+      dividedPartnerWayIds: Set<Long>,
+      tracedMainWayIds: Set<Long>,
+      indexed: List<RoadFeature>,
+      bandDeadlineNs: Long,
+    ): PassByStreetDetector.PassByScanResult {
+      if (tracedSegments.isEmpty()) {
+        return PassByStreetDetector.PassByScanResult(emptyList(), emptyList(), BandRelationCounts())
       }
-    val tracedMainWayIds = tracedSegments.mapTo(HashSet()) { it.way.id }.apply { add(matched.way.id) }
-
-    val nearbyUnreachableLinks = mutableListOf<String>()
-    val groupedFeatures =
-      if (!shouldAbort() && System.nanoTime() <= deadlineNs) {
-        applyCompositeGrouping(
-          graph = graph,
-          matched = matched,
-          tracedSegments = tracedSegments.filter { it.cumDistAtP1 <= compositeCorridorMeters },
-          fullTracedSegments = tracedSegments,
-          rawFeatures = features,
-          dividedRoad = dividedRoadInfo,
-          compositeCorridorMeters = compositeCorridorMeters,
-          maxStandaloneLookahead = maxLookahead,
-          mode = mode,
-          unreachableLinkLogsOut = nearbyUnreachableLinks,
-        )
-      } else {
-        isPartialBudgetResult = true
-        features.sortedBy { it.distanceMeters }
-      }
-
-    val corridorWorldPts = ArrayList<GeoPoint>(tracedSegments.size + 1)
-    corridorWorldPts += matched.snappedPoint
-    for (seg in tracedSegments) {
-      if (seg.cumDistAtP1 > maxLookahead) break
-      if (GeoMath.haversineMeters(corridorWorldPts.last(), seg.p2) > 0.8) {
-        corridorWorldPts += seg.p2
-      }
-    }
-
-    // Hard boundary check + Rule 1 & 2 (main road & opposite carriageway are NEVER listed as branches)
-    val boundedGrouped =
-      groupedFeatures.mapNotNull { feat ->
-        if (feat.distanceMeters > maxLookahead + 0.01) return@mapNotNull null
-        if (corridorWorldPts.size >= 2) {
-          val snap = GeoMath.snapToPolyline(feat.anchor, corridorWorldPts)
-          if (snap.distanceMeters > 5.0) return@mapNotNull null
-        } else if (GeoMath.haversineMeters(feat.anchor, matched.snappedPoint) > 5.0) {
-          return@mapNotNull null
+      val corridorNodeDists = HashMap<Long, Double>(tracedSegments.size * 2)
+      for (seg in tracedSegments) {
+        seg.nodeId1?.let { nid ->
+          val prev = corridorNodeDists[nid]
+          if (prev == null || seg.cumDistAtP1 < prev) corridorNodeDists[nid] = seg.cumDistAtP1
         }
-        if (feat.branches.isEmpty()) {
-          feat
+        seg.nodeId2?.let { nid ->
+          val endD = seg.cumDistAtP1 + seg.segLenMeters
+          val prev = corridorNodeDists[nid]
+          if (prev == null || endD < prev) corridorNodeDists[nid] = endD
+        }
+      }
+      val samples =
+        tracedSegments.map { s ->
+          PassByStreetDetector.CorridorSample(
+            p1 = s.p1,
+            p2 = s.p2,
+            distAtP1 = s.cumDistAtP1,
+            segLen = s.segLenMeters,
+            bearingDeg = s.bearingDeg,
+            way = s.way,
+            nodeId1 = s.nodeId1,
+            nodeId2 = s.nodeId2,
+          )
+        }
+      return PassByStreetDetector.detectPassByStreetsWithDiagnostics(
+        graph = graph,
+        corridorSamples = samples,
+        corridorWayIds = tracedMainWayIds,
+        corridorNodeDists = corridorNodeDists,
+        existingFeatures = indexed,
+        dividedRoad = dividedRoadInfo,
+        maxLookaheadMeters = horizonM,
+        mode = mode,
+        deadlineNs = bandDeadlineNs,
+        dividedPartnerWayIds = dividedPartnerWayIds,
+        showMinorJunctions = showMinorJunctions,
+      )
+    }
+
+    fun assembleChunkResult(
+      chunkHorizonM: Double,
+      chunkNum: Int,
+      includeLandmarks: Boolean,
+      includeLabelAudits: Boolean,
+      forceBandScan: Boolean,
+      previousBandScan: PassByStreetDetector.PassByScanResult?,
+      bandScanReasonOut: Pair<String, String?>,
+    ): AheadAnalysisResult {
+      val snapshotFeatures = features.toMutableList()
+      if (snapshotFeatures.isEmpty() || snapshotFeatures.none { it.type == FeatureType.SHARP_CURVE || it.type == FeatureType.HAIRPIN || it.type == FeatureType.WINDING_ROAD }) {
+        val cStart = System.nanoTime()
+        if (!shouldAbort() && tracedSegments.isNotEmpty()) {
+          snapshotFeatures +=
+            detectPathCurves(
+              matched = resolvedMatched,
+              tracedSegments = tracedSegments,
+              maxLookahead = chunkHorizonM,
+            )
+        }
+        stepTimings["curves"] = (System.nanoTime() - cStart) / 1_000_000L
+      }
+
+      if (!shouldAbort() && System.nanoTime() <= hardSafetyDeadlineNs && tracedSegments.isNotEmpty()) {
+        val xStart = System.nanoTime()
+        detectGradeSeparatedCrossings(
+          graph = graph,
+          tracedSegments = tracedSegments,
+          maxLookahead = min(traceLimit, chunkHorizonM),
+          existingFeatures = snapshotFeatures,
+        )
+        stepTimings["crossings"] = (System.nanoTime() - xStart) / 1_000_000L
+      }
+
+      val gStart = System.nanoTime()
+      val dividedRoadInfo = detectDividedRoadPartner(graph, resolvedMatched, tracedSegments, mode)
+      val dividedPartnerWayIds =
+        if (dividedRoadInfo != null) {
+          graph.ways[dividedRoadInfo.partnerWayId]
+            ?.let { collectConnectedSameIdentityOneway(graph, it, mode) }
+            .orEmpty()
+            .mapTo(HashSet()) { it.id }
         } else {
-          val keptBranches =
-            feat.branches.filter { br ->
-              if (br.distanceMeters > maxLookahead + 0.01) return@filter false
-              if (feat.type != FeatureType.ROAD_WORKS &&
-                (br.isMainContinuation || br.wayId in tracedMainWayIds || br.wayId in dividedPartnerWayIds)
-              ) {
-                return@filter false
-              }
-              val dep = br.departurePoint ?: br.worldPoints.firstOrNull() ?: feat.anchor
-              if (corridorWorldPts.size >= 2) {
-                GeoMath.snapToPolyline(dep, corridorWorldPts).distanceMeters <= 5.0
-              } else {
-                GeoMath.haversineMeters(dep, matched.snappedPoint) <= 5.0
-              }
-            }
-          if (keptBranches.isEmpty() && feat.continuesAsName == null && (
-              feat.isInterchangeGroup() ||
-                feat.type in setOf(
-                  FeatureType.T_JUNCTION,
-                  FeatureType.Y_JUNCTION,
-                  FeatureType.FOUR_WAY,
-                  FeatureType.MULTI_WAY,
-                  FeatureType.FORK,
-                  FeatureType.MERGE,
-                  FeatureType.OFF_RAMP,
-                  FeatureType.ON_RAMP,
-                  FeatureType.SERVICE_ROAD,
-                  FeatureType.U_TURN,
-                )
-              )
-          ) {
+          emptySet()
+        }
+      val tracedMainWays = tracedSegments.map { it.way }.distinctBy { it.id }.ifEmpty { listOf(resolvedMatched.way) }
+      val tracedMainWayIds = tracedMainWays.mapTo(HashSet()) { it.id }.apply {
+        add(resolvedMatched.way.id)
+        add(resolution.originalMatchedId)
+      }
+
+      val nearbyUnreachableLinks = mutableListOf<String>()
+      val groupedFeatures =
+        if (!shouldAbort() && tracedSegments.isNotEmpty()) {
+          applyCompositeGrouping(
+            graph = graph,
+            matched = resolvedMatched,
+            tracedSegments = tracedSegments.filter { it.cumDistAtP1 <= min(compositeCorridorMeters, chunkHorizonM) },
+            fullTracedSegments = tracedSegments,
+            rawFeatures = snapshotFeatures,
+            dividedRoad = dividedRoadInfo,
+            compositeCorridorMeters = compositeCorridorMeters,
+            maxStandaloneLookahead = chunkHorizonM,
+            mode = mode,
+            unreachableLinkLogsOut = nearbyUnreachableLinks,
+          )
+        } else {
+          snapshotFeatures.sortedBy { it.distanceMeters }
+        }
+
+      val corridorWorldPts = ArrayList<GeoPoint>(tracedSegments.size + 1)
+      corridorWorldPts += resolvedMatched.snappedPoint
+      for (seg in tracedSegments) {
+        if (seg.cumDistAtP1 > chunkHorizonM) break
+        if (GeoMath.haversineMeters(corridorWorldPts.last(), seg.p2) > 0.8) {
+          corridorWorldPts += seg.p2
+        }
+      }
+
+      // Hard boundary check + Rule 1 & 2 (main road & opposite carriageway & duplicates are NEVER listed as branches)
+      val boundedGrouped =
+        groupedFeatures.mapNotNull { feat ->
+          if (feat.distanceMeters > chunkHorizonM + 0.01) return@mapNotNull null
+          if (corridorWorldPts.size >= 2) {
+            val snap = GeoMath.snapToPolyline(feat.anchor, corridorWorldPts)
+            if (snap.distanceMeters > 5.0) return@mapNotNull null
+          } else if (GeoMath.haversineMeters(feat.anchor, resolvedMatched.snappedPoint) > 5.0) {
             return@mapNotNull null
           }
-          feat.copy(branches = keptBranches)
-        }
-      }
-
-    val sortedGrouped = boundedGrouped.sortedBy { it.distanceMeters }
-    var hiddenMinorCount = 0
-    val filteredFeatures =
-      if (showMinorJunctions) {
-        sortedGrouped
-      } else {
-        sortedGrouped.filter { feat ->
-          val minor = isMinorJunctionOnArterial(matched, feat, mode)
-          if (minor) hiddenMinorCount++
-          !minor
-        }
-      }
-
-    // Re-index ALL features across whole horizon cleanly 1, 2, 3... and re-letter branch IDs 1A, 1B...
-    val indexed =
-      filteredFeatures.mapIndexed { idx, feat ->
-        val num = idx + 1
-        val relettered =
-          feat.branches.mapIndexed { bIdx, branch ->
-            val letter = ('A' + bIdx)
-            branch.copy(badgeId = "$num$letter")
-          }
-        feat.copy(index = num, branches = relettered)
-      }
-
-    val loadedCorridorMeters =
-      tracedSegments.lastOrNull()?.let { (it.cumDistAtP1 + it.segLenMeters).coerceAtMost(maxLookahead) } ?: 0.0
-
-    val landmarksAhead =
-      if (landmarksEnabled && pois.isNotEmpty() && tracedSegments.isNotEmpty() && !shouldAbort() && System.nanoTime() <= deadlineNs) {
-        extractLandmarksAhead(pois, tracedSegments, maxLookahead, mode)
-      } else {
-        emptyList()
-      }
-
-    val nearGuaranteeM = if (mode == TravelMode.DRIVING) 600.0 else 250.0
-    val featureTimeline =
-      indexed.map { mapped ->
-        val rawTitle =
-          when {
-            mapped.continuesAsName != null -> mapped.continuesAsName
-            else ->
-              mapped.branches.firstOrNull { it.name.hasAny }?.name
-                ?: BilingualName.fromOsmTags(mapped.osmTags)
-          }
-        val branchTitle =
-          if (!rawTitle.hasAny && mapped.branches.isNotEmpty()) {
-            BilingualName(arabic = "شارع بلا اسم معروف", english = "Unnamed street", ref = null)
+          if (feat.branches.isEmpty()) {
+            feat
           } else {
-            rawTitle
-          }
-        val branchNames =
-          mapped.branches.mapNotNull { br ->
-            val n = br.name.primaryText ?: br.name.ref
-            if (n.isNullOrBlank()) {
-              "Unnamed street"
-            } else {
-              n
+            val keptBranches =
+              feat.branches.filter { br ->
+                if (br.distanceMeters > chunkHorizonM + 0.01) return@filter false
+                val aliasedBrId = graph.wayAliases[br.wayId]
+                val brWay = graph.ways[br.wayId]
+                val isDuplicateMain =
+                  brWay != null &&
+                    hasSameRefOrName(resolvedMatched.way.tags, brWay.tags) &&
+                    tracedMainWays.any { mw -> RoadGraphRepository.areWaysDuplicatePhysicalRoad(brWay, mw) }
+                if (feat.type != FeatureType.ROAD_WORKS &&
+                  (br.isMainContinuation ||
+                    br.wayId in tracedMainWayIds ||
+                    (aliasedBrId != null && aliasedBrId in tracedMainWayIds) ||
+                    br.wayId in dividedPartnerWayIds ||
+                    (aliasedBrId != null && aliasedBrId in dividedPartnerWayIds) ||
+                    isDuplicateMain)
+                ) {
+                  return@filter false
+                }
+                val dep = br.departurePoint ?: br.worldPoints.firstOrNull() ?: feat.anchor
+                if (corridorWorldPts.size >= 2) {
+                  GeoMath.snapToPolyline(dep, corridorWorldPts).distanceMeters <= 5.0
+                } else {
+                  GeoMath.haversineMeters(dep, resolvedMatched.snappedPoint) <= 5.0
+                }
+              }
+            if (keptBranches.isEmpty() && feat.continuesAsName == null && (
+                feat.isInterchangeGroup() ||
+                  feat.type in setOf(
+                    FeatureType.T_JUNCTION,
+                    FeatureType.Y_JUNCTION,
+                    FeatureType.FOUR_WAY,
+                    FeatureType.MULTI_WAY,
+                    FeatureType.FORK,
+                    FeatureType.MERGE,
+                    FeatureType.OFF_RAMP,
+                    FeatureType.ON_RAMP,
+                    FeatureType.SERVICE_ROAD,
+                    FeatureType.U_TURN,
+                  )
+                )
+            ) {
+              return@mapNotNull null
             }
-          }.distinct()
-        val summary =
-          when {
-            mapped.continuesAsName != null && branchNames.isEmpty() -> mapped.continuesAsName.primaryText
-            branchNames.isNotEmpty() -> branchNames.joinToString(" · ")
-            mapped.branches.isNotEmpty() -> "${mapped.branches.size}"
-            else -> null
-          }
-        val status =
-          when {
-            mapped.branches.any { it.status == BranchStatus.OPEN } -> BranchStatus.OPEN
-            mapped.branches.any { it.status == BranchStatus.UNVERIFIED } -> BranchStatus.UNVERIFIED
-            mapped.branches.isNotEmpty() && mapped.branches.all { it.status == BranchStatus.BLOCKED } -> BranchStatus.BLOCKED
-            else -> null
-          }
-        AheadTimelineEntry(
-          featureIndex = mapped.index,
-          type = mapped.effectiveDisplayType(),
-          distanceMeters = mapped.distanceMeters,
-          title = branchTitle,
-          branchSummary = summary,
-          status = status,
-          anchor = mapped.anchor,
-          isLandmark = false,
-          primaryWayId = mapped.branches.firstOrNull()?.wayId,
-          branchWayIds = mapped.branches.map { it.wayId },
-          continuesAsName = mapped.continuesAsName,
-          forkMainName = mapped.forkMainName,
-        )
-      }
-
-    // Part 2: Every street on both sides along the whole horizon within 80 m band
-    val passByScan =
-      if (!shouldAbort() && System.nanoTime() <= deadlineNs && tracedSegments.isNotEmpty()) {
-        val corridorWayIds = tracedMainWayIds
-        val corridorNodeDists = HashMap<Long, Double>(tracedSegments.size * 2)
-        for (seg in tracedSegments) {
-          seg.nodeId1?.let { nid ->
-            val prev = corridorNodeDists[nid]
-            if (prev == null || seg.cumDistAtP1 < prev) corridorNodeDists[nid] = seg.cumDistAtP1
-          }
-          seg.nodeId2?.let { nid ->
-            val endD = seg.cumDistAtP1 + seg.segLenMeters
-            val prev = corridorNodeDists[nid]
-            if (prev == null || endD < prev) corridorNodeDists[nid] = endD
+            feat.copy(branches = keptBranches)
           }
         }
-        val samples =
-          tracedSegments.map { s ->
-            PassByStreetDetector.CorridorSample(
-              p1 = s.p1,
-              p2 = s.p2,
-              distAtP1 = s.cumDistAtP1,
-              segLen = s.segLenMeters,
-              bearingDeg = s.bearingDeg,
-              way = s.way,
-              nodeId1 = s.nodeId1,
-              nodeId2 = s.nodeId2,
-            )
+
+      val sortedGrouped = boundedGrouped.sortedBy { it.distanceMeters }
+      var hiddenMinorCount = 0
+      val filteredFeatures =
+        if (showMinorJunctions) {
+          sortedGrouped
+        } else {
+          sortedGrouped.filter { feat ->
+            val minor = isMinorJunctionOnArterial(resolvedMatched, feat, mode)
+            if (minor) hiddenMinorCount++
+            !minor
           }
-        PassByStreetDetector.detectPassByStreetsWithDiagnostics(
-          graph = graph,
-          corridorSamples = samples,
-          corridorWayIds = corridorWayIds,
-          corridorNodeDists = corridorNodeDists,
-          existingFeatures = indexed,
-          dividedRoad = dividedRoadInfo,
-          maxLookaheadMeters = maxLookahead,
-          mode = mode,
-          deadlineNs = deadlineNs,
-          dividedPartnerWayIds = dividedPartnerWayIds,
-          showMinorJunctions = showMinorJunctions,
+        }
+
+      val indexed =
+        filteredFeatures.mapIndexed { idx, feat ->
+          val num = idx + 1
+          val relettered =
+            feat.branches.mapIndexed { bIdx, branch ->
+              val letter = ('A' + bIdx)
+              branch.copy(badgeId = "$num$letter")
+            }
+          feat.copy(index = num, branches = relettered)
+        }
+      stepTimings["group"] = (System.nanoTime() - gStart) / 1_000_000L
+
+      val loadedCorridorMeters =
+        tracedSegments.lastOrNull()?.let { (it.cumDistAtP1 + it.segLenMeters).coerceAtMost(maxLookahead) } ?: 0.0
+
+      val landmarksAhead =
+        if (includeLandmarks && landmarksEnabled && pois.isNotEmpty() && tracedSegments.isNotEmpty() && !shouldAbort()) {
+          extractLandmarksAhead(pois, tracedSegments, chunkHorizonM, mode)
+        } else {
+          emptyList()
+        }
+
+      val featureTimeline =
+        indexed.map { mapped ->
+          val rawTitle =
+            when {
+              mapped.continuesAsName != null -> mapped.continuesAsName
+              else ->
+                mapped.branches.firstOrNull { it.name.hasAny }?.name
+                  ?: BilingualName.fromOsmTags(mapped.osmTags)
+            }
+          val branchTitle =
+            if (!rawTitle.hasAny && mapped.branches.isNotEmpty()) {
+              BilingualName(arabic = "شارع بلا اسم معروف", english = "Unnamed street", ref = null)
+            } else {
+              rawTitle
+            }
+          val branchNames =
+            mapped.branches.mapNotNull { br ->
+              val n = br.name.primaryText ?: br.name.ref
+              if (n.isNullOrBlank()) "Unnamed street" else n
+            }.distinct()
+          val summary =
+            when {
+              mapped.continuesAsName != null && branchNames.isEmpty() -> mapped.continuesAsName.primaryText
+              branchNames.isNotEmpty() -> branchNames.joinToString(" · ")
+              mapped.branches.isNotEmpty() -> "${mapped.branches.size}"
+              else -> null
+            }
+          val status =
+            when {
+              mapped.branches.any { it.status == BranchStatus.OPEN } -> BranchStatus.OPEN
+              mapped.branches.any { it.status == BranchStatus.UNVERIFIED } -> BranchStatus.UNVERIFIED
+              mapped.branches.isNotEmpty() && mapped.branches.all { it.status == BranchStatus.BLOCKED } -> BranchStatus.BLOCKED
+              else -> null
+            }
+          AheadTimelineEntry(
+            featureIndex = mapped.index,
+            type = mapped.effectiveDisplayType(),
+            distanceMeters = mapped.distanceMeters,
+            title = branchTitle,
+            branchSummary = summary,
+            status = status,
+            anchor = mapped.anchor,
+            isLandmark = false,
+            primaryWayId = mapped.branches.firstOrNull()?.wayId,
+            branchWayIds = mapped.branches.map { it.wayId },
+            continuesAsName = mapped.continuesAsName,
+            forkMainName = mapped.forkMainName,
+          )
+        }
+
+      // Band scan: Chunk 1 ALWAYS runs even if tight; later chunks preserve prior band scan if aborted/empty
+      val bStart = System.nanoTime()
+      var bandStatus = bandScanReasonOut.first
+      var bandReason = bandScanReasonOut.second
+      val passByScan =
+        if (tracedSegments.isEmpty()) {
+          bandStatus = "skipped"
+          bandReason = "empty_traced_segments"
+          PassByStreetDetector.PassByScanResult(emptyList(), emptyList(), BandRelationCounts())
+        } else if (forceBandScan || !shouldAbort()) {
+          val bandBudgetNs = bStart + if (chunkNum == 1 && traceLimit > 600.0) 25_000_000L else if (chunkNum == 1) 65_000_000L else 70_000_000L
+          val scan = runBandScanForHorizon(chunkHorizonM, dividedRoadInfo, dividedPartnerWayIds, tracedMainWayIds, indexed, bandBudgetNs)
+          if (previousBandScan != null && scan.entries.size < previousBandScan.entries.size && System.nanoTime() > bandBudgetNs) {
+            bandStatus = "ran_chunk1_preserved"
+            bandReason = "later_chunk_band_timeout"
+            previousBandScan
+          } else {
+            bandStatus = "ran"
+            bandReason = "chunk$chunkNum"
+            scan
+          }
+        } else if (previousBandScan != null) {
+          bandStatus = "ran_chunk1_preserved"
+          bandReason = "aborted_before_chunk${chunkNum}_band"
+          previousBandScan
+        } else {
+          bandStatus = "skipped"
+          bandReason = "aborted"
+          PassByStreetDetector.PassByScanResult(emptyList(), emptyList(), BandRelationCounts())
+        }
+      stepTimings["bandScan"] = (System.nanoTime() - bStart) / 1_000_000L
+
+      val landmarkTimeline =
+        landmarksAhead.map { lm ->
+          AheadTimelineEntry(
+            featureIndex = null,
+            type = FeatureType.SERVICE_ROAD,
+            distanceMeters = lm.distanceMeters,
+            title = lm.name,
+            branchSummary = lm.category.name.lowercase().replaceFirstChar { it.uppercase() },
+            status = null,
+            anchor = lm.point,
+            isLandmark = true,
+          )
+        }
+
+      val fullTimeline = (featureTimeline + passByScan.entries + landmarkTimeline).sortedBy { it.distanceMeters }
+      val tracedPathLog = buildTracedPathSegmentLogs(tracedSegments)
+
+      val labelAudits: List<UnnamedStreetLabelAudit> =
+        if (includeLabelAudits && tileLabels.isNotEmpty()) {
+          val lStart = System.nanoTime()
+          val unnamedList = ArrayList<Pair<OsmWay, Double>>()
+          val seenAuditIds = HashSet<Long>()
+          for (feat in indexed) {
+            for (br in feat.branches) {
+              if (!br.name.hasAny && seenAuditIds.add(br.wayId)) {
+                graph.ways[br.wayId]?.let { unnamedList += it to br.distanceMeters }
+              }
+            }
+          }
+          for (e in passByScan.entries) {
+            val wid = e.primaryWayId ?: continue
+            val w = graph.ways[wid] ?: continue
+            if (!BilingualName.fromOsmTags(w.tags).hasAny && seenAuditIds.add(wid)) {
+              unnamedList += w to e.distanceMeters
+            }
+          }
+          val audits = TileRoadGraphSource.auditUnnamedWaysWithLabels(unnamedList, tileLabels, radiusMeters = 25.0)
+          stepTimings["labelAudit"] = (System.nanoTime() - lStart) / 1_000_000L
+          audits
+        } else {
+          emptyList()
+        }
+
+      val emptyReason =
+        if (tracedSegments.isEmpty()) {
+          when {
+            !resolution.originalMatchedInGraph &&
+              resolution.resolvedFromAliasWayId == null &&
+              resolution.fallbackNearestWayId == null -> EmptyCorridorReason.MATCHED_WAY_MISSING
+            shouldAbort() -> EmptyCorridorReason.ABORTED
+            isPartialBudgetResult -> EmptyCorridorReason.DEADLINE_BEFORE_FIRST_SEG
+            else -> EmptyCorridorReason.NO_OUTGOING_PATH
+          }
+        } else {
+          EmptyCorridorReason.NONE
+        }
+
+      val health =
+        AnalysisHealthInfo(
+          matchedWayId = resolution.originalMatchedId,
+          matchedWaySource = resolvedMatched.way.source.name.lowercase(),
+          matchedWayInGraph = resolution.originalMatchedInGraph,
+          resolvedFromAliasWayId = resolution.resolvedFromAliasWayId,
+          fallbackNearestWayId = resolution.fallbackNearestWayId,
+          duplicateMatchedIds = resolution.duplicateMatchedIds,
+          tracedSegmentsCount = tracedSegments.size,
+          tracedMeters = loadedCorridorMeters,
+          stepTimingsMs = stepTimings.toMap(),
+          budgetHitStep = budgetHitStep,
+          bandScanStatus = bandStatus,
+          bandScanReason = bandReason,
+          emptyCorridorReason = emptyReason,
+          chunkCountPublished = chunkNum,
+          chunk1Ms = stepTimings["chunk1"] ?: 0L,
         )
-      } else {
-        if (System.nanoTime() > deadlineNs) isPartialBudgetResult = true
-        PassByStreetDetector.PassByScanResult(emptyList(), emptyList(), BandRelationCounts())
-      }
 
-    val landmarkTimeline =
-      landmarksAhead.map { lm ->
-        AheadTimelineEntry(
-          featureIndex = null,
-          type = FeatureType.SERVICE_ROAD,
-          distanceMeters = lm.distanceMeters,
-          title = lm.name,
-          branchSummary = lm.category.name.lowercase().replaceFirstChar { it.uppercase() },
-          status = null,
-          anchor = lm.point,
-          isLandmark = true,
-        )
-      }
-
-    val fullTimeline = (featureTimeline + passByScan.entries + landmarkTimeline).sortedBy { it.distanceMeters }
-
-    val tracedPathLog = buildTracedPathSegmentLogs(tracedSegments)
-
-    val result =
-      AheadAnalysisResult(
+      return AheadAnalysisResult(
         features = indexed,
         dividedRoad = dividedRoadInfo,
         timelineEntries = fullTimeline,
@@ -894,13 +1318,100 @@ object AheadGraphAnalyzer {
         loadingAheadTileKeys = loadingAheadTileKeys.toList(),
         bandDiagnostics = passByScan.diagnostics,
         bandCounts = passByScan.counts,
+        analysisHealth = health,
+        unnamedLabelAudits = labelAudits,
       )
-    if (!isPartialBudgetResult) {
-      synchronized(compositeCacheLock) {
-        compositeAnalysisCache[cacheKey] = result
+    }
+
+    // CHUNK 1: Nearest 0..600 m (~120 ms budget, 600 ms safety fallback)
+    val chunk1Limit = min(600.0, traceLimit)
+    val t1Start = System.nanoTime()
+    val chunk1SoftDeadline = startNs + minOf(120L, budgetMs.coerceAtLeast(120L)) * 1_000_000L
+    traceUpTo(chunk1Limit, chunk1SoftDeadline, allowFirstSegmentGrace = true)
+    ensureFallbackSegmentIfTraceEmpty()
+    stepTimings["traceChunk1"] = (System.nanoTime() - t1Start) / 1_000_000L
+    stepTimings["chunk1"] = (System.nanoTime() - startNs) / 1_000_000L
+
+    var publishedChunks = 1
+    var latestBandScan: PassByStreetDetector.PassByScanResult? = null
+    val chunk1Result =
+      assembleChunkResult(
+        chunkHorizonM = chunk1Limit,
+        chunkNum = 1,
+        includeLandmarks = traceLimit <= 600.0,
+        includeLabelAudits = traceLimit <= 600.0,
+        forceBandScan = true,
+        previousBandScan = null,
+        bandScanReasonOut = "ran" to "chunk1",
+      )
+    latestBandScan =
+      PassByStreetDetector.PassByScanResult(
+        entries = chunk1Result.timelineEntries.filter { it.isPassByStreet },
+        diagnostics = chunk1Result.bandDiagnostics,
+        counts = chunk1Result.bandCounts,
+      )
+    if (traceLimit <= 600.0) {
+      if (!chunk1Result.isPartialBudgetResult) {
+        synchronized(compositeCacheLock) { compositeAnalysisCache[cacheKey] = chunk1Result }
+      }
+      onChunkPublished?.invoke(chunk1Result)
+      return chunk1Result
+    }
+    onChunkPublished?.invoke(chunk1Result)
+
+    // CHUNK 2: 600..1500 m (~120 ms budget)
+    val chunk2Limit = min(1_500.0, traceLimit)
+    if (traceLimit > 600.0 && !shouldAbort() && !horizonStoppedAtUnloadedBorder && !traceExhausted && accumulatedDist < chunk2Limit) {
+      val t2Start = System.nanoTime()
+      traceUpTo(chunk2Limit, t2Start + 120_000_000L, allowFirstSegmentGrace = false)
+      stepTimings["traceChunk2"] = (System.nanoTime() - t2Start) / 1_000_000L
+      if (traceLimit > 1_500.0 && onChunkPublished != null && !shouldAbort()) {
+        publishedChunks = 2
+        val chunk2Res =
+          assembleChunkResult(
+            chunkHorizonM = chunk2Limit,
+            chunkNum = 2,
+            includeLandmarks = false,
+            includeLabelAudits = false,
+            forceBandScan = false,
+            previousBandScan = latestBandScan,
+            bandScanReasonOut = "ran" to "chunk2",
+          )
+        latestBandScan =
+          PassByStreetDetector.PassByScanResult(
+            entries = chunk2Res.timelineEntries.filter { it.isPassByStreet },
+            diagnostics = chunk2Res.bandDiagnostics,
+            counts = chunk2Res.bandCounts,
+          )
+        onChunkPublished.invoke(chunk2Res)
       }
     }
-    return result
+
+    // CHUNK 3: 1500 m..traceLimit (~120 ms+ remaining budget)
+    if (traceLimit > 1_500.0 && !shouldAbort() && !horizonStoppedAtUnloadedBorder && !traceExhausted && accumulatedDist < traceLimit) {
+      val t3Start = System.nanoTime()
+      val chunk3BudgetMs = maxOf(120L, budgetMs)
+      traceUpTo(traceLimit, t3Start + chunk3BudgetMs * 1_000_000L, allowFirstSegmentGrace = false)
+      stepTimings["traceChunk3"] = (System.nanoTime() - t3Start) / 1_000_000L
+    }
+
+    val finalChunkNum = if (traceLimit > 1_500.0) publishedChunks + 1 else 2
+    val finalResult =
+      assembleChunkResult(
+        chunkHorizonM = maxLookahead,
+        chunkNum = finalChunkNum,
+        includeLandmarks = true,
+        includeLabelAudits = true,
+        forceBandScan = false,
+        previousBandScan = latestBandScan,
+        bandScanReasonOut = "ran" to "final",
+      )
+    if (!finalResult.isPartialBudgetResult) {
+      synchronized(compositeCacheLock) {
+        compositeAnalysisCache[cacheKey] = finalResult
+      }
+    }
+    return finalResult
   }
 
   private fun buildTracedPathSegmentLogs(tracedSegments: List<TracedSegment>): List<TracedPathSegment> {
@@ -1998,10 +2509,46 @@ object AheadGraphAnalyzer {
   ) {
     if (tracedSegments.isEmpty()) return
 
+    var cMinLat = 90.0
+    var cMaxLat = -90.0
+    var cMinLon = 180.0
+    var cMaxLon = -180.0
+    var anyUserNonZeroLayer = false
+    for (seg in tracedSegments) {
+      if (effectiveLayer(seg.way.tags) != 0) anyUserNonZeroLayer = true
+      if (seg.p1.lat < cMinLat) cMinLat = seg.p1.lat
+      if (seg.p1.lat > cMaxLat) cMaxLat = seg.p1.lat
+      if (seg.p2.lat < cMinLat) cMinLat = seg.p2.lat
+      if (seg.p2.lat > cMaxLat) cMaxLat = seg.p2.lat
+      if (seg.p1.lon < cMinLon) cMinLon = seg.p1.lon
+      if (seg.p1.lon > cMaxLon) cMaxLon = seg.p1.lon
+      if (seg.p2.lon < cMinLon) cMinLon = seg.p2.lon
+      if (seg.p2.lon > cMaxLon) cMaxLon = seg.p2.lon
+    }
+    cMinLat -= 0.0006
+    cMaxLat += 0.0006
+    cMinLon -= 0.0006
+    cMaxLon += 0.0006
+
     val candidateCrossingWays =
       graph.ways.values.filter { w ->
+        if (w.points.size < 2) return@filter false
+        if (!anyUserNonZeroLayer && w.tags.layer == null && w.tags.bridge == null && w.tags.tunnel == null) {
+          return@filter false
+        }
         val hw = w.tags.highway?.lowercase() ?: return@filter false
-        hw !in setOf("proposed", "abandoned", "razed") && w.points.size >= 2
+        if (hw == "proposed" || hw == "abandoned" || hw == "razed") return@filter false
+        var wMinLat = 90.0
+        var wMaxLat = -90.0
+        var wMinLon = 180.0
+        var wMaxLon = -180.0
+        for (p in w.points) {
+          if (p.lat < wMinLat) wMinLat = p.lat
+          if (p.lat > wMaxLat) wMaxLat = p.lat
+          if (p.lon < wMinLon) wMinLon = p.lon
+          if (p.lon > wMaxLon) wMaxLon = p.lon
+        }
+        !(wMaxLat < cMinLat || wMinLat > cMaxLat || wMaxLon < cMinLon || wMinLon > cMaxLon)
       }
 
     for (seg in tracedSegments) {
@@ -2126,11 +2673,19 @@ object AheadGraphAnalyzer {
     missingTileKeysOut: MutableSet<String>? = null,
   ): Boolean {
     // 1) If ANY other way has an endpoint within 3.0 m of this endpoint -> treat as unsnapped continuation, never dead end.
+    val degEps = 0.0001
     for ((wid, w) in graph.ways) {
       if (wid == currentWayId || w.points.isEmpty()) continue
       val first = w.points.first()
+      if (abs(first.lat - pt.lat) <= degEps && abs(first.lon - pt.lon) <= degEps &&
+        GeoMath.haversineMeters(pt, first) <= 3.0
+      ) {
+        return true
+      }
       val last = w.points.last()
-      if (GeoMath.haversineMeters(pt, first) <= 3.0 || GeoMath.haversineMeters(pt, last) <= 3.0) {
+      if (abs(last.lat - pt.lat) <= degEps && abs(last.lon - pt.lon) <= degEps &&
+        GeoMath.haversineMeters(pt, last) <= 3.0
+      ) {
         return true
       }
     }
@@ -2257,28 +2812,50 @@ object AheadGraphAnalyzer {
    * Detects geometric roundabouts (3-12 edges, total length 25-400m, all turning same direction,
    * mean radius 8-60m, 3+ attached external roads) and cul-de-sac loops (radius < 25m, 1 stem road).
    */
-  private fun detectGeometricCycles(graph: RoadGraph): RoundaboutCycleInfo {
+  private fun detectGeometricCycles(graph: RoadGraph): RoundaboutCycleInfo =
+    detectGeometricCyclesLocal(graph, center = null, maxRadiusMeters = Double.MAX_VALUE, deadlineNs = Long.MAX_VALUE)
+
+  private fun detectGeometricCyclesLocal(
+    graph: RoadGraph,
+    center: GeoPoint?,
+    maxRadiusMeters: Double,
+    deadlineNs: Long,
+  ): RoundaboutCycleInfo {
     val cycleCacheKey =
-      CycleCacheKey(
-        fetchedAtMs = graph.fetchedAtMs,
-        wayCount = graph.ways.size,
-        nodeCount = graph.nodes.size,
-        source = graph.source,
-        waysSignatureHash = computeWaysSignatureHash(graph),
-        hasBeenPlanarized = graph.hasBeenPlanarized,
-      )
-    synchronized(compositeCacheLock) {
-      roundaboutCycleCache[cycleCacheKey]?.let { return it }
+      if (center == null) {
+        CycleCacheKey(
+          fetchedAtMs = graph.fetchedAtMs,
+          wayCount = graph.ways.size,
+          nodeCount = graph.nodes.size,
+          source = graph.source,
+          waysSignatureHash = computeWaysSignatureHash(graph),
+          hasBeenPlanarized = graph.hasBeenPlanarized,
+        )
+      } else {
+        null
+      }
+    if (cycleCacheKey != null) {
+      synchronized(compositeCacheLock) {
+        roundaboutCycleCache[cycleCacheKey]?.let { return it }
+      }
     }
 
     val topoEdges = mutableListOf<TopoEdge>()
     val adj = HashMap<Long, MutableList<TopoEdge>>()
     var edgeIdSeq = 0
+    val degPad = if (center != null) ((maxRadiusMeters + 350.0) / 111_000.0) else 180.0
 
     for (way in graph.ways.values) {
       val hw = way.tags.highway?.lowercase() ?: continue
       if (hw in NON_DRIVING_HIGHWAYS) continue
       if (way.nodeIds.size < 2 || way.points.size != way.nodeIds.size) continue
+      if (center != null) {
+        val mid = way.points[way.points.size / 2]
+        if (abs(mid.lat - center.lat) > degPad && abs(way.points.first().lat - center.lat) > degPad) continue
+        if (abs(GeoMath.unwrapLonDelta(mid.lon - center.lon)) > degPad * 1.3 &&
+          abs(GeoMath.unwrapLonDelta(way.points.first().lon - center.lon)) > degPad * 1.3
+        ) continue
+      }
 
       var segStart = 0
       for (i in 1 until way.nodeIds.size) {
@@ -2302,8 +2879,10 @@ object AheadGraphAnalyzer {
 
     if (topoEdges.isEmpty()) {
       val emptyRes = RoundaboutCycleInfo(emptyMap(), emptySet())
-      synchronized(compositeCacheLock) {
-        roundaboutCycleCache[cycleCacheKey] = emptyRes
+      if (cycleCacheKey != null) {
+        synchronized(compositeCacheLock) {
+          roundaboutCycleCache[cycleCacheKey] = emptyRes
+        }
       }
       return emptyRes
     }
@@ -2316,13 +2895,32 @@ object AheadGraphAnalyzer {
     // Preallocated primitive DFS stack (zero Long/Int boxing during traversal)
     val stackNodes = LongArray(13)
     val stackEdges = arrayOfNulls<TopoEdge>(12)
-    val sortedNodes = adj.keys.sorted()
+    val sortedNodes =
+      if (center != null) {
+        val cLat = center.lat
+        val cLon = center.lon
+        val cosLat = cos(Math.toRadians(cLat)).coerceAtLeast(0.15)
+        adj.keys.sortedBy { nid ->
+          val pt = graph.nodes[nid]?.point
+          if (pt == null) {
+            Double.MAX_VALUE
+          } else {
+            val dLat = pt.lat - cLat
+            val dLon = GeoMath.unwrapLonDelta(pt.lon - cLon) * cosLat
+            dLat * dLat + dLon * dLon
+          }
+        }
+      } else {
+        adj.keys.sorted()
+      }
     val mPerDegLat = 111_320.0
     val maxDfsVisitsPerStart = 256
     val maxStartRadiusM = 180.0
     val maxStartRadiusSq = maxStartRadiusM * maxStartRadiusM
 
+    var checkedStarts = 0
     for (startNode in sortedNodes) {
+      if ((checkedStarts++ and 31) == 0 && System.nanoTime() > deadlineNs) break
       val startNeighbors = adj[startNode] ?: continue
       if (startNeighbors.size < 2) continue
 
@@ -2427,8 +3025,10 @@ object AheadGraphAnalyzer {
     }
 
     val result = RoundaboutCycleInfo(roundaboutNodeToCycle, culDeSacLoopNodes)
-    synchronized(compositeCacheLock) {
-      roundaboutCycleCache[cycleCacheKey] = result
+    if (cycleCacheKey != null) {
+      synchronized(compositeCacheLock) {
+        roundaboutCycleCache[cycleCacheKey] = result
+      }
     }
     return result
   }
@@ -2553,12 +3153,21 @@ object AheadGraphAnalyzer {
   }
 
   private fun hasSameRefOrName(tagsA: OsmTags, tagsB: OsmTags): Boolean {
-    val refA = tagsA.ref?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-    val refB = tagsB.ref?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-    if (refA != null && refB != null && refA == refB) return true
-    val namesA = normalizedRoadNames(tagsA)
-    val namesB = normalizedRoadNames(tagsB)
-    return namesA.isNotEmpty() && namesB.isNotEmpty() && namesA.intersect(namesB).isNotEmpty()
+    val refA = tagsA.ref?.trim()
+    val refB = tagsB.ref?.trim()
+    if (!refA.isNullOrEmpty() && !refB.isNullOrEmpty() && refA.equals(refB, ignoreCase = true)) return true
+    return anyTrimmedNameEquals(tagsA.name, tagsB) ||
+      anyTrimmedNameEquals(tagsA.nameEn, tagsB) ||
+      anyTrimmedNameEquals(tagsA.nameAr, tagsB)
+  }
+
+  private fun anyTrimmedNameEquals(rawA: String?, tagsB: OsmTags): Boolean {
+    val a = rawA?.trim()
+    if (a.isNullOrEmpty()) return false
+    tagsB.name?.trim()?.let { if (it.isNotEmpty() && a.equals(it, ignoreCase = true)) return true }
+    tagsB.nameEn?.trim()?.let { if (it.isNotEmpty() && a.equals(it, ignoreCase = true)) return true }
+    tagsB.nameAr?.trim()?.let { if (it.isNotEmpty() && a.equals(it, ignoreCase = true)) return true }
+    return false
   }
 
   private fun findContinuationWay(
@@ -2576,8 +3185,12 @@ object AheadGraphAnalyzer {
     val curIsService = currentWay.tags.highway?.lowercase() == "service"
 
     for (wId in wayIds) {
-      if (wId == currentWay.id || wId in visitedWayIds) continue
+      val aliasedId = graph.wayAliases[wId]
+      if (wId == currentWay.id || wId in visitedWayIds || (aliasedId != null && (aliasedId == currentWay.id || aliasedId in visitedWayIds))) {
+        continue
+      }
       val way = graph.ways[wId] ?: continue
+      if (RoadGraphRepository.areWaysDuplicatePhysicalRoad(way, currentWay)) continue
       if (!isRelevantForMode(way, mode) && !isRoadWorksWay(way)) continue
       val idx = way.nodeIds.indexOf(fromNodeId)
       if (idx < 0) continue
@@ -2756,31 +3369,50 @@ object AheadGraphAnalyzer {
       else -> 0
     }
 
-  private fun normalizedRoadNames(tags: OsmTags): Set<String> =
-    listOfNotNull(tags.name, tags.nameEn, tags.nameAr)
-      .map { it.trim().lowercase() }
-      .filter { it.isNotEmpty() }
-      .toSet()
-
   private val DIRECTIONAL_CARRIAGEWAY_SUFFIX_REGEX =
     Regex("(?:\\s+|\\s*[-/()]\\s*)(nb|sb|eb|wb|northbound|southbound|eastbound|westbound|north|south|east|west)\\)?$")
 
-  private fun stripDirectionalCarriagewaySuffix(name: String): String =
-    name.trim().lowercase().replace(DIRECTIONAL_CARRIAGEWAY_SUFFIX_REGEX, "").trim()
+  private fun stripDirectionalCarriagewaySuffix(name: String): String {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) return ""
+    val lower = trimmed.lowercase()
+    val lastCh = lower[lower.length - 1]
+    if (lastCh != 'b' && lastCh != 'd' && lastCh != 'h' && lastCh != 't' && lastCh != ')') {
+      return lower
+    }
+    return lower.replace(DIRECTIONAL_CARRIAGEWAY_SUFFIX_REGEX, "").trim()
+  }
+
+  private fun hasAnyNameOrRef(tags: OsmTags): Boolean =
+    !tags.ref.isNullOrBlank() ||
+      !tags.name.isNullOrBlank() ||
+      !tags.nameEn.isNullOrBlank() ||
+      !tags.nameAr.isNullOrBlank()
+
+  private fun normalizedMatchForDivided(rawA: String?, tagsB: OsmTags): Boolean {
+    val normA = rawA?.let { stripDirectionalCarriagewaySuffix(it) }
+    if (normA.isNullOrEmpty()) return false
+    tagsB.name?.let { if (normA == stripDirectionalCarriagewaySuffix(it)) return true }
+    tagsB.nameEn?.let { if (normA == stripDirectionalCarriagewaySuffix(it)) return true }
+    tagsB.nameAr?.let { if (normA == stripDirectionalCarriagewaySuffix(it)) return true }
+    return false
+  }
 
   private fun sameRoadIdentityForDivided(tagsA: OsmTags, tagsB: OsmTags): Boolean {
-    val namesA = normalizedRoadNames(tagsA).map { stripDirectionalCarriagewaySuffix(it) }.filter { it.isNotEmpty() }.toSet()
-    val namesB = normalizedRoadNames(tagsB).map { stripDirectionalCarriagewaySuffix(it) }.filter { it.isNotEmpty() }.toSet()
-    val refA = tagsA.ref?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-    val refB = tagsB.ref?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-    val hasAnyIdA = namesA.isNotEmpty() || refA != null
-    val hasAnyIdB = namesB.isNotEmpty() || refB != null
+    val hasAnyIdA = hasAnyNameOrRef(tagsA)
+    val hasAnyIdB = hasAnyNameOrRef(tagsB)
     if (!hasAnyIdA && !hasAnyIdB) {
-      return tagsA.highway?.lowercase() == tagsB.highway?.lowercase()
+      val ha = tagsA.highway?.trim()
+      val hb = tagsB.highway?.trim()
+      return ha != null && hb != null && ha.equals(hb, ignoreCase = true)
     }
-    if (refA != null && refB != null && refA == refB) return true
-    if (namesA.isNotEmpty() && namesB.isNotEmpty() && namesA.intersect(namesB).isNotEmpty()) return true
-    return false
+    if (!hasAnyIdA || !hasAnyIdB) return false
+    val refA = tagsA.ref?.trim()
+    val refB = tagsB.ref?.trim()
+    if (!refA.isNullOrEmpty() && !refB.isNullOrEmpty() && refA.equals(refB, ignoreCase = true)) return true
+    return normalizedMatchForDivided(tagsA.name, tagsB) ||
+      normalizedMatchForDivided(tagsA.nameEn, tagsB) ||
+      normalizedMatchForDivided(tagsA.nameAr, tagsB)
   }
 
   private fun directedWayPoints(way: OsmWay): List<GeoPoint>? {
@@ -2930,26 +3562,44 @@ object AheadGraphAnalyzer {
     mode: TravelMode,
   ): DividedRoadInfo? {
     val userWay = matched.way
-    if (userWay.tags.effectiveOneway() !in setOf("yes", "-1")) return null
+    if (userWay.tags.effectiveOneway() !in ONEWAY_VALUES) return null
     val refPts = corridorBasePoints(matched, tracedSegments)
     if (refPts.size < 2) return null
 
-    // Group opposite-oneway ways sharing same identity to handle split ways cleanly
-    val candidatePartners =
-      graph.ways.values.filter { w ->
-        val hw = w.tags.highway?.lowercase()
-        w.id != userWay.id &&
-          w.points.size >= 2 &&
-          isRelevantForMode(w, mode) &&
-          hw !in LINK_HIGHWAYS &&
-          hw != "service" &&
-          sameRoadIdentityForDivided(userWay.tags, w.tags) &&
-          w.tags.effectiveOneway() in setOf("yes", "-1")
-      }
-    if (candidatePartners.isEmpty()) return null
+    var rMinLat = 90.0
+    var rMaxLat = -90.0
+    var rMinLon = 180.0
+    var rMaxLon = -180.0
+    for (p in refPts) {
+      if (p.lat < rMinLat) rMinLat = p.lat
+      if (p.lat > rMaxLat) rMaxLat = p.lat
+      if (p.lon < rMinLon) rMinLon = p.lon
+      if (p.lon > rMaxLon) rMaxLon = p.lon
+    }
+    rMinLat -= 0.0012
+    rMaxLat += 0.0012
+    rMinLon -= 0.0015
+    rMaxLon += 0.0015
 
     var bestInfo: DividedRoadInfo? = null
-    for (partner in candidatePartners) {
+    for (partner in graph.ways.values) {
+      if (partner.id == userWay.id || partner.points.size < 2) continue
+      if (partner.tags.effectiveOneway() !in ONEWAY_VALUES) continue
+      val hw = partner.tags.highway?.lowercase() ?: continue
+      if (hw == "service" || hw in LINK_HIGHWAYS) continue
+      var wMinLat = 90.0
+      var wMaxLat = -90.0
+      var wMinLon = 180.0
+      var wMaxLon = -180.0
+      for (p in partner.points) {
+        if (p.lat < wMinLat) wMinLat = p.lat
+        if (p.lat > wMaxLat) wMaxLat = p.lat
+        if (p.lon < wMinLon) wMinLon = p.lon
+        if (p.lon > wMaxLon) wMaxLon = p.lon
+      }
+      if (wMaxLat < rMinLat || wMinLat > rMaxLat || wMaxLon < rMinLon || wMinLon > rMaxLon) continue
+      if (!isRelevantForMode(partner, mode)) continue
+      if (!sameRoadIdentityForDivided(userWay.tags, partner.tags)) continue
       val directedPts = directedWayPoints(partner) ?: continue
       val meas = measureParallelOverlap(refPts, directedPts, maxLateralMeters = 60.0) ?: continue
       if (meas.lateralMeters !in 3.0..60.0) continue
@@ -2999,7 +3649,7 @@ object AheadGraphAnalyzer {
           if (wId in visited) continue
           val next = graph.ways[wId] ?: continue
           if (!isRelevantForMode(next, mode)) continue
-          if (next.tags.effectiveOneway() !in setOf("yes", "-1")) continue
+          if (next.tags.effectiveOneway() !in ONEWAY_VALUES) continue
           if (!sameRoadIdentityForDivided(seed.tags, next.tags)) continue
           visited += wId
           result += next
@@ -3149,11 +3799,25 @@ object AheadGraphAnalyzer {
     }
 
     // 2) FRONTAGE_ROAD: parallel service or lower-class way (<= 40m, < 15deg, overlap > 80m) with connector ahead
+    var rMinLat = 90.0
+    var rMaxLat = -90.0
+    var rMinLon = 180.0
+    var rMaxLon = -180.0
+    for (p in refPts) {
+      if (p.lat < rMinLat) rMinLat = p.lat
+      if (p.lat > rMaxLat) rMaxLat = p.lat
+      if (p.lon < rMinLon) rMinLon = p.lon
+      if (p.lon > rMaxLon) rMaxLon = p.lon
+    }
+    rMinLat -= 0.0007
+    rMaxLat += 0.0007
+    rMinLon -= 0.0009
+    rMaxLon += 0.0009
+
     val userMaxRank = highwayRank(matched.way.tags.highway)
     val frontageCandidates =
       graph.ways.values.filter { w ->
         if (w.id in corridorWayIds || w.points.size < 2) return@filter false
-        if (!isRelevantForMode(w, mode)) return@filter false
         val hw = w.tags.highway?.lowercase() ?: return@filter false
         if (hw in LINK_HIGHWAYS) return@filter false
         val isFrontageClass =
@@ -3163,7 +3827,21 @@ object AheadGraphAnalyzer {
             val r = highwayRank(hw)
             r in 1 until userMaxRank
           }
-        isFrontageClass
+        if (!isFrontageClass) return@filter false
+        var wMinLat = 90.0
+        var wMaxLat = -90.0
+        var wMinLon = 180.0
+        var wMaxLon = -180.0
+        for (p in w.points) {
+          if (p.lat < wMinLat) wMinLat = p.lat
+          if (p.lat > wMaxLat) wMaxLat = p.lat
+          if (p.lon < wMinLon) wMinLon = p.lon
+          if (p.lon > wMaxLon) wMaxLon = p.lon
+        }
+        if (wMaxLat < rMinLat || wMinLat > rMaxLat || wMaxLon < rMinLon || wMinLon > rMaxLon) {
+          return@filter false
+        }
+        isRelevantForMode(w, mode)
       }
 
     val seenFrontageNodes = HashSet<Long>()
@@ -4277,9 +4955,9 @@ object AheadGraphAnalyzer {
     val onewayWays =
       graph.ways.values.filter { w ->
         w.points.size >= 2 &&
-          isRelevantForMode(w, mode) &&
+          w.tags.effectiveOneway() in ONEWAY_VALUES &&
           w.tags.highway?.lowercase() !in LINK_HIGHWAYS &&
-          w.tags.effectiveOneway() in setOf("yes", "-1") &&
+          isRelevantForMode(w, mode) &&
           GeoMath.haversineMeters(center, w.points[w.points.size / 2]) <= radiusMeters + 300.0
       }
     val pairedDividedWays = HashSet<Long>()
@@ -4288,8 +4966,11 @@ object AheadGraphAnalyzer {
       val w1 = onewayWays[i]
       if (w1.id in pairedDividedWays) continue
       val p1 = directedWayPoints(w1) ?: continue
+      val mid1 = p1[p1.size / 2]
       for (j in i + 1 until onewayWays.size) {
         val w2 = onewayWays[j]
+        val mid2 = w2.points[w2.points.size / 2]
+        if (abs(mid1.lat - mid2.lat) > 0.015 || abs(GeoMath.unwrapLonDelta(mid1.lon - mid2.lon)) > 0.018) continue
         if (!sameRoadIdentityForDivided(w1.tags, w2.tags)) continue
         val p2 = directedWayPoints(w2) ?: continue
         val meas = measureParallelOverlap(p1, p2, maxLateralMeters = 60.0) ?: continue

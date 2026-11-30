@@ -45,9 +45,13 @@ class WayMatchHysteresis {
     wayIdOf: (T) -> Long,
     rawScoreOf: (T) -> Double,
     sharesNodeWithActive: (T) -> Boolean,
+    aliasMap: Map<Long, Long> = emptyMap(),
   ): SelectionResult<T> {
-    val bestId = wayIdOf(best)
-    val prevId = activeWayId
+    val bestId = aliasMap[wayIdOf(best)] ?: wayIdOf(best)
+    val prevId = activeWayId?.let { aliasMap[it] ?: it }
+    if (prevId != null && prevId != activeWayId) {
+      activeWayId = prevId
+    }
     if (prevId == null) {
       activeWayId = bestId
       pendingWayId = null
@@ -60,7 +64,7 @@ class WayMatchHysteresis {
       return SelectionResult(best, null)
     }
 
-    val activeCandidate = allScored.firstOrNull { wayIdOf(it) == prevId }
+    val activeCandidate = allScored.firstOrNull { (aliasMap[wayIdOf(it)] ?: wayIdOf(it)) == prevId }
     if (activeCandidate == null) {
       // Previous road is no longer within match radius -> switch immediately.
       activeWayId = bestId
@@ -182,7 +186,8 @@ object MapMatcher {
       )
     }
 
-    val prevNodeSet = previousWayId?.let { graph.ways[it]?.nodeIds?.toHashSet() }
+    val effectivePrevWayId = previousWayId?.let { graph.wayAliases[it] ?: it }
+    val prevNodeSet = effectivePrevWayId?.let { graph.ways[it]?.nodeIds?.toHashSet() }
     val queryRadius = AppConfig.MATCH_MAX_RADIUS_M + 35.0
     val candidateWays = spatialIndex?.queryWaysAround(position, queryRadius) ?: graph.ways.values
     val projectionResult = projectRelevantWays(candidateWays, position, headingDeg, mode)
@@ -201,7 +206,7 @@ object MapMatcher {
           proj = proj,
           radiusMeters = baseRadius,
           mode = mode,
-          previousWayId = previousWayId,
+          previousWayId = effectivePrevWayId,
           prevNodeSet = prevNodeSet,
         )
     }
@@ -220,6 +225,7 @@ object MapMatcher {
             wayIdOf = { it.candidate.way.id },
             rawScoreOf = { it.rawScore },
             sharesNodeWithActive = { it.sharesNodeWithPrev },
+            aliasMap = graph.wayAliases,
           )
         } else {
           WayMatchHysteresis.SelectionResult(bestRaw, null)
@@ -231,10 +237,14 @@ object MapMatcher {
         sorted
           .firstOrNull { entry ->
             val cand = entry.candidate
+            val samePhysicalAlias =
+              (graph.wayAliases[cand.way.id] ?: cand.way.id) == (graph.wayAliases[primary.way.id] ?: primary.way.id)
             cand.way.id != primary.way.id &&
+              !samePhysicalAlias &&
               cand.bearingDiffDeg < 45.0 &&
               abs(primary.confidence - cand.confidence) <= AppConfig.UNCERTAIN_CONFIDENCE_DELTA &&
-              cand.confidence >= 0.35
+              cand.confidence >= 0.35 &&
+              !com.example.data.repository.RoadGraphRepository.areWaysDuplicatePhysicalRoad(primary.way, cand.way)
           }
           ?.candidate
 

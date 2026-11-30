@@ -1575,6 +1575,114 @@ fun GraphInspectorBottomSheet(
             modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
+            val health = uiState.analysisHealth
+            GlassSurface(
+              shape = RoundedCornerShape(12.dp),
+              isLighterInner = true,
+              withShadow = false,
+              modifier = Modifier.fillMaxWidth().testTag("inspector_analysis_health"),
+            ) {
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
+                Text(
+                  text = "Analysis health",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                val aliasPart = health.resolvedFromAliasWayId?.let { " alias->$it" } ?: ""
+                val fallbackPart = health.fallbackNearestWayId?.let { " fallback->$it" } ?: ""
+                Text(
+                  text = "matchedWay=${health.matchedWayId ?: "none"} (${health.matchedWaySource}) inGraph=${health.matchedWayInGraph}$aliasPart$fallbackPart",
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 10.sp,
+                  lineHeight = 13.sp,
+                  color = if (health.matchedWayInGraph || health.fallbackNearestWayId != null) MaterialTheme.colorScheme.onSurface else roadColors.blockedText,
+                )
+                val dupStr =
+                  if (health.duplicateMatchedIds.isEmpty()) "none"
+                  else health.duplicateMatchedIds.joinToString(", ")
+                Text(
+                  text = "duplicates=$dupStr",
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 9.sp,
+                  lineHeight = 12.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text =
+                    String.format(
+                      Locale.US,
+                      "traced=%d segs (%.0fm) | chunks=%d (c1=%dms) | reason=%s",
+                      health.tracedSegmentsCount,
+                      health.tracedMeters,
+                      health.chunkCountPublished,
+                      health.chunk1Ms,
+                      health.emptyCorridorReason.name,
+                    ),
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 9.sp,
+                  lineHeight = 12.sp,
+                  color =
+                    if (health.tracedSegmentsCount > 0) MaterialTheme.colorScheme.onSurfaceVariant
+                    else roadColors.unverifiedText,
+                )
+                val stepStr =
+                  if (health.stepTimingsMs.isEmpty()) "none"
+                  else health.stepTimingsMs.entries.joinToString(" ") { "${it.key}=${it.value}ms" }
+                Text(
+                  text = "steps: $stepStr | budgetHit=${health.budgetHitStep ?: "none"}",
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 9.sp,
+                  lineHeight = 12.sp,
+                  color =
+                    if (health.budgetHitStep != null) roadColors.unverifiedText
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val bandWhy = health.bandScanReason?.let { " ($it)" } ?: ""
+                Text(
+                  text = "bandScan=${health.bandScanStatus}$bandWhy",
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 9.sp,
+                  lineHeight = 12.sp,
+                  color =
+                    if (health.bandScanStatus == "ran") MaterialTheme.colorScheme.onSurfaceVariant
+                    else roadColors.unverifiedText,
+                )
+                Text(
+                  text =
+                    "tracker: kept=${health.trackerKept} add=${health.trackerAdded} drop=${health.trackerDropped}(${health.trackerDropReason}) noCorridorSeq=${health.consecutiveNoCorridor}",
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 9.sp,
+                  lineHeight = 12.sp,
+                  color =
+                    if (health.consecutiveNoCorridor >= 3) roadColors.unverifiedText
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (uiState.unnamedLabelAudits.isNotEmpty()) {
+                  Text(
+                    text = "Unnamed <=25m label audit (${uiState.unnamedLabelAudits.size}):",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("inspector_unnamed_label_audit"),
+                  )
+                  uiState.unnamedLabelAudits.take(5).forEach { audit ->
+                    Text(
+                      text = "  ${audit.toReportLine()}",
+                      fontFamily = FontFamily.Monospace,
+                      fontSize = 9.sp,
+                      lineHeight = 11.sp,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                }
+              }
+            }
+
             if (BuildConfig.DEBUG && uiState.pipelineDiagnostics.stages.isNotEmpty()) {
               val summaryPrefix = stringResource(R.string.inspector_pipeline_summary_prefix)
               val summaryAnnotated =
@@ -3627,6 +3735,30 @@ internal fun buildInspectorPlainText(uiState: RoadHudUiState): String {
   mDiag.hysteresisNote?.let { lines += "hysteresis=${it.take(84)}" }
   mDiag.topCandidates.take(3).forEachIndexed { idx, cand ->
     lines += "cand#${idx + 1}: ${cand.toReportLine().take(96)}"
+  }
+
+  // [ANALYSIS_HEALTH]
+  val ah = uiState.analysisHealth
+  lines += "[ANALYSIS_HEALTH]"
+  val ahDup = if (ah.duplicateMatchedIds.isEmpty()) "none" else ah.duplicateMatchedIds.take(3).joinToString(",")
+  val ahAlias = ah.resolvedFromAliasWayId?.let { " alias=$it" } ?: ""
+  val ahFb = ah.fallbackNearestWayId?.let { " fb=$it" } ?: ""
+  lines += "way=${ah.matchedWayId ?: "none"}(${ah.matchedWaySource}) inGraph=${ah.matchedWayInGraph}$ahAlias$ahFb dup=$ahDup"
+  lines += String.format(
+    Locale.US,
+    "traced=%d(%.0fm) chunks=%d c1=%dms reason=%s band=%s(%s)",
+    ah.tracedSegmentsCount,
+    ah.tracedMeters,
+    ah.chunkCountPublished,
+    ah.chunk1Ms,
+    ah.emptyCorridorReason.name,
+    ah.bandScanStatus,
+    ah.bandScanReason ?: "-",
+  )
+  val ahSteps = if (ah.stepTimingsMs.isEmpty()) "none" else ah.stepTimingsMs.entries.joinToString(" ") { "${it.key}=${it.value}ms" }
+  lines += "steps: $ahSteps budgetHit=${ah.budgetHitStep ?: "none"} noCorridorSeq=${ah.consecutiveNoCorridor} kept=${ah.trackerKept} add=${ah.trackerAdded} drop=${ah.trackerDropped}(${ah.trackerDropReason})"
+  uiState.unnamedLabelAudits.take(3).forEach { audit ->
+    lines += "lbl25m: ${audit.toReportLine().take(108)}"
   }
 
   // [SOURCES]

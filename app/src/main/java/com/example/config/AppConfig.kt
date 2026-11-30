@@ -68,8 +68,8 @@ object AppConfig {
   const val TILE_GRAPH_ZOOM = 14
   const val TILE_NAME_ATTACH_MAX_METERS = 6.0
   const val TILE_ENDPOINT_ROUND_SCALE = 1_000_000.0 // 1e-6 degrees
-  const val MAX_MEMORY_TILES = 30
-  const val MAX_MEMORY_OVERPASS_CELLS = 48
+  const val MAX_MEMORY_TILES = 18
+  const val MAX_MEMORY_OVERPASS_CELLS = 24
   const val MAX_DISK_TILE_CACHE_BYTES = 200L * 1024L * 1024L // 200 MB
   const val MAX_PARALLEL_TILE_DECODES = 3
 

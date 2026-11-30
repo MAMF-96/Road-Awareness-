@@ -55,7 +55,7 @@ data class UserSettings(
   val showMinorJunctions: Boolean = false,
   val landmarksAheadEnabled: Boolean = true,
   val recentSearches: List<String> = emptyList(),
-  val ladderOrder: LadderOrder = LadderOrder.NEAREST_AT_BOTTOM,
+  val ladderOrder: LadderOrder = LadderOrder.NEAREST_AT_TOP,
   val chaseCameraEnabled: Boolean = false,
   val chaseCameraDistance: ChaseCameraDistance = ChaseCameraDistance.CLOSE,
   val performanceModeEnabled: Boolean = false,
@@ -175,8 +175,8 @@ class SettingsRepository(private val context: Context) {
         landmarksAheadEnabled = prefs[keyLandmarksAheadEnabled] ?: true,
         recentSearches = decodeRecentSearches(prefs[keyRecentSearches]),
         ladderOrder =
-          runCatching { LadderOrder.valueOf(prefs[keyLadderOrder] ?: LadderOrder.NEAREST_AT_BOTTOM.name) }
-            .getOrDefault(LadderOrder.NEAREST_AT_BOTTOM),
+          runCatching { LadderOrder.valueOf(prefs[keyLadderOrder] ?: LadderOrder.NEAREST_AT_TOP.name) }
+            .getOrDefault(LadderOrder.NEAREST_AT_TOP),
         chaseCameraEnabled = prefs[keyChaseCameraEnabled] ?: false,
         chaseCameraDistance =
           runCatching { ChaseCameraDistance.valueOf(prefs[keyChaseCameraDistance] ?: ChaseCameraDistance.CLOSE.name) }

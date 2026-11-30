@@ -19,6 +19,7 @@ import com.example.data.local.SettingsRepository
 import com.example.data.local.UserSettings
 import com.example.data.model.AheadAnalysisResult
 import com.example.data.model.AheadTimelineEntry
+import com.example.data.model.AnalysisHealthInfo
 import com.example.data.model.BandRelationCounts
 import com.example.data.model.BandRoadDiagnostic
 import com.example.data.model.BilingualName
@@ -28,6 +29,7 @@ import com.example.data.model.DebugGraphEdge
 import com.example.data.model.DeveloperOrientation
 import com.example.data.model.DistanceKind
 import com.example.data.model.DividedRoadInfo
+import com.example.data.model.EmptyCorridorReason
 import com.example.data.model.EntryLegalityStatus
 import com.example.data.model.FeatureCensusEntry
 import com.example.data.model.FeatureType
@@ -65,6 +67,7 @@ import com.example.data.model.TracedPathSegment
 import com.example.data.model.TravelMode
 import com.example.data.model.UnitPreference
 import com.example.data.model.UnitSystem
+import com.example.data.model.UnnamedStreetLabelAudit
 import com.example.data.remote.DebugNetworkSimulator
 import com.example.data.remote.NominatimSearchService
 import com.example.data.remote.OverpassMapDataSource
@@ -153,6 +156,10 @@ data class RoadHudUiState(
   val isPartialBudgetResult: Boolean = false,
   val unsnappedCorridorEndpoints: Int = 0,
   val unsnappedCorridorSamples: List<String> = emptyList(),
+  val analysisHealth: AnalysisHealthInfo = AnalysisHealthInfo(),
+  val unnamedLabelAudits: List<UnnamedStreetLabelAudit> = emptyList(),
+  val isLadderUpdatingState: Boolean = false,
+  val showLadderLoadingSkeleton: Boolean = false,
   val isOverviewMode: Boolean = false,
   val overviewSignal: Int = 0,
   val featureCensus: List<FeatureCensusEntry> = emptyList(),
@@ -308,6 +315,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var pinsMatrixJob: Job? = null
   private var liveMapIngestJob: Job? = null
   private var pinsTickerJob: Job? = null
+  private var diagnosticsJob: Job? = null
+  @Volatile private var lastDiagnosticsRefreshMs: Long = 0L
   private var testOverpassJob: Job? = null
   private var simulateDriveJob: Job? = null
   private var jitterJob: Job? = null
@@ -743,7 +752,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   fun setInspectorOpen(open: Boolean, openInHalf: Boolean = false) {
     if (!BuildConfig.DEBUG) return
     userTouchedInspectorOrMock = true
-    if (open) refreshCacheCount()
     _uiState.update {
       it.copy(
         isInspectorOpen = open,
@@ -755,21 +763,25 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           },
       )
     }
+    if (open) {
+      refreshCacheCount()
+      refreshPipelineDiagnostics(force = true)
+    }
     viewModelScope.launch { settingsRepo.setShowGraphInspector(open) }
   }
 
   fun setInspectorDetent(detent: InspectorSheetDetent) {
+    _uiState.update { it.copy(inspectorDetent = detent) }
     if (detent == InspectorSheetDetent.FULL) {
       refreshCacheCount()
+      refreshPipelineDiagnostics(force = true)
       scheduleLazyCensus(roadGraphRepository.currentSnapshot())
     }
-    _uiState.update { it.copy(inspectorDetent = detent) }
   }
 
   fun openInspectorToTestSpots() {
     if (!BuildConfig.DEBUG) return
     userTouchedInspectorOrMock = true
-    refreshCacheCount()
     _uiState.update {
       it.copy(
         isInspectorOpen = true,
@@ -777,6 +789,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         inspectorScrollToSpotsSignal = it.inspectorScrollToSpotsSignal + 1,
       )
     }
+    refreshCacheCount()
+    refreshPipelineDiagnostics(force = true)
     viewModelScope.launch { settingsRepo.setShowGraphInspector(true) }
   }
 
@@ -2737,6 +2751,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
               previousMatchedWayId = m.primary.way.id
               selectedOffRoadWayId = null
               selectedOffRoadForwardOverride = null
+              val allTileLabels = snap.labelsByTile.values.flatten()
               val res =
                 AheadGraphAnalyzer.analyzeAheadDetailed(
                   graph = graph,
@@ -2749,12 +2764,35 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                   landmarksEnabled = currentSettings.landmarksAheadEnabled,
                   budgetMs = budgetMs,
                   shouldAbort = { !isActive },
+                  tileLabels = allTileLabels,
+                  onChunkPublished = { chunkRes ->
+                    if (isActive &&
+                      chunkRes.analysisHealth.chunkCountPublished <= 2 &&
+                      (chunkRes.features.isNotEmpty() || chunkRes.timelineEntries.isNotEmpty())
+                    ) {
+                      _uiState.update { st ->
+                        st.copy(
+                          matchResult = m,
+                          features = chunkRes.features,
+                          timelineEntries = chunkRes.timelineEntries,
+                          corridorWorldPoints = chunkRes.corridorWorldPoints.takeIf { it.size >= 2 } ?: st.corridorWorldPoints,
+                          loadedCorridorMeters = chunkRes.loadedCorridorMeters,
+                          bandDiagnostics = chunkRes.bandDiagnostics,
+                          bandCounts = chunkRes.bandCounts,
+                          analysisHealth = chunkRes.analysisHealth,
+                          isLadderUpdatingState = false,
+                          showLadderLoadingSkeleton = false,
+                        )
+                      }
+                    }
+                  },
                 )
               val tracedIds =
                 HashSet<Long>(res.tracedPathSegments.size + 1).apply {
                   add(m.primary.way.id)
                   res.tracedPathSegments.forEach { add(it.wayId) }
                 }
+              val hasSegments = res.analysisHealth.tracedSegmentsCount > 0 || res.corridorWorldPoints.size >= 2
               val reconciled =
                 synchronized(trackerLock) {
                   featureTracker.reconcile(
@@ -2771,8 +2809,17 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                     configuredHorizonMeters = currentSettings.horizonDistanceMeters,
                     isPartialBudgetResult = res.isPartialBudgetResult,
                     horizonStoppedAtUnloadedBorder = res.horizonStoppedAtUnloadedBorder,
+                    loadedCorridorHasSegments = hasSegments,
                   )
                 }
+              val finalHealth =
+                res.analysisHealth.copy(
+                  trackerKept = reconciled.trackerKept,
+                  trackerAdded = reconciled.trackerAdded,
+                  trackerDropped = reconciled.trackerDropped,
+                  trackerDropReason = reconciled.dropReason,
+                  consecutiveNoCorridor = reconciled.consecutiveNoCorridorCount,
+                )
               latestTrackerStats = reconciled.statsSummary
               val (unsnappedCount, unsnappedSamples) =
                 if (res.corridorWorldPoints.size >= 2) {
@@ -2815,6 +2862,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                 reconciledTimeline = reconciled.timelineEntries,
                 reconciledLandmarks = reconciled.landmarksAhead,
                 hasConfirmedEmptyAhead = reconciled.hasConfirmedEmptyAhead,
+                analysisHealth = finalHealth,
+                isLadderUpdatingState = reconciled.isUpdatingState,
+                showLadderLoadingSkeleton = reconciled.showLoadingSkeleton,
               )
             } else {
               previousMatchedWayId = null
@@ -2881,7 +2931,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
               } else {
                 selectedOffRoadWayId = null
                 selectedOffRoadForwardOverride = null
-                val offReconciled =
+                    val offReconciled =
                   synchronized(trackerLock) {
                     featureTracker.reconcile(
                       nowMs = nowAnalysisMs,
@@ -2897,6 +2947,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                       configuredHorizonMeters = currentSettings.horizonDistanceMeters,
                       isPartialBudgetResult = false,
                       horizonStoppedAtUnloadedBorder = false,
+                      loadedCorridorHasSegments = false,
                     )
                   }
                 latestTrackerStats = offReconciled.statsSummary
@@ -2928,7 +2979,21 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                   features = offReconciled.features,
                   census = emptyList(),
                   refreshedFound = updatedFound,
+                  reconciledTimeline = offReconciled.timelineEntries,
                   hasConfirmedEmptyAhead = offReconciled.hasConfirmedEmptyAhead,
+                  analysisHealth =
+                    AnalysisHealthInfo(
+                      matchedWayId = null,
+                      matchedWayInGraph = false,
+                      trackerKept = offReconciled.trackerKept,
+                      trackerAdded = offReconciled.trackerAdded,
+                      trackerDropped = offReconciled.trackerDropped,
+                      trackerDropReason = offReconciled.dropReason,
+                      consecutiveNoCorridor = offReconciled.consecutiveNoCorridorCount,
+                      emptyCorridorReason = EmptyCorridorReason.MATCHED_WAY_MISSING,
+                    ),
+                  isLadderUpdatingState = offReconciled.isUpdatingState,
+                  showLadderLoadingSkeleton = offReconciled.showLoadingSkeleton,
                 )
               }
             }
@@ -2977,7 +3042,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
               else -> "none"
             }
           val preservedCorridor =
-            detailed?.corridorWorldPoints?.takeIf { it.size >= 2 } ?: state.corridorWorldPoints
+            if (output.showLadderLoadingSkeleton) emptyList()
+            else detailed?.corridorWorldPoints?.takeIf { it.size >= 2 } ?: state.corridorWorldPoints
           state.copy(
             matchResult = match,
             offRoadState = offRoad,
@@ -2997,6 +3063,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             isPartialBudgetResult = detailed?.isPartialBudgetResult ?: false,
             unsnappedCorridorEndpoints = output.unsnappedCorridorEndpoints,
             unsnappedCorridorSamples = output.unsnappedCorridorSamples,
+            analysisHealth = output.analysisHealth,
+            unnamedLabelAudits = detailed?.unnamedLabelAudits ?: emptyList(),
+            isLadderUpdatingState = output.isLadderUpdatingState,
+            showLadderLoadingSkeleton = output.showLadderLoadingSkeleton,
             activeFoundRoad = if (state.activeFoundRoad != null) refreshedFound else null,
             selectedFeatureIndex = keptIndex,
             lastConfirmedRoadName = confirmedName,
@@ -3116,12 +3186,30 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   private fun scheduleRefreshPipelineDiagnostics(snap: RoadGraphRepository.GraphSnapshot = roadGraphRepository.currentSnapshot()) {
-    viewModelScope.launch(pipelineDispatcher) {
-      refreshPipelineDiagnostics(snap)
-    }
+    refreshPipelineDiagnostics(snap, force = false)
   }
 
-  private fun refreshPipelineDiagnostics(snap: RoadGraphRepository.GraphSnapshot = roadGraphRepository.currentSnapshot()) {
+  private fun refreshPipelineDiagnostics(
+    snap: RoadGraphRepository.GraphSnapshot = roadGraphRepository.currentSnapshot(),
+    force: Boolean = false,
+  ) {
+    if (!_uiState.value.isInspectorOpen) return
+    val now = System.currentTimeMillis()
+    if (!force && (now - lastDiagnosticsRefreshMs) < 2_000L) return
+    if (force) {
+      diagnosticsJob?.cancel()
+    } else if (diagnosticsJob?.isActive == true) {
+      return
+    }
+    lastDiagnosticsRefreshMs = now
+    diagnosticsJob =
+      viewModelScope.launch(pipelineDispatcher) {
+        computeAndPublishDiagnostics(snap)
+      }
+  }
+
+  private fun computeAndPublishDiagnostics(snap: RoadGraphRepository.GraphSnapshot) {
+    if (!_uiState.value.isInspectorOpen) return
     val state = _uiState.value
     val loc = state.location
     val pt = loc?.point
@@ -3380,6 +3468,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             repoLockMaxHoldMs = watchdog.repoLockMaxHoldMs,
             planarizeStats = pStats,
             trackerStatsSummary = latestTrackerStats,
+            analysisHealth = it.analysisHealth,
+            unnamedLabelAudits = it.unnamedLabelAudits,
           ),
       )
     }
@@ -3398,6 +3488,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val reconciledTimeline: List<AheadTimelineEntry>? = null,
     val reconciledLandmarks: List<LandmarkAheadItem>? = null,
     val hasConfirmedEmptyAhead: Boolean = false,
+    val analysisHealth: AnalysisHealthInfo = AnalysisHealthInfo(),
+    val isLadderUpdatingState: Boolean = false,
+    val showLadderLoadingSkeleton: Boolean = false,
   )
 
   private fun arabicFeatureAnnouncement(feature: RoadFeature): String {

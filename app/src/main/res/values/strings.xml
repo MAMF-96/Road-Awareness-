@@ -342,4 +342,6 @@
     <string name="whole_road_horizon_label">Horizon</string>
     <string name="whole_road_empty">No streets ahead in horizon</string>
     <string name="whole_road_show_minor">Show minor</string>
+    <string name="ladder_you_are_here">You are here</string>
+    <string name="ladder_updating">Updating…</string>
 </resources>

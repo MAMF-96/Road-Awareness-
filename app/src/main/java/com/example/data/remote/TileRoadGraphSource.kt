@@ -27,6 +27,7 @@ import com.example.data.model.TileFetchStageInfo
 import com.example.data.model.TileNameLabelRecord
 import com.example.data.model.TileUrlResolutionInfo
 import com.example.data.model.TravelMode
+import com.example.data.model.UnnamedStreetLabelAudit
 import com.example.domain.GeoMath
 import com.example.domain.TileEndpointPlanarizer
 import java.io.File
@@ -1311,13 +1312,15 @@ class TileRoadGraphSource(
           val tagMap = LinkedHashMap<String, String>()
           for ((k, v) in t) {
             val trimmed = v.trim()
-            if (trimmed.isNotEmpty() && (OsmTags.isAllowedKey(k) || k == "name_en" || k == "name:latin" || k == "name:nonlatin")) {
+            if (trimmed.isNotEmpty() && (OsmTags.isAllowedKey(k) || k == "name_en" || k == "name_ar" || k == "int_name" || k == "name:latin" || k == "name:nonlatin")) {
               tagMap[k] = trimmed
+              if (k == "name_en" && !tagMap.containsKey("name:en")) tagMap["name:en"] = trimmed
+              if (k == "name_ar" && !tagMap.containsKey("name:ar")) tagMap["name:ar"] = trimmed
             }
           }
           val hasAnyNameOrRef =
             tagMap.keys.any {
-              it == "name" || it == "ref" || it.startsWith("name:") || it == "name_en"
+              it == "name" || it == "ref" || it.startsWith("name:") || it == "name_en" || it == "name_ar" || it == "int_name"
             }
           if (!hasAnyNameOrRef) continue
           val lblClass = t["class"]?.lowercase(Locale.US)
@@ -1421,7 +1424,7 @@ class TileRoadGraphSource(
             when {
               !sameClassFamily(tClass, lbl.labelClass) -> "class"
               bestLblBearing != null && isPerpendicularConflict(way.points, bestWaySnapSegIdx, bestLblBearing) -> "perp"
-              bestDist > AppConfig.TILE_NAME_ATTACH_MAX_METERS -> "dist>${AppConfig.TILE_NAME_ATTACH_MAX_METERS.toInt()}m"
+              bestDist > TILE_NAME_RELAXED_ATTACH_MAX_METERS -> "dist>${TILE_NAME_RELAXED_ATTACH_MAX_METERS.toInt()}m"
               else -> null
             }
           matches +=
@@ -1437,6 +1440,87 @@ class TileRoadGraphSource(
         }
       }
       return matches.sortedBy { it.distanceMeters }.take(5)
+    }
+
+    private const val TILE_NAME_RELAXED_ATTACH_MAX_METERS = 16.0
+
+    fun auditUnnamedWaysWithLabels(
+      unnamedWaysWithDist: List<Pair<OsmWay, Double>>,
+      labels: List<TileNameLabelRecord>,
+      radiusMeters: Double = 25.0,
+    ): List<UnnamedStreetLabelAudit> {
+      if (unnamedWaysWithDist.isEmpty()) return emptyList()
+      val out = ArrayList<UnnamedStreetLabelAudit>(unnamedWaysWithDist.size)
+      for ((way, alongDist) in unnamedWaysWithDist.take(24)) {
+        val hw = way.tags.highway ?: "road"
+        if (way.points.size < 2) continue
+        var bestDist = Double.MAX_VALUE
+        var bestLabel: TileNameLabelRecord? = null
+        var bestSegIdx = 0
+        var bestLblBearing: Double? = null
+        val refPt = way.points[way.points.size / 2]
+
+        for (lbl in labels) {
+          val sample = lbl.points.firstOrNull() ?: continue
+          if (abs(sample.lat - refPt.lat) > 0.012 || abs(GeoMath.unwrapLonDelta(sample.lon - refPt.lon)) > 0.012) {
+            continue
+          }
+          for (i in lbl.points.indices) {
+            val lp = lbl.points[i]
+            val snap = GeoMath.snapToPolyline(lp, way.points)
+            if (snap.distanceMeters < bestDist) {
+              bestDist = snap.distanceMeters
+              bestLabel = lbl
+              bestSegIdx = snap.segmentIndex
+              bestLblBearing =
+                if (lbl.points.size >= 2) {
+                  val p0 = lbl.points[i.coerceAtMost(lbl.points.lastIndex - 1)]
+                  val p1 = lbl.points[(i + 1).coerceAtMost(lbl.points.lastIndex)]
+                  if (GeoMath.haversineMeters(p0, p1) > 0.5) GeoMath.bearingDeg(p0, p1) else null
+                } else null
+            }
+          }
+        }
+
+        val entry =
+          if (bestLabel == null || bestDist > radiusMeters) {
+            UnnamedStreetLabelAudit(
+              wayId = way.id,
+              highway = hw,
+              alongDistMeters = alongDist,
+              nearestLabelName = bestLabel?.let { it.tagMap["name"] ?: it.tagMap["name:en"] ?: it.tagMap["name:ar"] ?: it.tagMap["ref"] },
+              nearestLabelClass = bestLabel?.labelClass,
+              distanceMeters = if (bestDist < Double.MAX_VALUE) bestDist else null,
+              rejectReason = "no_label_within_${radiusMeters.toInt()}m",
+            )
+          } else {
+            val lblName =
+              bestLabel.tagMap["name"]
+                ?: bestLabel.tagMap["name:en"]
+                ?: bestLabel.tagMap["name:ar"]
+                ?: bestLabel.tagMap["ref"]
+            val reason =
+              when {
+                lblName.isNullOrBlank() -> "empty_label_tags"
+                !sameClassFamily(way.tags.highway, bestLabel.labelClass) -> "class_mismatch(${way.tags.highway}!=${bestLabel.labelClass})"
+                bestLblBearing != null && isPerpendicularConflict(way.points, bestSegIdx, bestLblBearing) -> "perpendicular"
+                bestDist > TILE_NAME_RELAXED_ATTACH_MAX_METERS -> "dist=${bestDist.toInt()}m>${TILE_NAME_RELAXED_ATTACH_MAX_METERS.toInt()}m"
+                else -> "attached_or_tag_filtered"
+              }
+            UnnamedStreetLabelAudit(
+              wayId = way.id,
+              highway = hw,
+              alongDistMeters = alongDist,
+              nearestLabelName = lblName,
+              nearestLabelClass = bestLabel.labelClass,
+              distanceMeters = bestDist,
+              rejectReason = reason,
+            )
+          }
+        out += entry
+        runCatching { android.util.Log.d("TileLabelAudit", entry.toReportLine()) }
+      }
+      return out
     }
 
     /**
@@ -1634,13 +1718,16 @@ class TileRoadGraphSource(
       val candIndices = labelIndex.queryCandidateIndices(wMinLat, wMaxLat, wMinLon, wMaxLon)
       if (candIndices.isEmpty()) return null
 
-      val maxDistM = AppConfig.TILE_NAME_ATTACH_MAX_METERS
-      val bboxMarginLat = (maxDistM + 6.0) / 111_320.0
+      val maxTightM = AppConfig.TILE_NAME_ATTACH_MAX_METERS
+      val maxRelaxedM = TILE_NAME_RELAXED_ATTACH_MAX_METERS
+      val bboxMarginLat = (maxRelaxedM + 6.0) / 111_320.0
       val cosLat = cos(Math.toRadians((wMinLat + wMaxLat) * 0.5)).coerceAtLeast(0.15)
-      val bboxMarginLon = (maxDistM + 6.0) / (111_320.0 * cosLat)
+      val bboxMarginLon = (maxRelaxedM + 6.0) / (111_320.0 * cosLat)
 
-      var bestLabel: TileNameLabelRecord? = null
-      var bestDist = maxDistM + 0.001
+      var bestTightLabel: TileNameLabelRecord? = null
+      var bestTightDist = maxTightM + 0.001
+      var bestRelaxedLabel: TileNameLabelRecord? = null
+      var bestRelaxedDist = maxRelaxedM + 0.001
 
       for (idx in candIndices) {
         val lbl = labelIndex.labelAt(idx)
@@ -1655,16 +1742,20 @@ class TileRoadGraphSource(
             continue
           }
           val snap = GeoMath.snapToPolyline(sp, wayPoints)
-          if (snap.distanceMeters <= maxDistM && snap.distanceMeters < bestDist) {
-            if (lblBrng != null && isPerpendicularConflict(wayPoints, snap.segmentIndex, lblBrng)) {
-              continue
+          if (snap.distanceMeters <= maxTightM && snap.distanceMeters < bestTightDist) {
+            if (lblBrng == null || !isPerpendicularConflict(wayPoints, snap.segmentIndex, lblBrng)) {
+              bestTightDist = snap.distanceMeters
+              bestTightLabel = lbl
             }
-            bestDist = snap.distanceMeters
-            bestLabel = lbl
+          } else if (snap.distanceMeters <= maxRelaxedM && snap.distanceMeters < bestRelaxedDist) {
+            if (lblBrng == null || !isPerpendicularConflict(wayPoints, snap.segmentIndex, lblBrng)) {
+              bestRelaxedDist = snap.distanceMeters
+              bestRelaxedLabel = lbl
+            }
           }
         }
       }
-      return bestLabel
+      return bestTightLabel ?: bestRelaxedLabel
     }
 
     private fun isPerpendicularConflict(
@@ -1679,7 +1770,7 @@ class TileRoadGraphSource(
       if (GeoMath.haversineMeters(a, b) < 0.5) return false
       val wayBearing = GeoMath.bearingDeg(a, b)
       val diff = GeoMath.absAngleDiff(wayBearing, labelBearingDeg)
-      return diff > 35.0 && diff < 145.0
+      return diff > 45.0 && diff < 135.0
     }
 
     private fun sameClassFamily(transportClass: String?, labelClass: String?): Boolean {

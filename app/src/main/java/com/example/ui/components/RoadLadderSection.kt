@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.MergeType
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.filled.Loop
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TurnLeft
+import androidx.compose.material.icons.filled.TurnRight
 import androidx.compose.material.icons.filled.UTurnLeft
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
@@ -73,12 +76,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -156,16 +165,16 @@ private fun resolveLadderMetrics(
     forceLargeMinimum ->
       LadderDisplayMetrics(
         primarySp = maxOf(textSize.primarySp.toFloat(), 18f),
-        secondarySp = maxOf(textSize.secondarySp.toFloat(), 16f),
-        distanceSp = maxOf(textSize.distanceSp.toFloat(), 22f),
-        minRowHeightDp = 68,
+        secondarySp = maxOf(textSize.secondarySp.toFloat(), 14f),
+        distanceSp = maxOf(textSize.distanceSp.toFloat(), 24f),
+        minRowHeightDp = 72,
       )
     else ->
       LadderDisplayMetrics(
-        primarySp = textSize.primarySp.toFloat(),
-        secondarySp = textSize.secondarySp.toFloat(),
-        distanceSp = textSize.distanceSp.toFloat(),
-        minRowHeightDp = 64,
+        primarySp = maxOf(textSize.primarySp.toFloat(), 18f),
+        secondarySp = maxOf(textSize.secondarySp.toFloat(), 14f),
+        distanceSp = maxOf(textSize.distanceSp.toFloat(), 24f),
+        minRowHeightDp = 72,
       )
   }
 }
@@ -400,7 +409,16 @@ fun RoadLadderSection(
   isLandscape: Boolean = false,
   windowWidthDp: Int = 400,
   onOpenWholeRoad: () -> Unit = onExpandRequest,
+  isUpdatingState: Boolean = false,
+  showLoadingSkeleton: Boolean = false,
 ) {
+  if (showLoadingSkeleton) {
+    Box(modifier = modifier.fillMaxWidth().testTag("road_ladder_section")) {
+      PanelRowsSkeleton(count = 4)
+    }
+    return
+  }
+
   val allRows =
     remember(features, timelineEntries, selectedFeatureIndex, ladderOrder, horizonStoppedAtUnloadedBorder) {
       RoadLadderBuilder.buildRows(
@@ -414,7 +432,6 @@ fun RoadLadderSection(
 
   if (allRows.isEmpty()) return
 
-  val isDark = LocalGlassConfig.current.isDark
   val nearestRowId = remember(allRows) {
     allRows.filterNot { it.isLoadingContinues }.minByOrNull { it.distanceMeters }?.id
   }
@@ -439,81 +456,66 @@ fun RoadLadderSection(
     }
   }
 
-  BoxWithConstraints(
-    modifier = modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("road_ladder_section"),
+  Column(
+    modifier = modifier.fillMaxWidth().padding(horizontal = if (compactMode) 0.dp else 8.dp).testTag("road_ladder_section"),
+    verticalArrangement = Arrangement.spacedBy(if (compactMode) 4.dp else 6.dp),
   ) {
-    val compactSpacer = if (compactMode && maxHeight < 220.dp) 3.dp else 6.dp
-
-    Box(modifier = Modifier.fillMaxSize()) {
-      Box(
-        modifier =
-          Modifier
-            .align(Alignment.Center)
-            .width(3.dp)
-            .fillMaxHeight()
-            .background(
-              if (isDark) Color.White.copy(alpha = 0.22f)
-              else MaterialTheme.colorScheme.primary.copy(alpha = 0.26f),
-              RoundedCornerShape(2.dp),
-            ),
+    if (isDividedRoad && !compactMode) {
+      LadderDividedRoadBanner(
+        modifier = Modifier.align(Alignment.CenterHorizontally),
       )
+    }
 
-      Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(compactSpacer),
-      ) {
-        if (isDividedRoad) {
-          LadderDividedRoadBanner(
-            modifier = Modifier.align(Alignment.CenterHorizontally),
+    if (isUpdatingState) {
+      LadderUpdatingBanner(
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+      )
+    }
+
+    if (ladderOrder == LadderOrder.NEAREST_AT_TOP) {
+      LadderYouHereThinLine(
+        pointingDown = false,
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+
+    LazyColumn(
+      state = listState,
+      modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("road_ladder_list"),
+      verticalArrangement = Arrangement.spacedBy(if (compactMode) 4.dp else 6.dp),
+      reverseLayout = false,
+    ) {
+      itemsIndexed(allRows, key = { _, row -> row.id }) { rowIndex, row ->
+        AnimatedVisibility(
+          visible = true,
+          enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+          exit = fadeOut(tween(150)),
+        ) {
+          RoadLadderRowItem(
+            row = row,
+            rowIndex = rowIndex,
+            isNearest = row.id == nearestRowId,
+            unitSystem = unitSystem,
+            metrics = metrics,
+            nameOrder = nameOrder,
+            isLandscape = isLandscape,
+            compactMode = compactMode,
+            onClick = {
+              row.featureIndex?.let { idx ->
+                TouchTelemetry.recordControlHandled("ladder_row_${row.id}")
+                onSelectFeature(idx)
+              }
+            },
           )
         }
-
-        if (ladderOrder == LadderOrder.NEAREST_AT_TOP) {
-          LadderYouHerePill(modifier = Modifier.align(Alignment.CenterHorizontally))
-        }
-
-        LazyColumn(
-          state = listState,
-          modifier = Modifier.fillMaxWidth().weight(1f).testTag("road_ladder_list"),
-          verticalArrangement = Arrangement.spacedBy(compactSpacer),
-          reverseLayout = false,
-        ) {
-          itemsIndexed(allRows, key = { _, row -> row.id }) { rowIndex, row ->
-            AnimatedVisibility(
-              visible = true,
-              enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-              exit = fadeOut(tween(150)),
-            ) {
-              RoadLadderRowItem(
-                row = row,
-                rowIndex = rowIndex,
-                isNearest = row.id == nearestRowId,
-                unitSystem = unitSystem,
-                metrics = metrics,
-                nameOrder = nameOrder,
-                onClick = {
-                  row.featureIndex?.let { idx ->
-                    TouchTelemetry.recordControlHandled("ladder_row_${row.id}")
-                    onSelectFeature(idx)
-                  }
-                },
-              )
-            }
-          }
-        }
-
-        if (ladderOrder == LadderOrder.NEAREST_AT_BOTTOM) {
-          LadderYouHerePill(modifier = Modifier.align(Alignment.CenterHorizontally))
-        }
-
-        WholeRoadTriggerButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("ladder_whole_road_button")
-            onOpenWholeRoad()
-          },
-          modifier = Modifier.fillMaxWidth(),
-        )
       }
+    }
+
+    if (ladderOrder == LadderOrder.NEAREST_AT_BOTTOM) {
+      LadderYouHereThinLine(
+        pointingDown = true,
+        modifier = Modifier.fillMaxWidth(),
+      )
     }
   }
 }
@@ -741,6 +743,8 @@ fun WholeRoadSheet(
                 unitSystem = unitSystem,
                 metrics = metrics,
                 nameOrder = nameOrder,
+                isLandscape = isLandscape,
+                compactMode = false,
                 onClick = {
                   row.featureIndex?.let { idx ->
                     TouchTelemetry.recordControlHandled("whole_road_row_${row.id}")
@@ -781,45 +785,6 @@ private fun DistanceTickDivider(
 }
 
 @Composable
-private fun WholeRoadTriggerButton(
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val isDark = LocalGlassConfig.current.isDark
-  val interactionSource = rememberPressHapticInteractionSource()
-  FilledTonalButton(
-    onClick = onClick,
-    interactionSource = interactionSource,
-    shape = RoundedCornerShape(14.dp),
-    colors =
-      ButtonDefaults.filledTonalButtonColors(
-        containerColor = if (isDark) Color(0xFF1E293B) else MaterialTheme.colorScheme.primaryContainer,
-        contentColor = if (isDark) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
-      ),
-    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-    modifier = modifier.heightIn(min = 56.dp).testTag("ladder_whole_road_button"),
-  ) {
-    Row(
-      modifier = Modifier.innerPressScale(interactionSource),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Icon(
-        imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-        contentDescription = null,
-        modifier = Modifier.size(20.dp),
-      )
-      Text(
-        text = stringResource(R.string.action_whole_road),
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-      )
-    }
-  }
-}
-
-@Composable
 private fun LadderDividedRoadBanner(modifier: Modifier = Modifier) {
   val isDark = LocalGlassConfig.current.isDark
   Surface(
@@ -839,33 +804,74 @@ private fun LadderDividedRoadBanner(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LadderYouHerePill(modifier: Modifier = Modifier) {
+private fun LadderUpdatingBanner(modifier: Modifier = Modifier) {
+  val roadColors = LocalRoadColors.current
   Row(
     modifier =
       modifier
         .clip(CircleShape)
-        .background(RoadColors.Primary)
-        .padding(horizontal = 12.dp, vertical = 3.dp)
-        .testTag("ladder_you_here"),
+        .background(roadColors.unverifiedText.copy(alpha = 0.16f))
+        .padding(horizontal = 10.dp, vertical = 3.dp)
+        .testTag("ladder_updating_banner"),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Icon(
-      imageVector = Icons.Default.Navigation,
-      contentDescription = stringResource(R.string.ladder_you_here),
-      tint = Color.White,
-      modifier = Modifier.size(14.dp),
+      imageVector = Icons.Default.Sync,
+      contentDescription = stringResource(R.string.ladder_updating),
+      tint = roadColors.unverifiedText,
+      modifier = Modifier.size(13.dp),
     )
     Text(
-      text = stringResource(R.string.ladder_you_here),
-      color = Color.White,
-      fontSize = 14.sp,
-      lineHeight = 17.sp,
+      text = stringResource(R.string.ladder_updating),
+      color = roadColors.unverifiedText,
+      fontSize = 12.sp,
       fontWeight = FontWeight.Bold,
       maxLines = 1,
     )
   }
 }
+
+@Composable
+private fun LadderYouHereThinLine(
+  pointingDown: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  val accent = MaterialTheme.colorScheme.primary
+  Row(
+    modifier = modifier.padding(horizontal = 4.dp, vertical = 1.dp).testTag("ladder_you_here"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.5.dp, color = accent.copy(alpha = 0.55f))
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+      Icon(
+        imageVector = if (pointingDown) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+        contentDescription = stringResource(R.string.ladder_you_are_here),
+        tint = accent,
+        modifier = Modifier.size(13.dp),
+      )
+      Text(
+        text = stringResource(R.string.ladder_you_are_here),
+        color = accent,
+        fontSize = 12.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+      )
+    }
+    HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.5.dp, color = accent.copy(alpha = 0.55f))
+  }
+}
+
+private data class VerticalBranchEntry(
+  val branch: RoadLadderBranch,
+  val direction: RelativeDirection,
+  val alignEndSide: Boolean,
+)
 
 @Composable
 private fun RoadLadderRowItem(
@@ -875,6 +881,8 @@ private fun RoadLadderRowItem(
   unitSystem: UnitSystem,
   metrics: LadderDisplayMetrics,
   nameOrder: NameOrder,
+  isLandscape: Boolean,
+  compactMode: Boolean,
   onClick: () -> Unit,
 ) {
   val isDark = LocalGlassConfig.current.isDark
@@ -887,7 +895,7 @@ private fun RoadLadderRowItem(
       modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("ladder_loading_row"),
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -916,8 +924,8 @@ private fun RoadLadderRowItem(
     else MaterialTheme.colorScheme.primary
   val borderMod =
     when {
-      isNearest -> Modifier.border(2.5.dp, pinColor, RoundedCornerShape(12.dp))
-      row.isSelected -> Modifier.border(1.8.dp, pinColor.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+      isNearest -> Modifier.border(2.dp, pinColor, RoundedCornerShape(12.dp))
+      row.isSelected -> Modifier.border(1.5.dp, pinColor.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
       else -> Modifier
     }
 
@@ -952,6 +960,20 @@ private fun RoadLadderRowItem(
 
   val primaryTextColor = if (isDark) Color.White else Color(0xFF0F172A)
   val secondaryTextColor = if (isDark) Color(0xFFD5DCE6) else Color(0xFF334155)
+  val distFull = formatRoadDistance(row.distanceMeters, unitSystem)
+  val distParts = distFull.trim().split(' ')
+  val distValue = distParts.firstOrNull() ?: distFull
+  val distUnit = if (distParts.size > 1) distParts.drop(1).joinToString(" ") else ""
+  val typeTitle = featureTypeTitle(row.featureType)
+
+  val branchEntries =
+    remember(row) {
+      buildList {
+        row.leftBranches.forEach { add(VerticalBranchEntry(it, RelativeDirection.LEFT, alignEndSide = true)) }
+        row.aheadBranch?.let { add(VerticalBranchEntry(it, RelativeDirection.AHEAD, alignEndSide = false)) }
+        row.rightBranches.forEach { add(VerticalBranchEntry(it, RelativeDirection.RIGHT, alignEndSide = false)) }
+      }
+    }
 
   GlassSurface(
     shape = RoundedCornerShape(12.dp),
@@ -960,189 +982,123 @@ private fun RoadLadderRowItem(
     tintOverlay = overlayColor,
     modifier = rowModifier,
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    BoxWithConstraints(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-      // Left side branches (weight 1f) — render ALL branches, never "+N"
-      Column(
-        modifier = Modifier.weight(1f),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        row.leftBranches.forEach { br ->
-          LadderSideBranchBlock(
-            branch = br,
-            alignEnd = true,
-            isSlowRoadStretch = row.isSlowRoadStretch,
-            slowRoadEndDistMeters = row.slowRoadEndDistMeters,
-            unitSystem = unitSystem,
-            metrics = metrics,
-            nameOrder = nameOrder,
-            primaryColor = primaryTextColor,
-            secondaryColor = secondaryTextColor,
-          )
-        }
-      }
+      val innerW = maxWidth
+      val col1Width = if (isLandscape) 66.dp else 56.dp
+      val gap1 = 8.dp
+      val col2Size = 40.dp
+      val gap2 = 10.dp
+      val col3Available = (innerW - col1Width - gap1 - col2Size - gap2).coerceAtLeast(0.dp)
+      val moveTypeUnderDistance = col3Available < innerW * 0.55f
 
-      // Centerline pill: distance + type + optional "Road continues as ..." or fork "Main"
-      val pillHighlight = row.isSelected || isNearest
-      val pillBg =
-        if (pillHighlight) pinColor
-        else if (isDark) Color(0xFF1E293B)
-        else pinColor.copy(alpha = 0.16f)
-      val pillTextColor =
-        if (pillHighlight || isDark) Color.White
-        else Color(0xFF0F172A)
-      val pillTypeColor =
-        if (pillHighlight) Color.White.copy(alpha = 0.94f)
-        else if (isDark) Color(0xFFD5DCE6)
-        else Color(0xFF334155)
-
-      Column(
-        modifier =
-          Modifier
-            .widthIn(min = 88.dp, max = 160.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(pillBg)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(gap1),
       ) {
-        Text(
-          text = formatRoadDistance(row.distanceMeters, unitSystem),
-          fontSize = metrics.distanceSp.sp,
-          lineHeight = (metrics.distanceSp + 2f).sp,
-          fontWeight = FontWeight.Bold,
-          color = pillTextColor,
-          maxLines = 1,
-          softWrap = false,
-          textAlign = TextAlign.Center,
-        )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        // Col 1: Distance 24sp/26sp bold + unit 14sp (+ optional type label if Col 3 < 55%)
+        Column(
+          modifier = Modifier.width(col1Width),
+          horizontalAlignment = Alignment.Start,
+          verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-          Icon(
-            imageVector = ladderTypeIcon(row.featureType),
-            contentDescription = featureTypeTitle(row.featureType),
-            tint = if (pillHighlight) Color.White else pinColor,
-            modifier = Modifier.size(14.dp),
-          )
           Text(
-            text = featureTypeTitle(row.featureType),
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = pillTypeColor,
-            maxLines = 2,
-            overflow = TextOverflow.Clip,
-            textAlign = TextAlign.Center,
+            text = distValue,
+            fontSize = metrics.distanceSp.sp,
+            lineHeight = (metrics.distanceSp + 2f).sp,
+            fontWeight = FontWeight.Bold,
+            color = if (isNearest || row.isSelected) pinColor else primaryTextColor,
+            maxLines = 1,
+            softWrap = false,
           )
-        }
-
-        val contName = row.continuesAsName
-        if (contName != null && contName.hasAny) {
-          val (cPrimary, cSec) = resolveDisplayLines(contName, nameOrder)
-          val contDisplay = cPrimary ?: cSec ?: ""
-          if (contDisplay.isNotBlank()) {
+          if (distUnit.isNotBlank()) {
             Text(
-              text = stringResource(R.string.ladder_road_continues_as, contDisplay),
-              fontFamily = if (BilingualName.containsArabic(contDisplay)) NotoArabicFontFamily else RobotoFontFamily,
-              fontSize = 15.sp,
-              lineHeight = 18.sp,
+              text = distUnit,
+              fontSize = 14.sp,
+              lineHeight = 16.sp,
               fontWeight = FontWeight.SemiBold,
-              color = pillTextColor,
-              maxLines = 3,
-              softWrap = true,
+              color = secondaryTextColor,
+              maxLines = 1,
+              softWrap = false,
+            )
+          }
+          if (moveTypeUnderDistance) {
+            Text(
+              text = typeTitle,
+              fontSize = 12.sp,
+              lineHeight = 14.sp,
+              fontWeight = FontWeight.Medium,
+              color = secondaryTextColor,
+              maxLines = 2,
               overflow = TextOverflow.Clip,
-              textAlign = TextAlign.Center,
+              style = TextStyle(lineBreak = LineBreak.Simple),
             )
           }
         }
 
-        val fMain = row.forkMainName
-        if (row.featureType == FeatureType.FORK && fMain != null) {
-          val (mPrimary, mSec) = resolveDisplayLines(fMain, nameOrder)
-          val mainText = mPrimary ?: mSec
-          val mainBadge = stringResource(R.string.ladder_main_branch_tag)
-          val combined = if (!mainText.isNullOrBlank()) "$mainBadge · $mainText" else mainBadge
-          Text(
-            text = combined,
-            fontFamily = if (BilingualName.containsArabic(combined)) NotoArabicFontFamily else RobotoFontFamily,
-            fontSize = 15.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = pillTextColor,
-            maxLines = 3,
-            softWrap = true,
-            overflow = TextOverflow.Clip,
-            textAlign = TextAlign.Center,
-          )
-        }
-      }
-
-      // Right side branches OR centered/non-branching event label (weight 1f) — render ALL branches, never "+N"
-      Column(
-        modifier = Modifier.weight(1f),
-        horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        when {
-          row.rightBranches.isNotEmpty() -> {
-            row.rightBranches.forEach { br ->
-              LadderSideBranchBlock(
-                branch = br,
-                alignEnd = false,
-                isSlowRoadStretch = row.isSlowRoadStretch,
-                slowRoadEndDistMeters = row.slowRoadEndDistMeters,
-                unitSystem = unitSystem,
-                metrics = metrics,
-                nameOrder = nameOrder,
-                primaryColor = primaryTextColor,
-                secondaryColor = secondaryTextColor,
-              )
+        // Col 2 + Col 3: Either one or multiple branch entries, or center-only event
+        if (branchEntries.isNotEmpty()) {
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            branchEntries.forEachIndexed { idx, entry ->
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(gap2),
+              ) {
+                DirectionCircleBadge(
+                  direction = entry.direction,
+                  featureType = row.featureType,
+                  status = entry.branch.status,
+                  circleSize = col2Size,
+                )
+                VerticalBranchNameBlock(
+                  branch = entry.branch,
+                  alignEndSide = entry.alignEndSide,
+                  row = row,
+                  showTypeLabel = !moveTypeUnderDistance,
+                  typeTitle = typeTitle,
+                  showExtras = idx == 0,
+                  unitSystem = unitSystem,
+                  metrics = metrics,
+                  nameOrder = nameOrder,
+                  maxPrimaryLines = if (compactMode) 2 else 3,
+                  primaryColor = primaryTextColor,
+                  secondaryColor = secondaryTextColor,
+                  modifier = Modifier.weight(1f),
+                )
+              }
             }
           }
-          row.aheadBranch != null -> {
-            LadderSideBranchBlock(
-              branch = row.aheadBranch,
-              alignEnd = false,
-              isSlowRoadStretch = row.isSlowRoadStretch,
-              slowRoadEndDistMeters = row.slowRoadEndDistMeters,
-              unitSystem = unitSystem,
+        } else {
+          Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(gap2),
+          ) {
+            DirectionCircleBadge(
+              direction = RelativeDirection.AHEAD,
+              featureType = row.featureType,
+              status = BranchStatus.OPEN,
+              circleSize = col2Size,
+              overrideIcon = ladderTypeIcon(row.featureType),
+              overrideTint = pinColor,
+            )
+            CenterEventNameBlock(
+              row = row,
+              showTypeLabel = !moveTypeUnderDistance,
+              typeTitle = typeTitle,
               metrics = metrics,
               nameOrder = nameOrder,
+              maxPrimaryLines = if (compactMode) 2 else 3,
               primaryColor = primaryTextColor,
               secondaryColor = secondaryTextColor,
+              modifier = Modifier.weight(1f),
             )
-          }
-          row.leftBranches.isEmpty() && row.continuesAsName == null -> {
-            val (cPrimary, cSecondary) = resolveDisplayLines(row.centerName, nameOrder)
-            val evtPrimary = cPrimary ?: cSecondary ?: featureTypeTitle(row.featureType)
-            AutoShrinkMultilineText(
-              text = evtPrimary,
-              preferredFontSize = metrics.primarySp.sp,
-              minFontSize = 15.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = primaryTextColor,
-              fontFamily = if (BilingualName.containsArabic(evtPrimary)) NotoArabicFontFamily else RobotoFontFamily,
-              maxLines = 3,
-              modifier = Modifier.fillMaxWidth(),
-            )
-            if (cPrimary != null && cSecondary != null) {
-              AutoShrinkMultilineText(
-                text = cSecondary,
-                preferredFontSize = metrics.secondarySp.sp,
-                minFontSize = 15.sp,
-                fontWeight = FontWeight.Normal,
-                color = secondaryTextColor,
-                fontFamily = if (BilingualName.containsArabic(cSecondary)) NotoArabicFontFamily else RobotoFontFamily,
-                maxLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-              )
-            }
           }
         }
       }
@@ -1151,16 +1107,75 @@ private fun RoadLadderRowItem(
 }
 
 @Composable
-private fun LadderSideBranchBlock(
+private fun DirectionCircleBadge(
+  direction: RelativeDirection,
+  featureType: FeatureType,
+  status: BranchStatus,
+  circleSize: androidx.compose.ui.unit.Dp,
+  overrideIcon: ImageVector? = null,
+  overrideTint: Color? = null,
+) {
+  val roadColors = LocalRoadColors.current
+  val statusTint =
+    overrideTint
+      ?: when (status) {
+        BranchStatus.OPEN -> roadColors.openText
+        BranchStatus.BLOCKED -> roadColors.blockedText
+        BranchStatus.UNVERIFIED -> roadColors.unverifiedText
+      }
+  val bg = statusTint.copy(alpha = 0.16f)
+  val icon =
+    overrideIcon
+      ?: when (direction) {
+        RelativeDirection.LEFT -> Icons.Default.TurnLeft
+        RelativeDirection.RIGHT -> Icons.Default.TurnRight
+        RelativeDirection.AHEAD ->
+          if (featureType == FeatureType.U_TURN || featureType == FeatureType.MEDIAN_OPENING) {
+            Icons.Default.UTurnLeft
+          } else {
+            Icons.Default.ArrowUpward
+          }
+      }
+  val desc =
+    when (direction) {
+      RelativeDirection.LEFT -> stringResource(R.string.dir_left)
+      RelativeDirection.RIGHT -> stringResource(R.string.dir_right)
+      RelativeDirection.AHEAD -> stringResource(R.string.dir_ahead)
+    }
+
+  Box(
+    modifier =
+      Modifier
+        .size(circleSize)
+        .clip(CircleShape)
+        .background(bg)
+        .border(1.5.dp, statusTint.copy(alpha = 0.85f), CircleShape),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = desc,
+      tint = statusTint,
+      modifier = Modifier.size(22.dp),
+    )
+  }
+}
+
+@Composable
+private fun VerticalBranchNameBlock(
   branch: RoadLadderBranch,
-  alignEnd: Boolean,
-  isSlowRoadStretch: Boolean,
-  slowRoadEndDistMeters: Double?,
+  alignEndSide: Boolean,
+  row: RoadLadderRow,
+  showTypeLabel: Boolean,
+  typeTitle: String,
+  showExtras: Boolean,
   unitSystem: UnitSystem,
   metrics: LadderDisplayMetrics,
   nameOrder: NameOrder,
+  maxPrimaryLines: Int,
   primaryColor: Color,
   secondaryColor: Color,
+  modifier: Modifier = Modifier,
 ) {
   val roadColors = LocalRoadColors.current
   val unnamedFallback =
@@ -1169,13 +1184,13 @@ private fun LadderSideBranchBlock(
   val unknownDest = stringResource(R.string.ladder_unknown_dest)
 
   val (resolvedPrimary, resolvedSecondary) =
-    if (isSlowRoadStretch) {
+    if (row.isSlowRoadStretch) {
       val sideLabel =
-        if (alignEnd) stringResource(R.string.ladder_slow_road_left)
+        if (alignEndSide) stringResource(R.string.ladder_slow_road_left)
         else stringResource(R.string.ladder_slow_road_right)
       val (nFirst, nSecond) = resolveDisplayLines(branch.name, nameOrder)
       val subName = nFirst ?: nSecond
-      val endRange = slowRoadEndDistMeters?.let { "→ ${formatRoadDistance(it, unitSystem)}" }
+      val endRange = row.slowRoadEndDistMeters?.let { "→ ${formatRoadDistance(it, unitSystem)}" }
       val sub = listOfNotNull(subName, endRange).joinToString(" · ").takeIf { it.isNotBlank() }
       sideLabel to sub
     } else if (branch.isExitRamp) {
@@ -1201,109 +1216,317 @@ private fun LadderSideBranchBlock(
       null -> null
     }
 
-  val (statusIcon, statusTint, statusWord) =
+  val (statusTint, statusWord) =
     when (branch.status) {
-      BranchStatus.OPEN -> Triple(Icons.Default.CheckCircle, roadColors.openText, null)
-      BranchStatus.BLOCKED -> Triple(Icons.Default.Close, roadColors.blockedText, stringResource(R.string.branch_blocked))
-      BranchStatus.UNVERIFIED -> Triple(Icons.Default.HelpOutline, roadColors.unverifiedText, stringResource(R.string.branch_unverified))
+      BranchStatus.OPEN -> roadColors.openText to stringResource(R.string.entry_open)
+      BranchStatus.BLOCKED -> roadColors.blockedText to stringResource(R.string.entry_blocked)
+      BranchStatus.UNVERIFIED -> roadColors.unverifiedText to stringResource(R.string.entry_unverified)
     }
 
-  val textAlign = if (alignEnd) TextAlign.End else TextAlign.Start
-
   Column(
-    modifier = Modifier.fillMaxWidth(),
-    horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+    modifier = modifier,
     verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      if (alignEnd) {
-        Icon(
-          imageVector = statusIcon,
-          contentDescription = statusWord ?: branch.status.name,
-          tint = statusTint,
-          modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(5.dp))
-      }
-      val primaryDir = if (GeoMath.isRtlScript(primaryLine)) LayoutDirection.Rtl else LayoutDirection.Ltr
-      CompositionLocalProvider(LocalLayoutDirection provides primaryDir) {
-        AutoShrinkMultilineText(
-          text = primaryLine,
-          preferredFontSize = metrics.primarySp.sp,
-          minFontSize = 15.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = primaryColor,
-          fontFamily = if (BilingualName.containsArabic(primaryLine)) NotoArabicFontFamily else RobotoFontFamily,
-          maxLines = 3,
-          textAlign = textAlign,
-          modifier = Modifier.weight(1f),
-        )
-      }
-      if (!alignEnd) {
-        Spacer(modifier = Modifier.width(5.dp))
-        Icon(
-          imageVector = statusIcon,
-          contentDescription = statusWord ?: branch.status.name,
-          tint = statusTint,
-          modifier = Modifier.size(16.dp),
-        )
-      }
+    val primaryDir = if (GeoMath.isRtlScript(primaryLine)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    CompositionLocalProvider(LocalLayoutDirection provides primaryDir) {
+      WordWrapNoEllipsisText(
+        text = primaryLine,
+        preferredSp = metrics.primarySp,
+        minSp = 14f,
+        fontWeight = FontWeight.Bold,
+        color = primaryColor,
+        fontFamily = if (BilingualName.containsArabic(primaryLine)) NotoArabicFontFamily else RobotoFontFamily,
+        maxLines = maxPrimaryLines,
+        modifier = Modifier.fillMaxWidth(),
+      )
     }
 
     if (!secondaryLine.isNullOrBlank()) {
       val secDir = if (GeoMath.isRtlScript(secondaryLine)) LayoutDirection.Rtl else LayoutDirection.Ltr
       CompositionLocalProvider(LocalLayoutDirection provides secDir) {
-        AutoShrinkMultilineText(
+        WordWrapNoEllipsisText(
           text = secondaryLine,
-          preferredFontSize = metrics.secondarySp.sp,
-          minFontSize = 15.sp,
+          preferredSp = metrics.secondarySp,
+          minSp = 12f,
           fontWeight = FontWeight.Normal,
           color = secondaryColor,
           fontFamily = if (BilingualName.containsArabic(secondaryLine)) NotoArabicFontFamily else RobotoFontFamily,
-          maxLines = 3,
-          textAlign = textAlign,
+          maxLines = 2,
           modifier = Modifier.fillMaxWidth(),
         )
       }
     }
 
-    if (statusWord != null || relSuffix != null) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
+    if (showExtras) {
+      ExtraRowContextText(
+        row = row,
+        nameOrder = nameOrder,
+        primaryColor = primaryColor,
+      )
+    }
+
+    val metaPrefix = listOfNotNull(if (showTypeLabel) typeTitle else null, relSuffix).joinToString(" · ")
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      if (metaPrefix.isNotEmpty()) {
+        Text(
+          text = metaPrefix,
+          fontSize = 12.sp,
+          lineHeight = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = secondaryColor,
+          maxLines = 1,
+          overflow = TextOverflow.Clip,
+          style = TextStyle(lineBreak = LineBreak.Simple),
+        )
+        Text(
+          text = "·",
+          fontSize = 12.sp,
+          color = secondaryColor,
+        )
+      }
+      Text(
+        text = statusWord,
+        fontSize = 12.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Bold,
+        color = statusTint,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+      )
+    }
+  }
+}
+
+@Composable
+private fun CenterEventNameBlock(
+  row: RoadLadderRow,
+  showTypeLabel: Boolean,
+  typeTitle: String,
+  metrics: LadderDisplayMetrics,
+  nameOrder: NameOrder,
+  maxPrimaryLines: Int,
+  primaryColor: Color,
+  secondaryColor: Color,
+  modifier: Modifier = Modifier,
+) {
+  val roadColors = LocalRoadColors.current
+  val contName = row.continuesAsName
+  val (resolvedPrimary, resolvedSecondary) =
+    if (contName != null && contName.hasAny) {
+      val (cPrimary, cSec) = resolveDisplayLines(contName, nameOrder)
+      val contDisplay = cPrimary ?: cSec ?: typeTitle
+      stringResource(R.string.ladder_road_continues_as, contDisplay) to null
+    } else {
+      resolveDisplayLines(row.centerName, nameOrder)
+    }
+  val primaryLine = resolvedPrimary ?: resolvedSecondary ?: typeTitle
+  val secondaryLine = if (resolvedPrimary != null) resolvedSecondary else null
+
+  Column(
+    modifier = modifier,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    val primaryDir = if (GeoMath.isRtlScript(primaryLine)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    CompositionLocalProvider(LocalLayoutDirection provides primaryDir) {
+      WordWrapNoEllipsisText(
+        text = primaryLine,
+        preferredSp = metrics.primarySp,
+        minSp = 14f,
+        fontWeight = FontWeight.Bold,
+        color = primaryColor,
+        fontFamily = if (BilingualName.containsArabic(primaryLine)) NotoArabicFontFamily else RobotoFontFamily,
+        maxLines = maxPrimaryLines,
         modifier = Modifier.fillMaxWidth(),
-      ) {
-        if (statusWord != null) {
-          Text(
-            text = statusWord,
-            fontSize = 15.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = statusTint,
-            maxLines = 2,
-            overflow = TextOverflow.Clip,
-          )
-          if (relSuffix != null) {
-            Spacer(modifier = Modifier.width(6.dp))
-          }
-        }
-        if (relSuffix != null) {
-          Text(
-            text = relSuffix,
-            fontSize = 15.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium,
-            color = secondaryColor,
-            maxLines = 2,
-            overflow = TextOverflow.Clip,
-          )
-        }
+      )
+    }
+
+    if (!secondaryLine.isNullOrBlank()) {
+      val secDir = if (GeoMath.isRtlScript(secondaryLine)) LayoutDirection.Rtl else LayoutDirection.Ltr
+      CompositionLocalProvider(LocalLayoutDirection provides secDir) {
+        WordWrapNoEllipsisText(
+          text = secondaryLine,
+          preferredSp = metrics.secondarySp,
+          minSp = 12f,
+          fontWeight = FontWeight.Normal,
+          color = secondaryColor,
+          fontFamily = if (BilingualName.containsArabic(secondaryLine)) NotoArabicFontFamily else RobotoFontFamily,
+          maxLines = 2,
+          modifier = Modifier.fillMaxWidth(),
+        )
       }
     }
+
+    ExtraRowContextText(
+      row = row.copy(continuesAsName = null),
+      nameOrder = nameOrder,
+      primaryColor = primaryColor,
+    )
+
+    val isBlockedFeature = row.featureType == FeatureType.DEAD_END || row.featureType == FeatureType.BARRIER || row.featureType == FeatureType.ROAD_WORKS
+    val statusText = if (isBlockedFeature) stringResource(R.string.entry_blocked) else stringResource(R.string.entry_open)
+    val statusColor = if (isBlockedFeature) roadColors.blockedText else roadColors.openText
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      if (showTypeLabel) {
+        Text(
+          text = typeTitle,
+          fontSize = 12.sp,
+          lineHeight = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = secondaryColor,
+          maxLines = 1,
+          overflow = TextOverflow.Clip,
+        )
+        Text(text = "·", fontSize = 12.sp, color = secondaryColor)
+      }
+      Text(
+        text = statusText,
+        fontSize = 12.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Bold,
+        color = statusColor,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+      )
+    }
+  }
+}
+
+@Composable
+private fun ExtraRowContextText(
+  row: RoadLadderRow,
+  nameOrder: NameOrder,
+  primaryColor: Color,
+) {
+  val contName = row.continuesAsName
+  if (contName != null && contName.hasAny) {
+    val (cPrimary, cSec) = resolveDisplayLines(contName, nameOrder)
+    val contDisplay = cPrimary ?: cSec ?: ""
+    if (contDisplay.isNotBlank()) {
+      Text(
+        text = stringResource(R.string.ladder_road_continues_as, contDisplay),
+        fontFamily = if (BilingualName.containsArabic(contDisplay)) NotoArabicFontFamily else RobotoFontFamily,
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = primaryColor,
+        maxLines = 2,
+        overflow = TextOverflow.Clip,
+        style = TextStyle(lineBreak = LineBreak.Simple),
+      )
+    }
+  }
+
+  val fMain = row.forkMainName
+  if (row.featureType == FeatureType.FORK && fMain != null) {
+    val (mPrimary, mSec) = resolveDisplayLines(fMain, nameOrder)
+    val mainText = mPrimary ?: mSec
+    val mainBadge = stringResource(R.string.ladder_main_branch_tag)
+    val combined = if (!mainText.isNullOrBlank()) "$mainBadge · $mainText" else mainBadge
+    Text(
+      text = combined,
+      fontFamily = if (BilingualName.containsArabic(combined)) NotoArabicFontFamily else RobotoFontFamily,
+      fontSize = 13.sp,
+      lineHeight = 16.sp,
+      fontWeight = FontWeight.Bold,
+      color = MaterialTheme.colorScheme.primary,
+      maxLines = 2,
+      overflow = TextOverflow.Clip,
+      style = TextStyle(lineBreak = LineBreak.Simple),
+    )
+  }
+}
+
+/**
+ * Renders text wrapping strictly on word boundaries (LineBreak.Simple) with zero mid-word breaks
+ * and zero ellipsis. Shrinks slightly down to [minSp] only if a single word or [maxLines] would overflow.
+ */
+@Composable
+private fun WordWrapNoEllipsisText(
+  text: String,
+  preferredSp: Float,
+  minSp: Float,
+  fontWeight: FontWeight,
+  color: Color,
+  fontFamily: FontFamily,
+  maxLines: Int,
+  modifier: Modifier = Modifier,
+) {
+  val textMeasurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val words = remember(text) { text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() } }
+
+  BoxWithConstraints(modifier = modifier) {
+    val maxWidthPx = with(density) { maxWidth.toPx() }.toInt().coerceAtLeast(1)
+    val chosenSizeSp =
+      remember(text, maxWidthPx, preferredSp, minSp, fontWeight, fontFamily, maxLines) {
+        var sizeSp = preferredSp
+        val floorSp = minSp.coerceAtMost(preferredSp)
+        var found = floorSp
+        while (sizeSp >= floorSp - 0.01f) {
+          val candidateSp = sizeSp.coerceAtLeast(floorSp)
+          val style =
+            TextStyle(
+              fontFamily = fontFamily,
+              fontSize = candidateSp.sp,
+              lineHeight = (candidateSp * 1.15f).sp,
+              fontWeight = fontWeight,
+              lineBreak = LineBreak.Simple,
+            )
+          val fullRes =
+            textMeasurer.measure(
+              text = text,
+              style = style,
+              maxLines = maxLines,
+              softWrap = true,
+              overflow = TextOverflow.Clip,
+              constraints = Constraints(maxWidth = maxWidthPx),
+            )
+          val anyWordSplit =
+            words.any { w ->
+              val wRes =
+                textMeasurer.measure(
+                  text = w,
+                  style = style,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Clip,
+                  constraints = Constraints(maxWidth = maxWidthPx),
+                )
+              wRes.hasVisualOverflow || wRes.lineCount > 1
+            }
+          if (!fullRes.hasVisualOverflow && !anyWordSplit) {
+            found = candidateSp
+            break
+          }
+          sizeSp -= 1f
+        }
+        found
+      }
+
+    Text(
+      text = text,
+      style =
+        TextStyle(
+          fontFamily = fontFamily,
+          fontSize = chosenSizeSp.sp,
+          lineHeight = (chosenSizeSp * 1.15f).sp,
+          fontWeight = fontWeight,
+          color = color,
+          lineBreak = LineBreak.Simple,
+        ),
+      maxLines = maxLines,
+      softWrap = true,
+      overflow = TextOverflow.Clip,
+      modifier = Modifier.fillMaxWidth(),
+    )
   }
 }
 

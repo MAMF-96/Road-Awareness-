@@ -41,6 +41,8 @@ class FeatureTracker {
 
   private var consecutiveEmptyFullPasses: Int = 0
   private var emptyWindowStartMs: Long = 0L
+  private var consecutiveNoCorridorCount: Int = 0
+  private var noCorridorSinceMs: Long = 0L
   private var pathSwitchPendingWayId: Long? = null
   private var pathSwitchConfirmCount: Int = 0
 
@@ -59,6 +61,13 @@ class FeatureTracker {
     val landmarksAhead: List<LandmarkAheadItem>,
     val hasConfirmedEmptyAhead: Boolean,
     val statsSummary: String,
+    val isUpdatingState: Boolean = false,
+    val showLoadingSkeleton: Boolean = false,
+    val consecutiveNoCorridorCount: Int = 0,
+    val trackerKept: Int = 0,
+    val trackerAdded: Int = 0,
+    val trackerDropped: Int = 0,
+    val dropReason: String = "none",
   )
 
   fun reset() {
@@ -71,6 +80,8 @@ class FeatureTracker {
     lastPathProgressMeters = 0.0
     consecutiveEmptyFullPasses = 0
     emptyWindowStartMs = 0L
+    consecutiveNoCorridorCount = 0
+    noCorridorSinceMs = 0L
     pathSwitchPendingWayId = null
     pathSwitchConfirmCount = 0
     keptCount = 0
@@ -143,6 +154,7 @@ class FeatureTracker {
     configuredHorizonMeters: Double,
     isPartialBudgetResult: Boolean,
     horizonStoppedAtUnloadedBorder: Boolean,
+    loadedCorridorHasSegments: Boolean = corridorWorldPoints.size >= 2 || loadedCorridorMeters > 0.0,
   ): ReconcileOutput {
     if (isOffRoadUnselected) {
       val prevSize = trackedFeatures.size
@@ -155,6 +167,8 @@ class FeatureTracker {
       lastPathProgressMeters = 0.0
       consecutiveEmptyFullPasses = 0
       emptyWindowStartMs = 0L
+      consecutiveNoCorridorCount = 0
+      noCorridorSinceMs = 0L
       keptCount = 0
       addedCount = 0
       droppedCount = prevSize
@@ -165,6 +179,11 @@ class FeatureTracker {
         landmarksAhead = emptyList(),
         hasConfirmedEmptyAhead = true,
         statsSummary = statsLine(),
+        consecutiveNoCorridorCount = consecutiveNoCorridorCount,
+        trackerKept = keptCount,
+        trackerAdded = addedCount,
+        trackerDropped = droppedCount,
+        dropReason = lastDropReason,
       )
     }
 
@@ -202,6 +221,13 @@ class FeatureTracker {
       trackedPassBys.clear()
       consecutiveEmptyFullPasses = 0
       emptyWindowStartMs = 0L
+      if (loadedCorridorHasSegments) {
+        consecutiveNoCorridorCount = 0
+        noCorridorSinceMs = 0L
+      } else {
+        consecutiveNoCorridorCount = 1
+        noCorridorSinceMs = nowMs
+      }
       newFeatures.forEach { feat ->
         val key = stableKey(feat)
         trackedFeatures[key] = TrackedFeature(key = key, feature = feat, lastSeenAtMs = nowMs)
@@ -216,15 +242,53 @@ class FeatureTracker {
       addedCount = trackedFeatures.size
       droppedCount = prevSize
       lastDropReason = if (prevSize > 0) "path_changed" else "none"
-      return buildOutput(hasConfirmedEmptyAhead = newFeatures.isEmpty() && loadedCorridorMeters >= configuredHorizonMeters, baseTimeline = newTimelineEntries)
+      return buildOutput(
+        hasConfirmedEmptyAhead = newFeatures.isEmpty() && loadedCorridorMeters >= configuredHorizonMeters,
+        baseTimeline = newTimelineEntries,
+        showLoadingSkeleton = !loadedCorridorHasSegments && newFeatures.isEmpty(),
+      )
     }
 
     val isPartial = isPartialBudgetResult || horizonStoppedAtUnloadedBorder
     val fullRangeLoaded = loadedCorridorMeters + 25.0 >= configuredHorizonMeters && !isPartial
 
-    // Handle empty new results carefully to prevent flicker
-    if (newFeatures.isEmpty()) {
-      if (fullRangeLoaded) {
+    if (!loadedCorridorHasSegments) {
+      consecutiveNoCorridorCount++
+      if (noCorridorSinceMs == 0L) noCorridorSinceMs = nowMs
+    } else {
+      consecutiveNoCorridorCount = 0
+      noCorridorSinceMs = 0L
+    }
+
+    val staleNoCorridorMs = if (noCorridorSinceMs > 0L) (nowMs - noCorridorSinceMs) else 0L
+    if (!loadedCorridorHasSegments && staleNoCorridorMs >= MAX_STALE_NO_CORRIDOR_MS) {
+      val prevSize = trackedFeatures.size + trackedPassBys.size
+      trackedFeatures.clear()
+      trackedPassBys.clear()
+      trackedLandmarks = emptyList()
+      keptCount = 0
+      addedCount = 0
+      droppedCount = prevSize
+      lastDropReason = "stale_expired_15s"
+      return ReconcileOutput(
+        features = emptyList(),
+        timelineEntries = emptyList(),
+        landmarksAhead = emptyList(),
+        hasConfirmedEmptyAhead = false,
+        statsSummary = statsLine(),
+        isUpdatingState = false,
+        showLoadingSkeleton = true,
+        consecutiveNoCorridorCount = consecutiveNoCorridorCount,
+        trackerKept = keptCount,
+        trackerAdded = addedCount,
+        trackerDropped = droppedCount,
+        dropReason = lastDropReason,
+      )
+    }
+
+    // Handle empty new results carefully to prevent flicker without hiding failures forever
+    if (newFeatures.isEmpty() && newTimelineEntries.none { it.isPassByStreet }) {
+      if (fullRangeLoaded && loadedCorridorHasSegments) {
         if (consecutiveEmptyFullPasses == 0) {
           emptyWindowStartMs = nowMs
         }
@@ -236,6 +300,7 @@ class FeatureTracker {
 
       val confirmedEmpty =
         fullRangeLoaded &&
+          loadedCorridorHasSegments &&
           consecutiveEmptyFullPasses >= 2 &&
           (nowMs - emptyWindowStartMs) >= 1_500L
 
@@ -255,17 +320,32 @@ class FeatureTracker {
           landmarksAhead = emptyList(),
           hasConfirmedEmptyAhead = true,
           statsSummary = statsLine(),
+          consecutiveNoCorridorCount = consecutiveNoCorridorCount,
+          trackerKept = keptCount,
+          trackerAdded = addedCount,
+          trackerDropped = droppedCount,
+          dropReason = lastDropReason,
         )
       } else {
-        // Keep previous features and dead-reckon them along updated path if available
         if (corridorWorldPoints.size >= 2) {
           updatePathAnchor(matchedWayId, tracedWayIds, corridorWorldPoints, userPosition)
         }
+        val updatingNow = !loadedCorridorHasSegments && consecutiveNoCorridorCount >= 3
         keptCount = trackedFeatures.size
         addedCount = 0
         droppedCount = 0
-        lastDropReason = "empty_suppressed"
-        buildOutput(hasConfirmedEmptyAhead = false, baseTimeline = newTimelineEntries)
+        lastDropReason =
+          when {
+            !loadedCorridorHasSegments -> "no_corridor"
+            isPartial -> "partial_empty"
+            else -> "empty_suppressed"
+          }
+        buildOutput(
+          hasConfirmedEmptyAhead = false,
+          baseTimeline = newTimelineEntries,
+          isUpdatingState = updatingNow,
+          showLoadingSkeleton = trackedFeatures.isEmpty() && trackedPassBys.isEmpty(),
+        )
       }
     }
 
@@ -409,6 +489,8 @@ class FeatureTracker {
   private fun buildOutput(
     hasConfirmedEmptyAhead: Boolean,
     baseTimeline: List<AheadTimelineEntry>,
+    isUpdatingState: Boolean = false,
+    showLoadingSkeleton: Boolean = false,
   ): ReconcileOutput {
     val sortedFeatures =
       trackedFeatures.values
@@ -454,13 +536,21 @@ class FeatureTracker {
       landmarksAhead = trackedLandmarks,
       hasConfirmedEmptyAhead = hasConfirmedEmptyAhead,
       statsSummary = statsLine(),
+      isUpdatingState = isUpdatingState,
+      showLoadingSkeleton = showLoadingSkeleton,
+      consecutiveNoCorridorCount = consecutiveNoCorridorCount,
+      trackerKept = keptCount,
+      trackerAdded = addedCount,
+      trackerDropped = droppedCount,
+      dropReason = lastDropReason,
     )
   }
 
   private fun statsLine(): String =
-    "kept=$keptCount add=$addedCount drop=$droppedCount($lastDropReason) empty=${consecutiveEmptyFullPasses}/2"
+    "kept=$keptCount add=$addedCount drop=$droppedCount($lastDropReason) noCorr=$consecutiveNoCorridorCount empty=${consecutiveEmptyFullPasses}/2"
 
   companion object {
+    const val MAX_STALE_NO_CORRIDOR_MS = 15_000L
     fun stableKey(feature: RoadFeature): String {
       val typeKey = feature.effectiveDisplayType().name
       val nodeId = feature.anchorNodeId

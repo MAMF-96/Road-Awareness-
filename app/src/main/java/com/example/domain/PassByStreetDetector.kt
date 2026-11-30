@@ -14,6 +14,7 @@ import com.example.data.model.RelativeDirection
 import com.example.data.model.RoadFeature
 import com.example.data.model.RoadGraph
 import com.example.data.model.TravelMode
+import com.example.data.repository.RoadGraphRepository
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
@@ -191,6 +192,14 @@ object PassByStreetDetector {
     if (dividedRoad != null) {
       effectivePartnerWayIds += dividedRoad.partnerWayId
     }
+    val uniqueCorridorWays = corridorSamples.map { it.way }.distinctBy { it.id }
+    val canonicalCorridorIds =
+      HashSet<Long>(corridorWayIds.size * 2).apply {
+        addAll(corridorWayIds)
+        for (id in corridorWayIds) {
+          graph.wayAliases[id]?.let { add(it) }
+        }
+      }
 
     data class BandGeometryHit(
       val way: OsmWay,
@@ -226,7 +235,7 @@ object PassByStreetDetector {
     var checkedCount = 0
     for ((_, way) in graph.ways) {
       if ((checkedCount++ and 127) == 0 && System.nanoTime() > deadlineNs) break
-      if (way.id in corridorWayIds) continue
+      if (way.id in canonicalCorridorIds || graph.wayAliases[way.id] in canonicalCorridorIds) continue
       if (way.points.size < 2) continue
 
       // Quick bbox reject against corridor
@@ -364,6 +373,25 @@ object PassByStreetDetector {
       val dispName = unnamedDisplayFallback(way)
 
       // Check exclusions and record every single <= 80m way in diagnostics
+      val isCorridorDuplicate =
+        bestLateral <= 4.0 &&
+          uniqueCorridorWays.any { cw -> RoadGraphRepository.areWaysDuplicatePhysicalRoad(way, cw) }
+      if (isCorridorDuplicate) {
+        diagnostics +=
+          BandRoadDiagnostic(
+            wayId = way.id,
+            name = dispName,
+            highway = hw,
+            angleDeg = bestAngle,
+            lateralMeters = bestLateral,
+            alongDistMeters = bestApproachDist,
+            relation = null,
+            included = false,
+            reason = "Excluded: duplicate of corridor way",
+          )
+        continue
+      }
+
       if (way.id in effectivePartnerWayIds) {
         diagnostics +=
           BandRoadDiagnostic(
@@ -503,10 +531,11 @@ object PassByStreetDetector {
       val isFrontageClass =
         hit.highway == "service" ||
           (hitRank in 2 until segRank) ||
-          (dividedRoad != null && hitRank <= segRank && hit.highway !in LINK_AND_FRONTAGE && hit.lateralMeters >= 8.0)
+          (hitRank in 2..segRank && hit.highway !in LINK_AND_FRONTAGE && hit.lateralMeters >= 6.0)
+      val minLat = if (hit.highway == "service") 2.0 else 4.0
       val isParallel =
         hit.angleAtClosestDeg < 25.0 &&
-          hit.lateralMeters in 2.0..BAND_LATERAL_METERS &&
+          hit.lateralMeters in minLat..BAND_LATERAL_METERS &&
           (hit.parallelSpanMeters >= 20.0 || polylineLenMeters(hit.way.points) >= 35.0)
       if (isFrontageClass && isParallel && !hit.crossesCorridor && hit.side != RelativeDirection.AHEAD) {
         slowRoadHits += hit
@@ -771,6 +800,15 @@ object PassByStreetDetector {
     }
 
     val sortedEntries = emittedMap.values.sortedBy { it.sortDist }.map { it.entry }
+    val emittedPrimaryIds = emittedMap.values.mapTo(HashSet()) { it.wayId }
+    val syncedDiagnostics =
+      diagnostics.map { diag ->
+        if (diag.included && diag.wayId !in emittedPrimaryIds) {
+          diag.copy(included = false, reason = "Merged: replaced by closer segment of same street")
+        } else {
+          diag
+        }
+      }.sortedBy { it.alongDistMeters }
     var directCount = 0
     var viaSlowCount = 0
     var medianCount = 0
@@ -789,7 +827,7 @@ object PassByStreetDetector {
 
     return PassByScanResult(
       entries = sortedEntries,
-      diagnostics = diagnostics.sortedBy { it.alongDistMeters },
+      diagnostics = syncedDiagnostics,
       counts =
         BandRelationCounts(
           direct = directCount,
