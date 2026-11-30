@@ -220,46 +220,63 @@ class FixPass4Test {
     assertTrue(AheadTilePrefetchPlanner.keysAhead(corridor, 3000.0, 3000.0).isEmpty())
   }
 
-  // D: collision -> nearest wins, farther slides outward, then chip; never hidden; sides respected
+  // D (rev 2): collision -> previously shown / nearest wins, farther slides outward or is left out; no stacking
   @Test
-  fun labelPlacer_nearestWins_fartherShiftsThenChips() {
+  fun labelPlacer_noStacking_sidesRespected() {
     fun cand(id: String, y: Float, dist: Double, side: RelativeDirection = RelativeDirection.LEFT) =
       StreetLabelPlanner.ScreenCandidate(
         id = id, anchorX = 500f, anchorY = y, side = side,
-        width = 200f, height = 60f, chipWidth = 60f, chipHeight = 30f,
-        distanceMeters = dist, gapPx = 20f,
+        width = 200f, height = 60f, distanceMeters = dist, gapPx = 20f,
       )
-    val res = StreetLabelPlanner.place(listOf(cand("a", 800f, 50.0), cand("b", 810f, 60.0), cand("c", 805f, 70.0), cand("d", 805f, 80.0), cand("e", 805f, 90.0), cand("r", 800f, 55.0, RelativeDirection.RIGHT)))
-    assertEquals(6, res.placements.size) // nothing hidden
+    val res = StreetLabelPlanner.place(listOf(cand("a", 800f, 50.0), cand("b", 810f, 60.0), cand("c", 805f, 70.0), cand("r", 800f, 55.0, RelativeDirection.RIGHT)))
     val a = res.placements.first { it.id == "a" }
-    assertFalse(a.isChip)
     assertEquals(0f, a.shiftedPx, 0.01f)
     assertTrue("Left label sits left of the anchor", a.left + a.width <= 500f)
     val r = res.placements.first { it.id == "r" }
     assertTrue("Right label sits right of the anchor", r.left >= 500f)
-    assertTrue(res.collisions > 0)
-    assertTrue(res.chips >= 1)
-    assertTrue(res.placements.filterNot { it.isChip }.all { it.shiftedPx <= StreetLabelPlanner.MAX_LATERAL_SHIFT_PX })
-  }
-
-  @Test
-  fun labelPlanner_collect_excludesMainRoadAndPassedStreets() {
-    val passed = feature(1, -30.0, "Passed St")
-    val near = feature(2, -10.0, "Just Passed St")
-    val ahead = feature(3, 200.0, "Ahead St")
-    val main = ahead.copy(index = 4, anchorNodeId = 9999L, branches = ahead.branches.map { it.copy(wayId = 42L, isMainContinuation = true) })
-    val specs = StreetLabelPlanner.collect(listOf(passed, near, ahead, main), emptyList())
-    assertEquals(listOf(-10.0, 200.0), specs.map { it.distanceMeters })
-    assertFalse(specs.any { it.id.endsWith("_42") })
-  }
-
-  @Test
-  fun labelPlanner_capsFullLabels() {
-    val cands = (0 until 20).map { i ->
-      StreetLabelPlanner.ScreenCandidate("x$i", 500f, i * 200f, RelativeDirection.RIGHT, 100f, 40f, 40f, 20f, i * 10.0, 10f)
+    assertTrue(res.hidden >= 1)
+    // No two drawn signs overlap
+    val ps = res.placements
+    for (i in ps.indices) for (j in i + 1 until ps.size) {
+      val p = ps[i]
+      val q = ps[j]
+      val overlap = p.left < q.left + q.width && q.left < p.left + p.width && p.top < q.top + q.height && q.top < p.top + p.height
+      assertFalse("${p.id} overlaps ${q.id}", overlap)
     }
-    val res = StreetLabelPlanner.place(cands)
-    assertEquals(StreetLabelPlanner.MAX_FULL_LABELS, res.shown)
-    assertEquals(20 - StreetLabelPlanner.MAX_FULL_LABELS, res.chips)
+    assertTrue(ps.all { it.shiftedPx <= StreetLabelPlanner.MAX_LATERAL_SHIFT_PX })
+  }
+
+  // D (rev 2): a sign shown last frame keeps its slot even if a nearer new sign would collide
+  @Test
+  fun labelPlacer_previousLabelsKeepTheirSlot() {
+    val old = StreetLabelPlanner.ScreenCandidate("old", 500f, 800f, RelativeDirection.LEFT, 200f, 60f, 120.0, 20f)
+    val new = StreetLabelPlanner.ScreenCandidate("new", 500f, 805f, RelativeDirection.LEFT, 200f, 60f, 40.0, 20f)
+    val res = StreetLabelPlanner.place(listOf(new, old), previousShift = mapOf("old" to 20f))
+    val o = res.placements.first { it.id == "old" }
+    assertEquals(20f, o.shiftedPx, 0.01f)
+  }
+
+  @Test
+  fun labelPlanner_collect_onlyNearUpcoming_noMainRoad_onePerStreet() {
+    val passed = feature(1, -30.0, "Passed St")
+    val tooClose = feature(2, 4.0, "Too Close St")
+    val ahead = feature(3, 200.0, "Ahead St")
+    val far = feature(5, 900.0, "Far St")
+    val main = ahead.copy(index = 4, anchorNodeId = 9999L, branches = ahead.branches.map { it.copy(wayId = 42L, isMainContinuation = true, name = BilingualName(null, "Main Rd", null)) })
+    // Same street crossing on both sides of one junction -> one centered sign
+    val cross = feature(6, 320.0, "Cross St", RelativeDirection.LEFT)
+    val crossBoth = cross.copy(branches = cross.branches + cross.branches.map { it.copy(wayId = it.wayId + 1000L, relativeDirection = RelativeDirection.RIGHT) })
+    val specs = StreetLabelPlanner.collect(listOf(passed, tooClose, ahead, main, far, crossBoth), emptyList())
+    assertEquals(listOf(200.0, 320.0), specs.map { it.distanceMeters })
+    assertFalse(specs.any { it.name?.english == "Main Rd" })
+    assertEquals(RelativeDirection.AHEAD, specs.first { it.name?.english == "Cross St" }.side)
+  }
+
+  @Test
+  fun labelPlanner_capsLabelCount() {
+    val feats = (1..12).map { i -> feature(i, 20.0 + i * 40.0, "St $i") }
+    val specs = StreetLabelPlanner.collect(feats, emptyList())
+    assertEquals(StreetLabelPlanner.MAX_LABELS, specs.size)
+    assertEquals(60.0, specs.first().distanceMeters, 0.01)
   }
 }

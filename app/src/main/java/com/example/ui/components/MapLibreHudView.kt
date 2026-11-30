@@ -972,11 +972,10 @@ private fun MapLibreHudViewInternal(
   }
 
   val labelSpecs =
-    remember(uiState.features, uiState.timelineEntries, uiState.lookaheadMeters) {
+    remember(uiState.features, uiState.timelineEntries) {
       StreetLabelPlanner.collect(
         features = uiState.features,
         timelineEntries = uiState.timelineEntries,
-        horizonMeters = maxOf(uiState.lookaheadMeters, 3_000.0),
       )
     }
   Box(modifier = modifier.onSizeChanged { mapSizePx = it }) {

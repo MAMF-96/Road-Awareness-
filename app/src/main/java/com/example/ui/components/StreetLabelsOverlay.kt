@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -53,15 +53,22 @@ private data class PreparedLabel(
   val spec: StreetLabelPlanner.LabelSpec,
   val x: Float,
   val y: Float,
-  val line1: String,
-  val line2: String?,
+  val nameLine: String,
+  val arLine: String?,
   val isNearest: Boolean,
 )
 
+/** Last frame's shown labels and their lateral shift, so signs keep their place while the camera moves. */
+private class LabelMemory {
+  var shiftById: Map<String, Float> = emptyMap()
+}
+
 /**
- * Fix Pass 4 / D: street signs drawn ON the map at the real junction positions.
- * Left streets sit left of the road with a short leader line, right streets right, ahead/forks centered.
- * Dark glass pills, white haloed text, always upright (screen aligned), never ellipsis.
+ * Fix Pass 4 / D (rev 2): a few calm street signs ON the map at the real junction positions.
+ * - Only the next [StreetLabelPlanner.MAX_LABELS] streets within 600 m, none closer than 10 m.
+ * - Fixed box size per street (distance has a fixed-width slot), so boxes never resize while driving.
+ * - Last frame's signs keep their slot; a colliding sign is left out instead of stacking.
+ * - Only anchors in the lower ~70% of the visible map (far junctions bunch up under tilt).
  */
 @Composable
 internal fun StreetLabelsOverlay(
@@ -80,77 +87,84 @@ internal fun StreetLabelsOverlay(
 ) {
   if (mapSize.width <= 0 || mapSize.height <= 0 || specs.isEmpty()) return
   val density = LocalDensity.current
-  val measurer = rememberTextMeasurer(cacheSize = 64)
-  val expandedChipIds = remember { mutableStateOf(setOf<String>()) }
+  val measurer = rememberTextMeasurer(cacheSize = 32)
+  val memory = remember { LabelMemory() }
   val accent = MaterialTheme.colorScheme.primary
   val slowLaneLabel = stringResource(R.string.map_label_slow_lane)
 
   val haloStyle = TextStyle(color = Color.White, shadow = Shadow(color = Color.Black, offset = Offset(0f, 0f), blurRadius = 6f))
-  val maxLabelWidthPx = with(density) { 200.dp.toPx() }
-  val padHPx = with(density) { 8.dp.toPx() }
-  val padVPx = with(density) { 4.dp.toPx() }
+  val nameStyle = haloStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+  val arStyle = haloStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+  val distStyle = haloStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+  val maxNameWidthPx = with(density) { 150.dp.toPx() }
+  val padHPx = with(density) { 6.dp.toPx() }
+  val padVPx = with(density) { 3.dp.toPx() }
   val gapPx = with(density) { 14.dp.toPx() }
-  val slowGapPx = with(density) { 26.dp.toPx() }
+  val slowGapPx = with(density) { 24.dp.toPx() }
+  val iconPx = with(density) { 14.dp.toPx() }
+  // Fixed distance slot ("888 m" / "8.8 km") so the box does not resize as distances count down.
+  val distSlotPx =
+    remember(unitSystem, density) {
+      maxOf(
+        measurer.measure(formatRoadDistance(888.0, unitSystem), style = distStyle).size.width,
+        measurer.measure(formatRoadDistance(8_800.0, unitSystem), style = distStyle).size.width,
+      ).toFloat()
+    }
+  val sepPx = with(density) { 6.dp.toPx() }
 
-  // Project + measure: recomputed on every camera move tick ([cameraTick] changes) and data update.
-  val nearestId = specs.firstOrNull { it.distanceMeters >= 0.0 }?.id
+  // Projection is recomputed on every camera move ([cameraTick]) and data update.
   val visTop = padTopPx
   val visBottom = mapSize.height - padBottomPx
-  val visLeft = padLeftPx
-  val visRight = mapSize.width - padRightPx
+  val visH = (visBottom - visTop).coerceAtLeast(1f)
+  val prevShown = memory.shiftById
+  val nearestId = specs.firstOrNull()?.id
   val prepared =
     specs.mapNotNull { spec ->
       val pt = runCatching { map.projection.toScreenLocation(LatLng(spec.anchor.lat, spec.anchor.lon)) }.getOrNull() ?: return@mapNotNull null
-      if (pt.x < visLeft - 40f || pt.x > visRight + 40f || pt.y < visTop || pt.y > visBottom) return@mapNotNull null
+      // Hysteresis: a sign already shown keeps showing a bit longer at the edges.
+      val wasShown = spec.id in prevShown
+      val minY = visTop + visH * (if (wasShown) 0.22f else 0.30f)
+      val maxY = visBottom - (if (wasShown) 0f else 8f)
+      val marginX = if (wasShown) 60f else 20f
+      if (pt.y < minY || pt.y > maxY || pt.x < padLeftPx - marginX || pt.x > mapSize.width - padRightPx + marginX) {
+        return@mapNotNull null
+      }
       val (first, second) = resolveDisplayLines(spec.name?.takeIf { it.hasAny }, NameOrder.ENGLISH_FIRST)
-      val distText = formatRoadDistance(spec.distanceMeters.coerceAtLeast(0.0), unitSystem)
       val en = first ?: UNNAMED_STREET_BILINGUAL.substringBefore(" · ")
       val ar = if (first == null) UNNAMED_STREET_BILINGUAL.substringAfter(" · ") else second
-      PreparedLabel(spec, pt.x, pt.y, "$distText · $en", ar, spec.id == nearestId)
+      PreparedLabel(spec, pt.x, pt.y, en, ar, spec.id == nearestId)
     }
 
   val candidates =
     prepared.map { p ->
-      val bump = if (p.isNearest) 2f else 0f
-      val l1 =
-        measurer.measure(
-          p.line1,
-          style = haloStyle.copy(fontSize = (17f + bump).sp, fontWeight = FontWeight.Bold),
-          constraints = Constraints(maxWidth = maxLabelWidthPx.roundToInt()),
-        ).size
-      val l2 =
-        p.line2?.let {
-          measurer.measure(
-            it,
-            style = haloStyle.copy(fontSize = (15f + bump).sp, fontWeight = FontWeight.SemiBold),
-            constraints = Constraints(maxWidth = maxLabelWidthPx.roundToInt()),
-          ).size
-        } ?: IntSize.Zero
-      val chipText = formatRoadDistance(p.spec.distanceMeters.coerceAtLeast(0.0), unitSystem)
-      val chip = measurer.measure(chipText, style = haloStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold)).size
+      // Sizes depend only on the names (cached by the measurer), never on the live distance.
+      val nameSize = measurer.measure(p.nameLine, style = nameStyle, constraints = Constraints(maxWidth = maxNameWidthPx.roundToInt())).size
+      val arSize =
+        p.arLine?.let { measurer.measure(it, style = arStyle, constraints = Constraints(maxWidth = maxNameWidthPx.roundToInt())).size }
+          ?: IntSize.Zero
+      val icon = if (p.spec.isSlowLane) iconPx else 0f
       StreetLabelPlanner.ScreenCandidate(
         id = p.spec.id,
         anchorX = p.x,
         anchorY = p.y,
         side = p.spec.side,
-        width = maxOf(l1.width, l2.width) + padHPx * 2f,
-        height = l1.height + l2.height + padVPx * 2f,
-        chipWidth = chip.width + padHPx * 2f,
-        chipHeight = chip.height + padVPx * 2f,
+        width = distSlotPx + sepPx + icon + maxOf(nameSize.width, arSize.width) + padHPx * 2f,
+        height = nameSize.height + arSize.height + padVPx * 2f,
         distanceMeters = p.spec.distanceMeters,
         gapPx = if (p.spec.isSlowLane) slowGapPx else gapPx,
       )
     }
-  val result = StreetLabelPlanner.place(candidates)
+  val result = StreetLabelPlanner.place(candidates, previousShift = prevShown)
+  memory.shiftById = result.placements.associate { it.id to it.shiftedPx }
   SideEffect {
     StreetLabelTelemetry.shown = result.shown
-    StreetLabelTelemetry.chips = result.chips
+    StreetLabelTelemetry.hidden = result.hidden
     StreetLabelTelemetry.collisions = result.collisions
   }
   val byId = prepared.associateBy { it.spec.id }
 
   Box(modifier = modifier.fillMaxSize().testTag("street_labels_overlay")) {
-    // Leader lines from the junction point to the label edge.
+    // Short leader lines from the junction point to the sign edge.
     Canvas(modifier = Modifier.fillMaxSize()) {
       for (pl in result.placements) {
         val p = byId[pl.id] ?: continue
@@ -162,68 +176,52 @@ internal fun StreetLabelsOverlay(
           }
         val edgeY = if (p.spec.side == RelativeDirection.AHEAD) pl.top + pl.height else pl.top + pl.height / 2f
         drawLine(
-          color = Color.White.copy(alpha = 0.85f),
+          color = Color.White.copy(alpha = 0.8f),
           start = Offset(p.x, p.y),
           end = Offset(edgeX, edgeY),
-          strokeWidth = if (p.spec.isSlowLane) 1.5f else 3f,
+          strokeWidth = if (p.spec.isSlowLane) 1.5f else 2.5f,
         )
-        drawCircle(color = Color.White, radius = 5f, center = Offset(p.x, p.y))
+        drawCircle(color = Color.White, radius = 4f, center = Offset(p.x, p.y))
       }
     }
     for (pl in result.placements) {
       val p = byId[pl.id] ?: continue
-      val expanded = pl.isChip && pl.id in expandedChipIds.value
-      val bump = if (p.isNearest) 2f else 0f
-      val shape = RoundedCornerShape(10.dp)
+      val shape = RoundedCornerShape(8.dp)
       Box(
         modifier =
           Modifier
             .offset { IntOffset(pl.left.roundToInt(), pl.top.roundToInt()) }
-            .background(Color(0xE60B1220), shape)
-            .then(if (p.isNearest) Modifier.border(2.dp, accent, shape) else Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), shape))
-            .clickable {
-              if (pl.isChip) {
-                val cur = expandedChipIds.value
-                expandedChipIds.value = if (pl.id in cur) cur - pl.id else cur + pl.id
-              }
-              p.spec.featureIndex?.let(onSelectFeature)
-            }
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .width(with(density) { pl.width.toDp() })
+            .background(Color(0xD90B1220), shape)
+            .then(
+              if (p.isNearest) Modifier.border(2.dp, accent, shape)
+              else Modifier.border(1.dp, Color.White.copy(alpha = 0.15f), shape),
+            )
+            .clickable { p.spec.featureIndex?.let(onSelectFeature) }
+            .padding(horizontal = 6.dp, vertical = 3.dp)
             .testTag("map_label_${pl.id}"),
       ) {
-        if (pl.isChip && !expanded) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
-            text = formatRoadDistance(p.spec.distanceMeters.coerceAtLeast(0.0), unitSystem),
-            style = haloStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+            text = formatRoadDistance(p.spec.distanceMeters, unitSystem),
+            style = distStyle.copy(color = if (p.isNearest) accent else Color.White),
             maxLines = 1,
             softWrap = false,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(with(density) { distSlotPx.toDp() }),
           )
-        } else {
-          Column(modifier = Modifier.width(with(density) { (pl.width - padHPx * 2f).coerceAtLeast(1f).toDp() }.coerceAtLeast(40.dp)).let { if (expanded) Modifier else it }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              if (p.spec.isSlowLane) {
-                Icon(
-                  imageVector = Icons.AutoMirrored.Filled.MergeType,
-                  contentDescription = slowLaneLabel,
-                  tint = Color.White,
-                  modifier = Modifier.size(14.dp),
-                )
-              }
-              Text(
-                text = p.line1,
-                style = haloStyle.copy(fontSize = (17f + bump).sp, fontWeight = FontWeight.Bold),
-                softWrap = true,
-                overflow = TextOverflow.Clip,
-              )
-            }
-            p.line2?.let {
-              Text(
-                text = it,
-                style = haloStyle.copy(fontSize = (15f + bump).sp, fontWeight = FontWeight.SemiBold),
-                softWrap = true,
-                overflow = TextOverflow.Clip,
-              )
-            }
+          Box(modifier = Modifier.width(with(density) { sepPx.toDp() }))
+          if (p.spec.isSlowLane) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.MergeType,
+              contentDescription = slowLaneLabel,
+              tint = Color.White,
+              modifier = Modifier.size(14.dp),
+            )
+          }
+          Column {
+            Text(text = p.nameLine, style = nameStyle, softWrap = true, overflow = TextOverflow.Clip)
+            p.arLine?.let { Text(text = it, style = arStyle, softWrap = true, overflow = TextOverflow.Clip) }
           }
         }
       }

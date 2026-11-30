@@ -5,18 +5,24 @@ import com.example.data.model.BilingualName
 import com.example.data.model.GeoPoint
 import com.example.data.model.RelativeDirection
 import com.example.data.model.RoadFeature
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Fix Pass 4 / D: map-anchored street signs.
  * 1) [collect] turns tracked features + pass-by entries into one sign per upcoming street,
  *    anchored at the real junction point, with a stable id (no flicker across updates).
- * 2) [place] resolves screen collisions: nearest wins; a colliding farther label slides outward
- *    (<= 60 px), then becomes a small distance-only chip. Nothing is hidden silently.
+ * 2) [place] resolves screen collisions: last frame's labels keep their spot; a colliding label
+ *    slides outward (<= 60 px) or is left out (it is still listed in the HUD / ladder).
  */
 object StreetLabelPlanner {
-  const val PASSED_CUTOFF_M = -25.0
-  const val MAX_FULL_LABELS = 14
+  /** Streets closer than this (or already passed) get no map sign; the HUD shows them. */
+  const val MIN_SHOW_M = 10.0
+  /** Signs only for the near road ahead; the full list lives in the ladder sheet. */
+  const val MAX_SHOW_M = 600.0
+  const val MAX_LABELS = 5
   const val MAX_LATERAL_SHIFT_PX = 60f
+  private const val SAME_STREET_MERGE_M = 30.0
 
   data class LabelSpec(
     val id: String,
@@ -28,21 +34,36 @@ object StreetLabelPlanner {
     val featureIndex: Int?,
   )
 
+  private fun normName(name: BilingualName?): String =
+    (name?.english ?: name?.arabic ?: name?.ref ?: "").lowercase().trim()
+
+  /**
+   * Stable display id: name + ~55 m geo cell of the junction (not the way id, which can change
+   * between analyses when another segment of the same street becomes the representative).
+   */
+  private fun stableId(name: BilingualName?, anchor: GeoPoint, fallback: String): String {
+    val n = normName(name)
+    val cell = "${(anchor.lat * 2000.0).roundToInt()}_${(anchor.lon * 2000.0).roundToInt()}"
+    return if (n.isNotEmpty()) "n_${n}_$cell" else "u_$fallback"
+  }
+
   fun collect(
     features: List<RoadFeature>,
     timelineEntries: List<AheadTimelineEntry>,
-    horizonMeters: Double = 3_000.0,
+    minMeters: Double = MIN_SHOW_M,
+    maxMeters: Double = MAX_SHOW_M,
+    maxLabels: Int = MAX_LABELS,
   ): List<LabelSpec> {
-    val out = ArrayList<LabelSpec>()
+    val raw = ArrayList<LabelSpec>()
     val seenWayIds = HashSet<Long>()
     for (feat in features) {
-      if (feat.distanceMeters < PASSED_CUTOFF_M || feat.distanceMeters > horizonMeters) continue
+      if (feat.distanceMeters < minMeters || feat.distanceMeters > maxMeters) continue
       for (br in feat.branches) {
         if (br.isMainContinuation) continue // main road is never a branch
         seenWayIds += br.wayId
-        out +=
+        raw +=
           LabelSpec(
-            id = "f_${feat.anchorNodeId ?: feat.index}_${br.wayId}",
+            id = stableId(br.name, feat.anchor, "f_${feat.anchorNodeId ?: feat.index}_${br.wayId}"),
             anchor = feat.anchor,
             distanceMeters = feat.distanceMeters,
             name = br.name,
@@ -57,16 +78,16 @@ object StreetLabelPlanner {
       val wayId = e.primaryWayId
       if (wayId != null && wayId in seenWayIds) continue
       val dist =
-        if (e.isSlowRoadStretch && e.slowRoadEndDistMeters != null && e.distanceMeters < 0.0) {
+        if (e.isSlowRoadStretch && e.slowRoadEndDistMeters != null && e.distanceMeters < minMeters) {
           e.slowRoadEndDistMeters
         } else {
           e.distanceMeters
         }
-      if (dist < PASSED_CUTOFF_M || dist > horizonMeters) continue
+      if (dist < minMeters || dist > maxMeters) continue
       if (wayId != null) seenWayIds += wayId
-      out +=
+      raw +=
         LabelSpec(
-          id = "p_${wayId ?: e.anchor.hashCode()}_${e.passBySide?.name ?: "A"}",
+          id = stableId(e.title, e.anchor, "p_${wayId ?: e.anchor.hashCode()}"),
           anchor = e.anchor,
           distanceMeters = dist,
           name = e.title,
@@ -75,7 +96,23 @@ object StreetLabelPlanner {
           featureIndex = e.featureIndex,
         )
     }
-    return out.sortedBy { it.distanceMeters }
+    // One sign per street per junction: same name within 30 m merges; a street crossing on
+    // both sides becomes one centered sign.
+    val merged = ArrayList<LabelSpec>()
+    for (spec in raw.sortedBy { it.distanceMeters }) {
+      val key = normName(spec.name)
+      val idx =
+        if (key.isEmpty()) -1
+        else merged.indexOfFirst { normName(it.name) == key && abs(it.distanceMeters - spec.distanceMeters) <= SAME_STREET_MERGE_M }
+      if (idx >= 0) {
+        val m = merged[idx]
+        if (m.side != spec.side) merged[idx] = m.copy(side = RelativeDirection.AHEAD)
+        continue
+      }
+      if (merged.any { it.id == spec.id }) continue
+      merged += spec
+    }
+    return merged.take(maxLabels)
   }
 
   data class ScreenCandidate(
@@ -85,8 +122,6 @@ object StreetLabelPlanner {
     val side: RelativeDirection,
     val width: Float,
     val height: Float,
-    val chipWidth: Float,
-    val chipHeight: Float,
     val distanceMeters: Double,
     val gapPx: Float,
   )
@@ -97,14 +132,13 @@ object StreetLabelPlanner {
     val top: Float,
     val width: Float,
     val height: Float,
-    val isChip: Boolean,
     val shiftedPx: Float,
   )
 
   data class PlaceResult(
     val placements: List<Placement>,
     val shown: Int,
-    val chips: Int,
+    val hidden: Int,
     val collisions: Int,
   )
 
@@ -112,77 +146,74 @@ object StreetLabelPlanner {
     fun intersects(o: Rect): Boolean = l < o.r && o.l < r && t < o.b && o.t < b
   }
 
-  private fun rectFor(c: ScreenCandidate, w: Float, h: Float, shift: Float): Rect {
-    val top = c.anchorY - h / 2f
+  private fun rectFor(c: ScreenCandidate, shift: Float): Rect {
+    val top = c.anchorY - c.height / 2f
     return when (c.side) {
       RelativeDirection.LEFT -> {
         val right = c.anchorX - c.gapPx - shift
-        Rect(right - w, top, right, top + h)
+        Rect(right - c.width, top, right, top + c.height)
       }
       RelativeDirection.RIGHT -> {
         val left = c.anchorX + c.gapPx + shift
-        Rect(left, top, left + w, top + h)
+        Rect(left, top, left + c.width, top + c.height)
       }
       RelativeDirection.AHEAD -> {
         val bottom = c.anchorY - c.gapPx - shift
-        Rect(c.anchorX - w / 2f, bottom - h, c.anchorX + w / 2f, bottom)
+        Rect(c.anchorX - c.width / 2f, bottom - c.height, c.anchorX + c.width / 2f, bottom)
       }
     }
   }
 
-  /** Candidates must be sorted nearest-first; nearest wins every collision. */
+  /**
+   * Stable placement: labels shown last frame are placed first and try their previous shift first,
+   * so they keep their spot while the camera moves. A label that still collides after sliding
+   * outward (<= 60 px) is not drawn (it stays in the HUD / ladder), so signs never stack.
+   */
   fun place(
     candidates: List<ScreenCandidate>,
-    maxFull: Int = MAX_FULL_LABELS,
+    previousShift: Map<String, Float> = emptyMap(),
     maxShiftPx: Float = MAX_LATERAL_SHIFT_PX,
   ): PlaceResult {
+    val ordered =
+      candidates.sortedWith(
+        compareBy<ScreenCandidate> { if (it.id in previousShift) 0 else 1 }.thenBy { it.distanceMeters },
+      )
+    val steps = listOf(0f, maxShiftPx / 3f, maxShiftPx * 2f / 3f, maxShiftPx)
     val placed = ArrayList<Rect>()
-    val out = ArrayList<Placement>(candidates.size)
-    var shown = 0
-    var chips = 0
+    val out = ArrayList<Placement>(ordered.size)
+    var hidden = 0
     var collisions = 0
-    val shiftSteps = listOf(0f, maxShiftPx / 3f, maxShiftPx * 2f / 3f, maxShiftPx)
-    for (c in candidates) {
+    for (c in ordered) {
+      val prev = previousShift[c.id]
+      val tries = if (prev != null) listOf(prev) + steps.filter { it != prev } else steps
       var chosen: Rect? = null
       var chosenShift = 0f
-      if (shown < maxFull) {
-        for (shift in shiftSteps) {
-          val r = rectFor(c, c.width, c.height, shift)
-          if (placed.none { it.intersects(r) }) {
-            chosen = r
-            chosenShift = shift
-            break
-          }
+      for (shift in tries) {
+        val r = rectFor(c, shift)
+        if (placed.none { it.intersects(r) }) {
+          chosen = r
+          chosenShift = shift
+          break
         }
       }
-      if (chosen != null) {
-        if (chosenShift > 0f) collisions++
-        placed += chosen
-        shown++
-        out += Placement(c.id, chosen.l, chosen.t, chosen.r - chosen.l, chosen.b - chosen.t, isChip = false, shiftedPx = chosenShift)
+      if (chosen == null) {
+        hidden++
+        collisions++
         continue
       }
-      collisions++
-      // Distance-only chip: try outward slots; if all collide still place it (never hide silently).
-      var chipRect = rectFor(c, c.chipWidth, c.chipHeight, 0f)
-      for (shift in shiftSteps) {
-        val r = rectFor(c, c.chipWidth, c.chipHeight, shift)
-        chipRect = r
-        if (placed.none { it.intersects(r) }) break
-      }
-      placed += chipRect
-      chips++
-      out += Placement(c.id, chipRect.l, chipRect.t, chipRect.r - chipRect.l, chipRect.b - chipRect.t, isChip = true, shiftedPx = 0f)
+      if (chosenShift > 0f) collisions++
+      placed += chosen
+      out += Placement(c.id, chosen.l, chosen.t, chosen.r - chosen.l, chosen.b - chosen.t, chosenShift)
     }
-    return PlaceResult(out, shown, chips, collisions)
+    return PlaceResult(out, out.size, hidden, collisions)
   }
 }
 
 /** Latest label stats for the Details / Analysis health panel. */
 object StreetLabelTelemetry {
   @Volatile var shown: Int = 0
-  @Volatile var chips: Int = 0
+  @Volatile var hidden: Int = 0
   @Volatile var collisions: Int = 0
 
-  fun line(): String = "Labels: shown=$shown, chips=$chips, collisions=$collisions"
+  fun line(): String = "Labels: shown=$shown, hidden=$hidden, collisions=$collisions"
 }
