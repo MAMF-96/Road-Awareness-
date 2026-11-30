@@ -75,7 +75,19 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        // Print every test so a hanging test is visible in CI logs; fail instead of hanging forever.
+        it.testLogging {
+          events("started", "passed", "failed", "skipped")
+          exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+        it.timeout.set(java.time.Duration.ofMinutes(25))
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

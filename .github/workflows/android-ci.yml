@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: android-ci-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
