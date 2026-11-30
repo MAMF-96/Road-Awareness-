@@ -46,6 +46,17 @@ enum class LadderOrder {
   NEAREST_AT_TOP,
 }
 
+/** Fix Pass 4: where street info is shown. Map labels = signs anchored on the map (default). */
+enum class StreetDisplayMode {
+  MAP_LABELS,
+  LADDER,
+  BOTH,
+  ;
+
+  val showsMapLabels: Boolean get() = this != LADDER
+  val showsLadderPanel: Boolean get() = this != MAP_LABELS
+}
+
 enum class LadderTextSize(
   val primarySp: Int,
   val secondarySp: Int,
@@ -732,7 +743,20 @@ data class AnalysisHealthInfo(
   val emptyCorridorReason: EmptyCorridorReason = EmptyCorridorReason.NONE,
   val chunkCountPublished: Int = 0,
   val chunk1Ms: Long = 0L,
-)
+  // Fix Pass 4 / H + I
+  val mergedSameWay: Int = 0,
+  val mergedCollinear: Int = 0,
+  val excludedByClass: Map<String, Int> = emptyMap(),
+  val unnamedKept: Int = 0,
+) {
+  val mergedPairs: Int get() = mergedSameWay + mergedCollinear
+
+  fun mergedLine(): String = "Merged pairs: $mergedPairs (same-way=$mergedSameWay, collinear=$mergedCollinear)"
+
+  fun excludedLine(): String =
+    if (excludedByClass.isEmpty()) "Excluded by class: none"
+    else "Excluded by class: " + excludedByClass.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key}=${it.value}" }
+}
 
 @Immutable
 data class AheadAnalysisResult(

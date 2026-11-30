@@ -30,6 +30,8 @@ import kotlin.math.min
 object PassByStreetDetector {
 
   const val BAND_LATERAL_METERS = 80.0
+  /** Same-name segments further apart than this along the road are different cross streets. */
+  const val SAME_STREET_MAX_ALONG_GAP_M = 60.0
   private const val FAR_UNLABELED_SERVICE_LIMIT_M = 1_000.0
 
   data class CorridorSample(
@@ -47,6 +49,14 @@ object PassByStreetDetector {
     val entries: List<AheadTimelineEntry>,
     val diagnostics: List<BandRoadDiagnostic>,
     val counts: BandRelationCounts,
+    /** Same-name candidates merged because they are the same physical way chain (shared node). */
+    val mergedSameWay: Int = 0,
+    /** Same-name candidates merged because they are collinear (<= 25 m apart, same direction). */
+    val mergedCollinear: Int = 0,
+    /** Excluded way counts per highway class (driving/walking filter + class filter). */
+    val excludedByClass: Map<String, Int> = emptyMap(),
+    /** Unnamed streets kept as "Unnamed street". */
+    val unnamedKept: Int = 0,
   )
 
   private val LINK_AND_FRONTAGE =
@@ -97,7 +107,7 @@ object PassByStreetDetector {
     return if (raw.hasAny) {
       raw to true
     } else {
-      BilingualName(arabic = "شارع بلا اسم معروف", english = "Unnamed street", ref = null) to false
+      BilingualName(arabic = "شارع بلا اسم", english = "Unnamed street", ref = null) to false
     }
   }
 
@@ -440,7 +450,9 @@ object PassByStreetDetector {
         continue
       }
 
-      if (hw !in STREET_OR_HIGHER_HIGHWAYS && hw != "service") {
+      val sharesNetworkNode = way.nodeIds.any { nid -> nid in corridorNodeDists }
+      val isNamedTrack = hw == "track" && hasExplicitName && mode == TravelMode.DRIVING
+      if (hw !in STREET_OR_HIGHER_HIGHWAYS && hw != "service" && !isNamedTrack) {
         diagnostics +=
           BandRoadDiagnostic(
             wayId = way.id,
@@ -457,7 +469,8 @@ object PassByStreetDetector {
       }
 
       if (!showMinorJunctions && hw == "service") {
-        if (svc in HIDDEN_SERVICE_SUBTYPES) {
+        // Service links connected to the main road are kept (driveway/parking only when unconnected).
+        if (svc in HIDDEN_SERVICE_SUBTYPES && !sharesNetworkNode) {
           diagnostics +=
             BandRoadDiagnostic(
               wayId = way.id,
@@ -472,7 +485,7 @@ object PassByStreetDetector {
             )
           continue
         }
-        if (!hasExplicitName && bestApproachDist > FAR_UNLABELED_SERVICE_LIMIT_M) {
+        if (!hasExplicitName && !sharesNetworkNode && bestApproachDist > FAR_UNLABELED_SERVICE_LIMIT_M) {
           diagnostics +=
             BandRoadDiagnostic(
               wayId = way.id,
@@ -544,6 +557,74 @@ object PassByStreetDetector {
       }
     }
 
+    // (e) Named driveable ways whose endpoint touches the slow lane are accepted even when they lie
+    // outside the 80 m band (the band itself stays 80 m). Graph connectivity wins over geometry.
+    if (slowRoadNodes.isNotEmpty()) {
+      val alreadyHit = allBandHits.mapTo(HashSet()) { it.way.id }
+      val seen = HashSet<Long>()
+      for (nid in slowRoadNodes) {
+        val wayIds = graph.nodeToWays[nid] ?: continue
+        for (wid in wayIds) {
+          if (wid in alreadyHit || wid in slowRoadWayIds || !seen.add(wid)) continue
+          if (wid in canonicalCorridorIds || wid in effectivePartnerWayIds) continue
+          val w = graph.ways[wid] ?: continue
+          if (w.points.size < 2 || w.nodeIds.size != w.points.size) continue
+          if (w.nodeIds.first() != nid && w.nodeIds.last() != nid) continue
+          if (!AheadGraphAnalyzer.isRelevantForMode(w, mode)) continue
+          if (TileEndpointPlanarizer.isExcludedTransit(w.tags)) continue
+          val whw = w.tags.highway?.lowercase(Locale.US)?.trim() ?: continue
+          if (whw !in STREET_OR_HIGHER_HIGHWAYS && whw != "service" && whw != "track") continue
+          val (wName, wNamed) = resolveStreetName(w)
+          if (!wNamed) continue
+          val touchPt = if (w.nodeIds.first() == nid) w.points.first() else w.points.last()
+          val awayPt = if (w.nodeIds.first() == nid) w.points[1] else w.points[w.points.lastIndex - 1]
+          var best: CorridorSample? = null
+          var bestProj: GeoMath.SegmentProjection? = null
+          for (cs in corridorSamples) {
+            if (cs.distAtP1 > maxLookaheadMeters) break
+            val pr = GeoMath.projectPointOnSegment(touchPt, cs.p1, cs.p2)
+            if (bestProj == null || pr.distanceMeters < bestProj.distanceMeters) {
+              bestProj = pr
+              best = cs
+            }
+          }
+          val cs = best ?: continue
+          val pr = bestProj ?: continue
+          val approach = cs.distAtP1 + GeoMath.haversineMeters(cs.p1, pr.snappedPoint)
+          if (approach !in 0.0..maxLookaheadMeters) continue
+          val rel = GeoMath.projectToHeadingFrame(pr.snappedPoint, cs.bearingDeg, touchPt)
+          val wSide = if (rel.xMeters < 0.0) RelativeDirection.LEFT else RelativeDirection.RIGHT
+          val ang = GeoMath.absAngleDiff(GeoMath.bearingDeg(touchPt, awayPt), cs.bearingDeg)
+          val effAng = min(ang, 180.0 - ang)
+          val hit =
+            BandGeometryHit(
+              way = w,
+              name = wName,
+              hasExplicitName = true,
+              highway = whw,
+              serviceTag = w.tags.service?.lowercase(Locale.US)?.trim(),
+              approachDistMeters = approach,
+              maxApproachDistMeters = approach,
+              minApproachDistMeters = approach,
+              lateralMeters = pr.distanceMeters,
+              side = wSide,
+              anchorOnCorridor = pr.snappedPoint,
+              streetNearestPt = touchPt,
+              corridorSeg = cs,
+              crossesCorridor = false,
+              angleAtClosestDeg = effAng,
+              maxAngleDeg = effAng,
+              sharesCorridorNode = false,
+              sharesPartnerNode = false,
+              parallelSpanMeters = 0.0,
+              layerDelta = TileEndpointPlanarizer.effectiveLayer(w.tags) - TileEndpointPlanarizer.effectiveLayer(cs.way.tags),
+            )
+          allBandHits += hit
+          alreadyHit += wid
+        }
+      }
+    }
+
     // Group slow-road hits by (side, normName) into contiguous stretches so slow road appears ONCE per stretch
     data class SlowStretch(
       val representative: BandGeometryHit,
@@ -591,6 +672,8 @@ object PassByStreetDetector {
     )
 
     val emittedMap = LinkedHashMap<String, EmittedCandidate>()
+    var mergedSameWayCount = 0
+    var mergedCollinearCount = 0
 
     // Emit slow road stretches (once per stretch) unless an existing FRONTAGE_ROAD already covers it
     for (stretch in slowStretches) {
@@ -730,14 +813,45 @@ object PassByStreetDetector {
         continue
       }
 
-      val bucketKey =
-        if (normName.isNotEmpty()) {
-          "${normName}_${hit.side.name}_${(hit.approachDistMeters / 90.0).toInt()}"
+      // Same-name candidates merge ONLY when they are the same physical road: same way chain
+      // (shared node) or collinear within 25 m in the same direction, and <= 60 m apart along the road.
+      // Same-name streets further apart, or leaving the main road at different positions, stay separate.
+      var mergeKind: String? = null
+      val samePhysicalKey: String? =
+        if (normName.isEmpty()) {
+          null
         } else {
-          "unnamed_w${hit.way.id}_${hit.side.name}"
+          emittedMap.entries.firstOrNull { (key, cand) ->
+            if (!key.startsWith("${normName}_${hit.side.name}_")) return@firstOrNull false
+            if (abs(cand.sortDist - hit.approachDistMeters) > SAME_STREET_MAX_ALONG_GAP_M) return@firstOrNull false
+            val other = graph.ways[cand.wayId] ?: return@firstOrNull false
+            when {
+              other.nodeIds.any { it in hit.way.nodeIds } -> {
+                mergeKind = "same_way"
+                true
+              }
+              areCollinearSameDirection(other, hit.way, maxGapMeters = 25.0) -> {
+                mergeKind = "collinear"
+                true
+              }
+              else -> false
+            }
+          }?.key
+        }
+      val bucketKey =
+        when {
+          samePhysicalKey != null -> samePhysicalKey
+          normName.isNotEmpty() -> "${normName}_${hit.side.name}_w${hit.way.id}"
+          else -> "unnamed_w${hit.way.id}_${hit.side.name}"
         }
 
       val prev = emittedMap[bucketKey]
+      if (prev != null) {
+        when (mergeKind) {
+          "same_way" -> mergedSameWayCount++
+          "collinear" -> mergedCollinearCount++
+        }
+      }
       if (prev != null && prev.lateralMeters <= hit.lateralMeters) {
         diagnostics +=
           BandRoadDiagnostic(
@@ -825,7 +939,17 @@ object PassByStreetDetector {
       }
     }
 
+    val excludedByClass =
+      syncedDiagnostics
+        .filter { !it.included && it.reason.startsWith("Excluded") }
+        .groupingBy { it.highway }
+        .eachCount()
+    val unnamedKept = sortedEntries.count { it.title.english == "Unnamed street" }
     return PassByScanResult(
+      mergedSameWay = mergedSameWayCount,
+      mergedCollinear = mergedCollinearCount,
+      excludedByClass = excludedByClass,
+      unnamedKept = unnamedKept,
       entries = sortedEntries,
       diagnostics = syncedDiagnostics,
       counts =
@@ -991,6 +1115,23 @@ object PassByStreetDetector {
         if (layerDelta > 0) "$sideWord · crosses over" else "$sideWord · crosses under"
       PassByRelation.NOT_CONNECTED -> "$sideWord · $offStr · Not connected"
     }
+  }
+
+  /** True when two ways run in the same (or opposite) direction and stay within [maxGapMeters]. */
+  internal fun areCollinearSameDirection(a: OsmWay, b: OsmWay, maxGapMeters: Double): Boolean {
+    if (a.points.size < 2 || b.points.size < 2) return false
+    val bearA = GeoMath.bearingDeg(a.points.first(), a.points.last())
+    val bearB = GeoMath.bearingDeg(b.points.first(), b.points.last())
+    val d = GeoMath.absAngleDiff(bearA, bearB)
+    if (min(d, 180.0 - d) > 20.0) return false
+    var minGap = Double.MAX_VALUE
+    for (p in b.points) {
+      for (i in 0 until a.points.lastIndex) {
+        val g = GeoMath.projectPointOnSegment(p, a.points[i], a.points[i + 1]).distanceMeters
+        if (g < minGap) minGap = g
+      }
+    }
+    return minGap <= maxGapMeters
   }
 
   private fun polylineLenMeters(pts: List<GeoPoint>): Double {

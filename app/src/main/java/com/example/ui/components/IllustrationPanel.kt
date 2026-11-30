@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -148,6 +149,7 @@ fun IllustrationPanel(
   windowWidthDp: Int = 400,
   onOpenWholeRoad: () -> Unit = {},
   modifier: Modifier = Modifier,
+  onModeSelected: ((com.example.data.model.TravelMode) -> Unit)? = null,
 ) {
   val selectedFeature = uiState.selectedFeature
 
@@ -192,12 +194,23 @@ fun IllustrationPanel(
       baseCompactMaxCardHeight
     }
   val expandedMaxCardHeight = (maxScreenHeight * 0.56f - outerVerticalMargin).coerceAtLeast(baseCompactMaxCardHeight)
-  val maxPanelHeight = if (isExpanded) expandedMaxCardHeight else compactMaxCardHeight
+  val useCompactHud = !isExpanded && !offRoadUnresolvedForSizing && !uiState.isGraphErrorState
+  // Fix Pass 4 / B: HUD budget (portrait): Map labels <= 18%, Ladder/Both <= 34% (+ schematic strip if on).
+  val hudBudgetFraction =
+    (if (uiState.settings.streetDisplayMode.showsLadderPanel) 0.34f else 0.18f) +
+      (if (uiState.settings.showSchematic(isLandscape = false)) 0.22f else 0f)
+  val compactHudMaxHeight = (maxScreenHeight * hudBudgetFraction).coerceAtLeast(124.dp)
+  val maxPanelHeight =
+    when {
+      isExpanded -> expandedMaxCardHeight
+      useCompactHud -> compactHudMaxHeight
+      else -> compactMaxCardHeight
+    }
 
   val surfaceModifier =
     if (isLandscape) {
       modifier
-        .fillMaxHeight()
+        .then(if (!isExpanded && !offRoadUnresolvedForSizing && !uiState.isGraphErrorState) Modifier.wrapContentHeight(Alignment.Top) else Modifier.fillMaxHeight())
         .testTag("illustration_panel")
     } else {
       modifier
@@ -212,7 +225,19 @@ fun IllustrationPanel(
     shape = RoundedCornerShape(GlassTokens.InfoCardRadius),
     highOpacity = true,
   ) {
-    if (isLandscape) {
+    if (useCompactHud) {
+      CompactHudContent(
+        uiState = uiState,
+        isLandscape = isLandscape,
+        windowWidthDp = windowWidthDp,
+        maxScreenHeight = maxScreenHeight,
+        onSelectFeature = onSelectFeature,
+        onOpenWholeRoad = onOpenWholeRoad,
+        onOpenInspectorSpots = onOpenInspectorSpots,
+        onModeSelected = onModeSelected,
+        emptyContent = { PortraitEmptyOrErrorRow(uiState = uiState, onRetryRoadData = onRetryRoadData) },
+      )
+    } else if (isLandscape) {
       LandscapeSidePanelContent(
         uiState = uiState,
         selectedFeature = selectedFeature,
@@ -291,9 +316,9 @@ private fun PortraitAndTabletCardContent(
       Modifier
         .fillMaxWidth()
         .padding(
-          start = if (showRoadLadder) 10.dp else 12.dp,
-          end = if (showRoadLadder) 10.dp else 12.dp,
-          top = if (showRoadLadder) 6.dp else 8.dp,
+          start = 8.dp,
+          end = 8.dp,
+          top = 6.dp,
           bottom = 2.dp,
         ),
     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -310,12 +335,20 @@ private fun PortraitAndTabletCardContent(
         maxArabicFontSize = if (isTablet) 24.sp else 22.sp,
         minArabicFontSize = 16.sp,
         maxEnglishFontSize = if (isTablet) 18.sp else 16.sp,
-        minEnglishFontSize = 13.sp,
+        minEnglishFontSize = 16.sp,
         onOpenInspectorSpots = onOpenInspectorSpots,
+        inline = true,
         modifier = Modifier.weight(1f),
       )
       if (!isExpanded && (uiState.features.isNotEmpty() || uiState.timelineEntries.any { it.isPassByStreet })) {
         WholeRoadHeaderIconButton(onClick = onOpenWholeRoad)
+      }
+      if (onModeSelected != null) {
+        CompactModeSegmentedControl(
+          selectedMode = uiState.travelMode,
+          compactHeight = 36.dp,
+          onSelect = onModeSelected,
+        )
       }
     }
 
@@ -433,7 +466,7 @@ private fun PortraitAndTabletCardContent(
         }
       }
     } else if (showRoadLadder) {
-      // Compact mode: full-width vertical Road Ladder (zero schematic sharing)
+      // Compact mode: full-width vertical Road Ladder (schematic may be shown above via "Show schematic")
       val compactLadderMaxH = (maxPanelHeight - 118.dp).coerceAtLeast(150.dp)
       Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp, max = compactLadderMaxH),
@@ -585,7 +618,7 @@ private fun PortraitEmptyOrErrorRow(
             ) {
               Text(
                 text = stringResource(R.string.action_retry),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
               )
             }
@@ -608,7 +641,7 @@ private fun PortraitEmptyOrErrorRow(
       ) {
         Text(
           text = stringResource(R.string.no_map_data_here),
-          fontSize = 12.sp,
+          fontSize = 13.sp,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -691,9 +724,9 @@ private fun LandscapeSidePanelContent(
           uiState = uiState,
           displayRoadCandidate = displayRoadCandidate,
           maxArabicFontSize = 20.sp,
-          minArabicFontSize = 14.sp,
-          maxEnglishFontSize = 14.sp,
-          minEnglishFontSize = 11.sp,
+          minArabicFontSize = 16.sp,
+          maxEnglishFontSize = 17.sp,
+          minEnglishFontSize = 16.sp,
           onOpenInspectorSpots = onOpenInspectorSpots,
           modifier = Modifier.weight(1f),
         )
@@ -992,7 +1025,7 @@ private fun LandscapeEmptyOrErrorRow(
         ) {
           Text(
             text = failureMsg,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -1009,7 +1042,7 @@ private fun LandscapeEmptyOrErrorRow(
             ) {
               Text(
                 text = stringResource(R.string.action_retry),
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
               )
             }
@@ -1032,7 +1065,7 @@ private fun LandscapeEmptyOrErrorRow(
       ) {
         Text(
           text = stringResource(R.string.no_map_data_here),
-          fontSize = 12.sp,
+          fontSize = 13.sp,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1052,7 +1085,7 @@ private fun LandscapeEmptyOrErrorRow(
               R.string.no_features_ahead,
               formatRoadDistance(uiState.lookaheadMeters, uiState.effectiveUnitSystem),
             ),
-          fontSize = 12.sp,
+          fontSize = 13.sp,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1112,7 +1145,7 @@ private fun MoreBranchesChip(
         text = stringResource(R.string.more_branches_format, overflow),
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold,
-        fontSize = if (compact) 11.sp else 13.sp,
+        fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 10.dp, vertical = if (compact) 1.dp else 6.dp),
       )
     }
@@ -1308,7 +1341,7 @@ private fun LandscapeSideCompactBranchRow(
                 .background(badgeColor)
                 .padding(horizontal = 5.dp, vertical = 1.dp),
           ) {
-            Text(text = branch.badgeId, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+            Text(text = branch.badgeId, color = Color.White, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
           }
           Icon(
             imageVector = classIcon,
@@ -1318,8 +1351,8 @@ private fun LandscapeSideCompactBranchRow(
           )
           Text(
             text = dirLabel,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -1328,8 +1361,8 @@ private fun LandscapeSideCompactBranchRow(
             val compactName = branch.name.primaryText ?: branch.name.ref ?: stringResource(R.string.unnamed_branch)
             Text(
               text = compactName,
-              fontSize = 11.5.sp,
-              lineHeight = 13.sp,
+              fontSize = 13.sp,
+              lineHeight = 16.sp,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
@@ -1353,8 +1386,8 @@ private fun LandscapeSideCompactBranchRow(
               Text(
                 text = stringResource(R.string.found_match_badge),
                 color = Color.White,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
               )
@@ -1362,8 +1395,8 @@ private fun LandscapeSideCompactBranchRow(
           }
           Text(
             text = formatRoadDistance(branch.distanceMeters, unitSystem),
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -1386,7 +1419,7 @@ private fun LandscapeSideCompactBranchRow(
                   .background(badgeColor)
                   .padding(horizontal = 5.dp, vertical = 0.5.dp),
             ) {
-              Text(text = branch.badgeId, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+              Text(text = branch.badgeId, color = Color.White, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
             }
             Icon(
               imageVector = classIcon,
@@ -1396,8 +1429,8 @@ private fun LandscapeSideCompactBranchRow(
             )
             Text(
               text = dirLabel,
-              fontSize = 10.sp,
-              lineHeight = 12.sp,
+              fontSize = 13.sp,
+              lineHeight = 16.sp,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
@@ -1406,8 +1439,8 @@ private fun LandscapeSideCompactBranchRow(
               val compactName = branch.name.primaryText ?: branch.name.ref ?: stringResource(R.string.unnamed_branch)
               Text(
                 text = compactName,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -1415,8 +1448,8 @@ private fun LandscapeSideCompactBranchRow(
             }
             Text(
               text = formatRoadDistance(branch.distanceMeters, unitSystem),
-              fontSize = 11.sp,
-              lineHeight = 13.sp,
+              fontSize = 13.sp,
+              lineHeight = 16.sp,
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
@@ -1438,7 +1471,7 @@ private fun LandscapeSideCompactBranchRow(
               horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
               Icon(imageVector = statusIcon, contentDescription = statusWord, tint = statusFg, modifier = Modifier.size(10.dp))
-              Text(text = statusWord, color = statusFg, fontSize = 9.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              Text(text = statusWord, color = statusFg, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             if (branch.status == BranchStatus.BLOCKED) {
               Text(
@@ -1446,8 +1479,8 @@ private fun LandscapeSideCompactBranchRow(
                   if (isRoadWorksBranch) stringResource(R.string.branch_blocked_road_works)
                   else stringResource(R.string.branch_blocked_reason),
                 color = LocalRoadColors.current.blockedText,
-                fontSize = 9.5.sp,
-                lineHeight = 11.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
               )
@@ -1464,8 +1497,8 @@ private fun LandscapeSideCompactBranchRow(
                 Text(
                   text = stringResource(R.string.found_match_badge),
                   color = Color.White,
-                  fontSize = 9.sp,
-                  lineHeight = 11.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   fontWeight = FontWeight.Bold,
                 )
               }
@@ -1482,8 +1515,8 @@ private fun LandscapeSideCompactBranchRow(
                 Text(
                   text = stringResource(R.string.sim_branch_selected),
                   color = MaterialTheme.colorScheme.onPrimaryContainer,
-                  fontSize = 9.sp,
-                  lineHeight = 11.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   fontWeight = FontWeight.Bold,
                 )
               }
@@ -1588,7 +1621,7 @@ private fun SidePanelUpcomingFeaturesSection(
                   text = "${feat.index}",
                   color = Color.White,
                   fontWeight = FontWeight.Bold,
-                  fontSize = 11.sp,
+                  fontSize = 13.sp,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )
               }
@@ -1602,7 +1635,7 @@ private fun SidePanelUpcomingFeaturesSection(
             }
             Text(
               text = formatRoadDistance(feat.distanceMeters, unitSystem),
-              fontSize = 12.sp,
+              fontSize = 13.sp,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.primary,
             )
@@ -1648,7 +1681,7 @@ private fun RoadAheadTimelineSection(
         if (uiState.landmarksAhead.isNotEmpty()) {
           Text(
             text = stringResource(R.string.landmarks_ahead_format, uiState.landmarksAhead.size),
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.primary,
           )
@@ -1681,7 +1714,7 @@ private fun RoadAheadTimelineSection(
                 if (uiState.isOverviewMode) R.string.action_exit_overview
                 else R.string.action_overview,
               ),
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
           )
@@ -1743,7 +1776,7 @@ private fun RoadAheadTimelineSection(
                   text = entry.featureIndex?.toString() ?: "•",
                   color = Color.White,
                   fontWeight = FontWeight.Bold,
-                  fontSize = 11.sp,
+                  fontSize = 13.sp,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )
               }
@@ -1760,15 +1793,15 @@ private fun RoadAheadTimelineSection(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.Clip,
               )
               if (!entry.branchSummary.isNullOrBlank()) {
                 Text(
                   text = entry.branchSummary,
-                  fontSize = 11.sp,
+                  fontSize = 13.sp,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  overflow = TextOverflow.Clip,
                 )
               }
             }
@@ -1785,7 +1818,7 @@ private fun RoadAheadTimelineSection(
                 Text(
                   text = stringResource(R.string.found_match_badge),
                   color = Color.White,
-                  fontSize = 10.sp,
+                  fontSize = 13.sp,
                   fontWeight = FontWeight.Bold,
                 )
               }
@@ -1793,7 +1826,7 @@ private fun RoadAheadTimelineSection(
 
             Text(
               text = formatRoadDistance(entry.distanceMeters, uiState.effectiveUnitSystem),
-              fontSize = 12.sp,
+              fontSize = 13.sp,
               fontWeight = FontWeight.Bold,
               color = if (isFoundEntry) RoadColors.PinPurple else MaterialTheme.colorScheme.primary,
             )
@@ -1828,7 +1861,7 @@ private fun RoadAheadTimelineSection(
     }
     Text(
       text = footerParts.joinToString(" · "),
-      fontSize = 11.sp,
+      fontSize = 13.sp,
       fontWeight = FontWeight.Medium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(top = 2.dp, bottom = 4.dp).testTag("timeline_footer"),
@@ -2006,7 +2039,7 @@ private fun OffRoadEmptyRow(
             ) {
               Text(
                 text = stringResource(R.string.action_retry),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
               )
             }
@@ -2042,7 +2075,7 @@ private fun OffRoadEmptyRow(
 }
 
 @Composable
-private fun HeaderRoadNameSlot(
+internal fun HeaderRoadNameSlot(
   uiState: RoadHudUiState,
   displayRoadCandidate: com.example.data.model.RoadCandidate?,
   maxArabicFontSize: androidx.compose.ui.unit.TextUnit,
@@ -2051,6 +2084,7 @@ private fun HeaderRoadNameSlot(
   minEnglishFontSize: androidx.compose.ui.unit.TextUnit,
   onOpenInspectorSpots: () -> Unit = {},
   modifier: Modifier = Modifier,
+  inline: Boolean = false,
 ) {
   val offRoad = uiState.offRoadState
   val tileHint = uiState.tileFallbackRoad
@@ -2062,7 +2096,8 @@ private fun HeaderRoadNameSlot(
 
   when {
     displayRoadCandidate != null && displayRoadCandidate.name.hasAny -> {
-      AutoShrinkBilingualNameStack(
+      HeaderNameView(
+        inline = inline,
         name = displayRoadCandidate.name,
         fallbackText = classFallback,
         maxArabicFontSize = maxArabicFontSize,
@@ -2082,7 +2117,8 @@ private fun HeaderRoadNameSlot(
         }
       Box(modifier = modifier.alpha(0.56f).testTag("header_road_name_slot")) {
         if (preservedName != null) {
-          AutoShrinkBilingualNameStack(
+          HeaderNameView(
+        inline = inline,
             name = preservedName,
             fallbackText = stringResource(R.string.off_road_header_dash),
             maxArabicFontSize = maxArabicFontSize,
@@ -2102,7 +2138,8 @@ private fun HeaderRoadNameSlot(
       }
     }
     tileHint != null && tileHint.name.hasAny -> {
-      AutoShrinkBilingualNameStack(
+      HeaderNameView(
+        inline = inline,
         name = tileHint.name,
         fallbackText = classFallback,
         maxArabicFontSize = maxArabicFontSize,
@@ -2115,7 +2152,8 @@ private fun HeaderRoadNameSlot(
     lastConfirmed != null && lastConfirmed.hasAny -> {
       val staleAlpha = if (uiState.isDataStaleOver10s) 0.56f else 1f
       Box(modifier = modifier.alpha(staleAlpha).testTag("header_road_name_slot")) {
-        AutoShrinkBilingualNameStack(
+        HeaderNameView(
+        inline = inline,
           name = lastConfirmed,
           fallbackText = classFallback,
           maxArabicFontSize = maxArabicFontSize,
@@ -2126,7 +2164,8 @@ private fun HeaderRoadNameSlot(
       }
     }
     displayRoadCandidate != null || uiState.hasConfirmedGraphData -> {
-      AutoShrinkBilingualNameStack(
+      HeaderNameView(
+        inline = inline,
         name = null,
         fallbackText = classFallback,
         maxArabicFontSize = maxArabicFontSize,
@@ -2156,7 +2195,7 @@ private fun HeaderRoadNameSlot(
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
           maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
+          overflow = TextOverflow.Clip,
           modifier = Modifier.fillMaxWidth().innerPressScale(promptInteraction),
         )
       }
@@ -2181,6 +2220,44 @@ private fun HeaderRoadNameSlot(
       )
     }
   }
+}
+
+/** Fix Pass 4: header shows ONE line "<EN> · <AR>" (min 16sp, wraps to 2 lines, never ellipsis). */
+@Composable
+private fun HeaderNameView(
+  inline: Boolean,
+  name: BilingualName?,
+  fallbackText: String,
+  maxArabicFontSize: androidx.compose.ui.unit.TextUnit,
+  minArabicFontSize: androidx.compose.ui.unit.TextUnit,
+  maxEnglishFontSize: androidx.compose.ui.unit.TextUnit,
+  minEnglishFontSize: androidx.compose.ui.unit.TextUnit,
+  modifier: Modifier = Modifier,
+) {
+  if (!inline) {
+    AutoShrinkBilingualNameStack(
+      name = name,
+      fallbackText = fallbackText,
+      maxArabicFontSize = maxArabicFontSize,
+      minArabicFontSize = minArabicFontSize,
+      maxEnglishFontSize = maxEnglishFontSize,
+      minEnglishFontSize = minEnglishFontSize,
+      modifier = modifier,
+    )
+    return
+  }
+  val text = if (name != null && name.hasAny) inlineBilingualName(name, LocalNameOrder.current) else fallbackText
+  Text(
+    text = text,
+    fontSize = 17.sp,
+    lineHeight = 20.sp,
+    fontWeight = FontWeight.Bold,
+    color = Color.White,
+    maxLines = 2,
+    softWrap = true,
+    overflow = TextOverflow.Clip,
+    modifier = modifier.testTag("hud_road_name_line"),
+  )
 }
 
 @Composable
@@ -2309,11 +2386,11 @@ private fun PortraitOffRoadCandidateRow(
                 .background(badgeColor)
                 .padding(horizontal = 6.dp, vertical = 1.dp),
           ) {
-            Text(text = candidate.badgeId, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(text = candidate.badgeId, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
           }
           Text(
             text = sideText,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -2322,14 +2399,14 @@ private fun PortraitOffRoadCandidateRow(
               name = candidate.candidate.name,
               fallbackText = unnamedRoadWithClassText(candidate.candidate.way.tags.highway),
               arabicFontSize = 14.sp,
-              englishFontSize = 12.sp,
+              englishFontSize = 13.sp,
               maxLinesPerScript = 2,
             )
           }
         }
         Text(
           text = distLabel,
-          fontSize = 11.sp,
+          fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
           maxLines = 2,
@@ -2384,7 +2461,7 @@ private fun DirectionChoiceCardRow(
         )
         Text(
           text = stringResource(R.string.offroad_direction_features_format, group.features.size),
-          fontSize = 11.sp,
+          fontSize = 13.sp,
           color = MaterialTheme.colorScheme.primary,
           fontWeight = FontWeight.SemiBold,
           maxLines = 1,
@@ -2447,7 +2524,7 @@ private fun SmallCardActionChip(
           Text(
             text = label,
             color = fg,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
           )
@@ -2601,7 +2678,7 @@ private fun PortraitBranchRow(
                 .background(badgeColor)
                 .padding(horizontal = 5.dp, vertical = 1.dp),
           ) {
-            Text(text = branch.badgeId, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(text = branch.badgeId, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
           }
           Icon(
             imageVector = classIcon,
@@ -2611,7 +2688,7 @@ private fun PortraitBranchRow(
           )
           Text(
             text = dirLabel,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -2620,7 +2697,7 @@ private fun PortraitBranchRow(
               name = branch.name,
               fallbackText = stringResource(R.string.unnamed_branch),
               arabicFontSize = 14.sp,
-              englishFontSize = 12.sp,
+              englishFontSize = 13.sp,
               maxLinesPerScript = 2,
             )
           }
@@ -2641,7 +2718,7 @@ private fun PortraitBranchRow(
             }
           Text(
             text = joinText,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -2651,7 +2728,7 @@ private fun PortraitBranchRow(
             branch.name.primaryText ?: branch.name.ref ?: unnamedRoadWithClassText(branch.osmTags.highway)
           Text(
             text = stringResource(R.string.merge_into_format, isolateRefsForBidi(targetName)),
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -2659,7 +2736,7 @@ private fun PortraitBranchRow(
         } else if (parentType == FeatureType.STAGGERED_JUNCTION && staggerOffsetMeters != null && branch.badgeId == "1A") {
           Text(
             text = stringResource(R.string.staggered_offset_format, formatRoadDistance(staggerOffsetMeters, unitSystem)),
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -2667,7 +2744,7 @@ private fun PortraitBranchRow(
         } else if (parentType == FeatureType.MEDIAN_OPENING) {
           Text(
             text = stringResource(R.string.median_opening_subtitle),
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -2679,7 +2756,7 @@ private fun PortraitBranchRow(
             else stringResource(R.string.frontage_road_right)
           Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -2695,7 +2772,7 @@ private fun PortraitBranchRow(
             }
           Text(
             text = leadsText,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
           )
@@ -2717,7 +2794,7 @@ private fun PortraitBranchRow(
             horizontalArrangement = Arrangement.spacedBy(3.dp),
           ) {
             Icon(imageVector = statusIcon, contentDescription = statusWord, tint = statusFg, modifier = Modifier.size(11.dp))
-            Text(text = statusWord, color = statusFg, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(text = statusWord, color = statusFg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
           }
           if (branch.status == BranchStatus.BLOCKED) {
             Text(
@@ -2725,7 +2802,7 @@ private fun PortraitBranchRow(
                 if (isRoadWorksBranch) stringResource(R.string.branch_blocked_road_works)
                 else stringResource(R.string.branch_blocked_reason),
               color = roadColors.blockedText,
-              fontSize = 10.sp,
+              fontSize = 13.sp,
               fontWeight = FontWeight.Medium,
               maxLines = 2,
             )
@@ -2742,7 +2819,7 @@ private fun PortraitBranchRow(
               Text(
                 text = stringResource(R.string.found_match_badge),
                 color = Color.White,
-                fontSize = 10.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
               )
             }
@@ -2759,7 +2836,7 @@ private fun PortraitBranchRow(
               Text(
                 text = stringResource(R.string.sim_branch_selected),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontSize = 10.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
               )
             }
@@ -2864,7 +2941,7 @@ private fun NonBranchingDetailRow(
       if (subtitle != null && BilingualName.fromOsmTags(feature.osmTags).hasAny) {
         Text(
           text = subtitle,
-          fontSize = 12.sp,
+          fontSize = 13.sp,
           fontWeight = FontWeight.Medium,
           color = if (feature.type == FeatureType.ROAD_WORKS) roadColors.blockedText else MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
@@ -3035,7 +3112,7 @@ private fun InlineStatusChip(
           horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
           Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(13.dp))
-          Text(text = label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+          Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
       }
     } else {
@@ -3050,7 +3127,7 @@ private fun InlineStatusChip(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
       ) {
         Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(13.dp))
-        Text(text = label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
       }
     }
   }
@@ -3217,7 +3294,7 @@ private fun CompactSegmentBtn(
     ) {
       Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(15.dp))
       Spacer(modifier = Modifier.width(3.dp))
-      Text(text = label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+      Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
   }
 }

@@ -70,12 +70,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -389,7 +393,121 @@ object RoadLadderBuilder {
     }
     return leftCount to rightCount
   }
+
+  /** Rows closer than this (and not the matched road itself) become small side marks only. */
+  const val SIDE_MARK_MAX_METERS = 8.0
+
+  /**
+   * Display ladder (Fix Pass 4 / F):
+   * - row distance = true signed along-road distance; rows < 0 (passed) are dropped, never clamped to 0
+   * - rows in [0, 8 m) that are not the matched road go to [LadderBuildResult.sideMarks], never first row
+   * - a slow-road stretch alongside (start behind, end ahead) = ONE row per side, positioned by END distance
+   * - sorted ascending; first row = nearest upcoming street
+   */
+  fun buildLadder(
+    features: List<RoadFeature>,
+    timelineEntries: List<AheadTimelineEntry>,
+    selectedFeatureIndex: Int,
+    ladderOrder: LadderOrder,
+    horizonStoppedAtUnloadedBorder: Boolean = false,
+  ): LadderBuildResult {
+    val raw =
+      buildRows(
+        features = features,
+        timelineEntries = timelineEntries,
+        selectedFeatureIndex = selectedFeatureIndex,
+        ladderOrder = LadderOrder.NEAREST_AT_TOP,
+        horizonStoppedAtUnloadedBorder = horizonStoppedAtUnloadedBorder,
+      )
+    val kept = ArrayList<RoadLadderRow>(raw.size)
+    val sideMarks = ArrayList<RoadLadderRow>()
+    var droppedPassed = 0
+    var loadingRow: RoadLadderRow? = null
+    // side -> slow stretch row already kept (one row per side)
+    val slowBySide = HashMap<String, Int>()
+
+    for (row in raw) {
+      if (row.isLoadingContinues) {
+        loadingRow = row
+        continue
+      }
+      var r = row
+      val end = r.slowRoadEndDistMeters
+      if (r.isSlowRoadStretch && end != null && end > r.distanceMeters && r.distanceMeters < SIDE_MARK_MAX_METERS) {
+        // Alongside the user: position by END distance.
+        if (end < 0.0) {
+          droppedPassed++
+          continue
+        }
+        r = r.copy(distanceMeters = end)
+      }
+      if (r.distanceMeters < 0.0) {
+        droppedPassed++
+        continue
+      }
+      if (r.isSlowRoadStretch) {
+        val sideKey =
+          when {
+            r.leftBranches.isNotEmpty() -> "L"
+            r.rightBranches.isNotEmpty() -> "R"
+            else -> "C"
+          }
+        val existingIdx = slowBySide[sideKey]
+        if (existingIdx != null) {
+          val existing = kept[existingIdx]
+          if (r.distanceMeters < existing.distanceMeters) kept[existingIdx] = r
+          continue
+        }
+        slowBySide[sideKey] = kept.size
+        kept += r
+        continue
+      }
+      val isMatchedRoad = r.continuesAsName != null && r.leftBranches.isEmpty() && r.rightBranches.isEmpty()
+      if (r.distanceMeters < SIDE_MARK_MAX_METERS && !isMatchedRoad) {
+        sideMarks += r
+        continue
+      }
+      kept += r
+    }
+
+    val sortedAsc =
+      kept.sortedWith(
+        compareBy<RoadLadderRow> { it.distanceMeters }
+          .thenBy { it.featureIndex ?: Int.MAX_VALUE }
+          .thenBy { it.id },
+      )
+    val nearestId = sortedAsc.firstOrNull()?.id
+    val withSelection = sortedAsc.map { it.copy(isSelected = it.id == nearestId) }
+    val withLoading = if (loadingRow != null) withSelection + loadingRow else withSelection
+    val ordered =
+      when (ladderOrder) {
+        LadderOrder.NEAREST_AT_BOTTOM -> withLoading.asReversed()
+        LadderOrder.NEAREST_AT_TOP -> withLoading
+      }
+    return LadderBuildResult(
+      rows = ordered,
+      sideMarks = sideMarks,
+      droppedPassed = droppedPassed,
+    )
+  }
+
+  fun healthLine(result: LadderBuildResult): String {
+    val first = result.rows.filterNot { it.isLoadingContinues }.minByOrNull { it.distanceMeters }
+    val firstName =
+      first?.let { r ->
+        (r.centerName ?: r.leftBranches.firstOrNull()?.name ?: r.rightBranches.firstOrNull()?.name)?.primaryText
+      } ?: "-"
+    val firstDist = first?.distanceMeters?.let { "${it.toInt()}" } ?: "-"
+    val rowCount = result.rows.count { !it.isLoadingContinues }
+    return "Ladder: first=$firstName @$firstDist, rows=$rowCount, dropped(passed)=${result.droppedPassed}, sideMarks=${result.sideMarks.size}"
+  }
 }
+
+data class LadderBuildResult(
+  val rows: List<RoadLadderRow>,
+  val sideMarks: List<RoadLadderRow>,
+  val droppedPassed: Int,
+)
 
 @Composable
 fun RoadLadderSection(
@@ -411,6 +529,8 @@ fun RoadLadderSection(
   onOpenWholeRoad: () -> Unit = onExpandRequest,
   isUpdatingState: Boolean = false,
   showLoadingSkeleton: Boolean = false,
+  visibleRowCount: Int = 2,
+  limitToVisibleRows: Boolean = true,
 ) {
   if (showLoadingSkeleton) {
     Box(modifier = modifier.fillMaxWidth().testTag("road_ladder_section")) {
@@ -419,9 +539,9 @@ fun RoadLadderSection(
     return
   }
 
-  val allRows =
+  val ladder =
     remember(features, timelineEntries, selectedFeatureIndex, ladderOrder, horizonStoppedAtUnloadedBorder) {
-      RoadLadderBuilder.buildRows(
+      RoadLadderBuilder.buildLadder(
         features = features,
         timelineEntries = timelineEntries,
         selectedFeatureIndex = selectedFeatureIndex,
@@ -429,36 +549,45 @@ fun RoadLadderSection(
         horizonStoppedAtUnloadedBorder = horizonStoppedAtUnloadedBorder,
       )
     }
+  val allRows = ladder.rows
 
   if (allRows.isEmpty()) return
 
   val nearestRowId = remember(allRows) {
     allRows.filterNot { it.isLoadingContinues }.minByOrNull { it.distanceMeters }?.id
   }
-  val metrics = remember(textSize, isLandscape, windowWidthDp) {
-    resolveLadderMetrics(
-      textSize = textSize,
-      isLandscape = isLandscape,
-      windowWidthDp = windowWidthDp,
-    )
-  }
   val listState = rememberLazyListState()
+  val anchorIndex = if (ladderOrder == LadderOrder.NEAREST_AT_BOTTOM) allRows.lastIndex else 0
 
-  LaunchedEffect(nearestRowId, ladderOrder, allRows.size) {
-    if (allRows.isNotEmpty()) {
-      val targetIndex =
-        if (ladderOrder == LadderOrder.NEAREST_AT_BOTTOM) {
-          (allRows.lastIndex - 3).coerceAtLeast(0)
-        } else {
-          0
-        }
-      listState.scrollToItem(targetIndex)
+  // Anchor to the nearest row on every update unless the user is scrolling; auto-reset after 5 s idle.
+  var lastUserScrollAtMs by remember { mutableLongStateOf(0L) }
+  val userScrolling = listState.isScrollInProgress
+  LaunchedEffect(userScrolling) {
+    if (userScrolling) lastUserScrollAtMs = System.currentTimeMillis()
+  }
+  LaunchedEffect(nearestRowId, allRows.size, ladderOrder) {
+    val idleMs = System.currentTimeMillis() - lastUserScrollAtMs
+    if (!listState.isScrollInProgress && (lastUserScrollAtMs == 0L || idleMs >= 5_000L)) {
+      listState.scrollToItem(anchorIndex)
+    }
+  }
+  LaunchedEffect(lastUserScrollAtMs) {
+    if (lastUserScrollAtMs != 0L) {
+      kotlinx.coroutines.delay(5_000L)
+      if (!listState.isScrollInProgress) {
+        listState.animateScrollToItem(anchorIndex)
+        lastUserScrollAtMs = 0L
+      }
     }
   }
 
+  val nameSp = if (isLandscape || windowWidthDp >= 800) 17f else 16f
+  val rowSpacing = 0.dp
+  val visibleCount = visibleRowCount.coerceAtLeast(1)
+
   Column(
-    modifier = modifier.fillMaxWidth().padding(horizontal = if (compactMode) 0.dp else 8.dp).testTag("road_ladder_section"),
-    verticalArrangement = Arrangement.spacedBy(if (compactMode) 4.dp else 6.dp),
+    modifier = modifier.fillMaxWidth().padding(horizontal = if (compactMode) 0.dp else 6.dp).testTag("road_ladder_section"),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     if (isDividedRoad && !compactMode) {
       LadderDividedRoadBanner(
@@ -479,35 +608,32 @@ fun RoadLadderSection(
       )
     }
 
+    val listHeightMod =
+      if (limitToVisibleRows && compactMode) Modifier.heightIn(max = (COMPACT_ROW_MAX_HEIGHT_DP * visibleCount).dp)
+      else Modifier
     LazyColumn(
       state = listState,
-      modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("road_ladder_list"),
-      verticalArrangement = Arrangement.spacedBy(if (compactMode) 4.dp else 6.dp),
+      modifier = Modifier.fillMaxWidth().then(listHeightMod).weight(1f, fill = false).testTag("road_ladder_list"),
+      verticalArrangement = Arrangement.spacedBy(rowSpacing),
       reverseLayout = false,
     ) {
       itemsIndexed(allRows, key = { _, row -> row.id }) { rowIndex, row ->
-        AnimatedVisibility(
-          visible = true,
-          enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-          exit = fadeOut(tween(150)),
-        ) {
-          RoadLadderRowItem(
-            row = row,
-            rowIndex = rowIndex,
-            isNearest = row.id == nearestRowId,
-            unitSystem = unitSystem,
-            metrics = metrics,
-            nameOrder = nameOrder,
-            isLandscape = isLandscape,
-            compactMode = compactMode,
-            onClick = {
-              row.featureIndex?.let { idx ->
-                TouchTelemetry.recordControlHandled("ladder_row_${row.id}")
-                onSelectFeature(idx)
-              }
-            },
-          )
+        if (rowIndex > 0) {
+          HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
         }
+        CompactLadderRowItem(
+          row = row,
+          isNearest = row.id == nearestRowId,
+          unitSystem = unitSystem,
+          nameOrder = nameOrder,
+          nameSp = nameSp,
+          onClick = {
+            row.featureIndex?.let { idx ->
+              TouchTelemetry.recordControlHandled("ladder_row_${row.id}")
+              onSelectFeature(idx)
+            }
+          },
+        )
       }
     }
 
@@ -516,6 +642,142 @@ fun RoadLadderSection(
         pointingDown = true,
         modifier = Modifier.fillMaxWidth(),
       )
+    }
+  }
+}
+
+const val COMPACT_ROW_MAX_HEIGHT_DP = 44
+const val WHOLE_ROAD_SHEET_IDLE_MS = 6_000L
+
+/** "EN · AR" on one line (wraps instead of ellipsis). Unnamed -> bilingual fallback. */
+fun inlineBilingualName(name: BilingualName?, nameOrder: NameOrder = NameOrder.ENGLISH_FIRST): String {
+  if (name == null || !name.hasAny) return UNNAMED_STREET_BILINGUAL
+  val (first, second) = resolveDisplayLines(name, nameOrder)
+  return listOfNotNull(first, second).joinToString(" · ").ifBlank { UNNAMED_STREET_BILINGUAL }
+}
+
+const val UNNAMED_STREET_BILINGUAL = "Unnamed street · شارع بلا اسم"
+
+private fun rowPrimaryBranch(row: RoadLadderRow): Pair<RoadLadderBranch?, RelativeDirection> =
+  when {
+    row.leftBranches.isNotEmpty() -> row.leftBranches.first() to RelativeDirection.LEFT
+    row.rightBranches.isNotEmpty() -> row.rightBranches.first() to RelativeDirection.RIGHT
+    else -> row.aheadBranch to RelativeDirection.AHEAD
+  }
+
+/**
+ * One compact line: [distance] [turn icon] [EN · AR] [small trailing tag]. Height ~<= 44dp, no card.
+ * A junction with several streets lists each one on its own sub-line (never "+N").
+ */
+@Composable
+private fun CompactLadderRowItem(
+  row: RoadLadderRow,
+  isNearest: Boolean,
+  unitSystem: UnitSystem,
+  nameOrder: NameOrder,
+  nameSp: Float,
+  onClick: () -> Unit,
+) {
+  val roadColors = LocalRoadColors.current
+  if (row.isLoadingContinues) {
+    Row(
+      modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 6.dp).testTag("ladder_loading_row"),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+      Text(
+        text = stringResource(R.string.ladder_continues_loading),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+      )
+    }
+    return
+  }
+
+  val accent = MaterialTheme.colorScheme.primary
+  val (branch, dir) = rowPrimaryBranch(row)
+  val textColor = Color.White
+  val distColor = if (isNearest) accent else Color.White
+  val blockedLabel = stringResource(R.string.branch_blocked)
+  // Every street of the junction is listed (left, ahead, right) -- never "+N", never ellipsis.
+  val subLines: List<Triple<ImageVector, String, Boolean>> =
+    if (row.isSlowRoadStretch) {
+      val sideLabel =
+        if (dir == RelativeDirection.LEFT) stringResource(R.string.ladder_slow_road_left)
+        else stringResource(R.string.ladder_slow_road_right)
+      listOf(
+        Triple(
+          Icons.AutoMirrored.Filled.MergeType,
+          stringResource(R.string.ladder_slow_road_ends_in, sideLabel, formatRoadDistance(row.distanceMeters, unitSystem)),
+          false,
+        ),
+      )
+    } else if (branch == null) {
+      listOf(Triple(ladderTypeIcon(row.featureType), inlineBilingualName(row.centerName, nameOrder), false))
+    } else {
+      buildList {
+        row.leftBranches.forEach { add(Triple(Icons.Default.TurnLeft, inlineBilingualName(it.name, nameOrder), it.status == BranchStatus.BLOCKED)) }
+        row.aheadBranch?.let { add(Triple(Icons.Default.Navigation, inlineBilingualName(it.name, nameOrder), it.status == BranchStatus.BLOCKED)) }
+        row.rightBranches.forEach { add(Triple(Icons.Default.TurnRight, inlineBilingualName(it.name, nameOrder), it.status == BranchStatus.BLOCKED)) }
+      }
+    }
+
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .heightIn(min = 40.dp)
+        .then(if (isNearest) Modifier.background(accent.copy(alpha = 0.14f), RoundedCornerShape(8.dp)) else Modifier)
+        .then(if (row.featureIndex != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(horizontal = 6.dp, vertical = 3.dp)
+        .testTag("ladder_row_${row.id}"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = formatRoadDistance(row.distanceMeters, unitSystem),
+      fontSize = 18.sp,
+      lineHeight = 20.sp,
+      fontWeight = FontWeight.Bold,
+      color = distColor,
+      maxLines = 1,
+      softWrap = false,
+      modifier = Modifier.widthIn(min = 58.dp),
+    )
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      subLines.forEach { (icon, text, blocked) ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (blocked) roadColors.blockedText else textColor,
+            modifier = Modifier.size(22.dp),
+          )
+          Text(
+            text = text,
+            fontSize = nameSp.sp,
+            lineHeight = (nameSp + 3f).sp,
+            fontWeight = if (isNearest) FontWeight.Bold else FontWeight.SemiBold,
+            color = textColor,
+            softWrap = true,
+            overflow = TextOverflow.Clip,
+            style = TextStyle(lineBreak = LineBreak.Simple),
+            modifier = Modifier.weight(1f),
+          )
+          if (blocked) {
+            Text(
+              text = blockedLabel,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Bold,
+              color = roadColors.blockedText,
+              maxLines = 1,
+              softWrap = false,
+            )
+          }
+        }
+      }
     }
   }
 }
@@ -545,13 +807,13 @@ fun WholeRoadSheet(
   val isDark = LocalGlassConfig.current.isDark
   val rowsAsc =
     remember(features, timelineEntries, selectedFeatureIndex, horizonStoppedAtUnloadedBorder) {
-      RoadLadderBuilder.buildRows(
+      RoadLadderBuilder.buildLadder(
         features = features,
         timelineEntries = timelineEntries,
         selectedFeatureIndex = selectedFeatureIndex,
         ladderOrder = LadderOrder.NEAREST_AT_TOP,
         horizonStoppedAtUnloadedBorder = horizonStoppedAtUnloadedBorder,
-      )
+      ).rows
     }
   val (leftCount, rightCount) = remember(rowsAsc) { RoadLadderBuilder.countLeftRight(rowsAsc) }
   val nearestRowId = remember(rowsAsc) {
@@ -571,30 +833,46 @@ fun WholeRoadSheet(
   val primaryTextColor = if (isDark) Color.White else Color(0xFF0F172A)
   val secondaryTextColor = if (isDark) Color(0xFFD5DCE6) else Color(0xFF334155)
 
-  Box(
+  // Fix Pass 4 / C: pull-down sheet up to 60% of the screen, auto-collapses after 6 s idle.
+  var lastInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+  LaunchedEffect(lastInteractionMs) {
+    kotlinx.coroutines.delay(WHOLE_ROAD_SHEET_IDLE_MS)
+    onDismiss()
+  }
+  BoxWithConstraints(
     modifier =
       modifier
         .fillMaxSize()
-        .background(Color.Black.copy(alpha = 0.56f))
+        .background(Color.Black.copy(alpha = 0.40f))
         .clickable(onClick = onDismiss),
-    contentAlignment = Alignment.Center,
+    contentAlignment = Alignment.TopCenter,
   ) {
+    val sheetMaxH = maxHeight * 0.60f
     Surface(
-      shape = RoundedCornerShape(24.dp),
+      shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
       color = surfaceColor,
       tonalElevation = 8.dp,
       modifier =
         Modifier
           .windowInsetsPadding(WindowInsets.safeDrawing)
-          .padding(12.dp)
+          .padding(horizontal = 8.dp)
           .widthIn(max = 840.dp)
-          .fillMaxSize()
+          .fillMaxWidth()
+          .heightIn(max = sheetMaxH)
+          .pointerInput(Unit) {
+            awaitPointerEventScope {
+              while (true) {
+                awaitPointerEvent(PointerEventPass.Initial)
+                lastInteractionMs = System.currentTimeMillis()
+              }
+            }
+          }
           .clickable(enabled = false, onClick = {})
           .testTag("whole_road_sheet"),
     ) {
       Column(
-        modifier = Modifier.fillMaxSize().padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         // Header: Title + Left/Right counts + Close button
         Row(
@@ -708,7 +986,7 @@ fun WholeRoadSheet(
 
         if (rowsAsc.isEmpty()) {
           Box(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
             contentAlignment = Alignment.Center,
           ) {
             Text(
@@ -721,7 +999,7 @@ fun WholeRoadSheet(
           }
         } else {
           LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f).testTag("whole_road_list"),
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("whole_road_list"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             itemsIndexed(rowsAsc, key = { _, row -> "wr_${row.id}" }) { index, row ->
@@ -825,7 +1103,7 @@ private fun LadderUpdatingBanner(modifier: Modifier = Modifier) {
     Text(
       text = stringResource(R.string.ladder_updating),
       color = roadColors.unverifiedText,
-      fontSize = 12.sp,
+      fontSize = 13.sp,
       fontWeight = FontWeight.Bold,
       maxLines = 1,
     )
@@ -857,8 +1135,8 @@ private fun LadderYouHereThinLine(
       Text(
         text = stringResource(R.string.ladder_you_are_here),
         color = accent,
-        fontSize = 12.sp,
-        lineHeight = 14.sp,
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
       )
@@ -1027,8 +1305,8 @@ private fun RoadLadderRowItem(
           if (moveTypeUnderDistance) {
             Text(
               text = typeTitle,
-              fontSize = 12.sp,
-              lineHeight = 14.sp,
+              fontSize = 13.sp,
+              lineHeight = 16.sp,
               fontWeight = FontWeight.Medium,
               color = secondaryTextColor,
               maxLines = 2,
@@ -1274,8 +1552,8 @@ private fun VerticalBranchNameBlock(
       if (metaPrefix.isNotEmpty()) {
         Text(
           text = metaPrefix,
-          fontSize = 12.sp,
-          lineHeight = 14.sp,
+          fontSize = 13.sp,
+          lineHeight = 16.sp,
           fontWeight = FontWeight.Medium,
           color = secondaryColor,
           maxLines = 1,
@@ -1284,14 +1562,14 @@ private fun VerticalBranchNameBlock(
         )
         Text(
           text = "·",
-          fontSize = 12.sp,
+          fontSize = 13.sp,
           color = secondaryColor,
         )
       }
       Text(
         text = statusWord,
-        fontSize = 12.sp,
-        lineHeight = 14.sp,
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Bold,
         color = statusTint,
         maxLines = 1,
@@ -1377,19 +1655,19 @@ private fun CenterEventNameBlock(
       if (showTypeLabel) {
         Text(
           text = typeTitle,
-          fontSize = 12.sp,
-          lineHeight = 14.sp,
+          fontSize = 13.sp,
+          lineHeight = 16.sp,
           fontWeight = FontWeight.Medium,
           color = secondaryColor,
           maxLines = 1,
           overflow = TextOverflow.Clip,
         )
-        Text(text = "·", fontSize = 12.sp, color = secondaryColor)
+        Text(text = "·", fontSize = 13.sp, color = secondaryColor)
       }
       Text(
         text = statusText,
-        fontSize = 12.sp,
-        lineHeight = 14.sp,
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Bold,
         color = statusColor,
         maxLines = 1,

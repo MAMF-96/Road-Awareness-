@@ -159,6 +159,8 @@ fun SettingsBottomSheet(
   onToggleShowMinorJunctions: (Boolean) -> Unit = {},
   onToggleLandmarksAhead: (Boolean) -> Unit = {},
   onSelectLadderOrder: (LadderOrder) -> Unit = {},
+  onSelectStreetDisplay: (com.example.data.model.StreetDisplayMode) -> Unit = {},
+  onSetShowSchematic: (Boolean) -> Unit = {},
   onToggleChaseCamera: (Boolean) -> Unit = {},
   onSelectChaseCameraDistance: (ChaseCameraDistance) -> Unit = {},
   onOpenTuneCamera: () -> Unit = {},
@@ -517,6 +519,63 @@ fun SettingsBottomSheet(
         }
 
         Text(
+          text = stringResource(R.string.settings_street_display),
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          val sdm = uiState.settings.streetDisplayMode
+          ThemeOptionChip(
+            label = stringResource(R.string.street_display_map_labels),
+            selected = sdm == com.example.data.model.StreetDisplayMode.MAP_LABELS,
+            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.MAP_LABELS) },
+            modifier = Modifier.weight(1f).testTag("street_display_map"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.street_display_ladder),
+            selected = sdm == com.example.data.model.StreetDisplayMode.LADDER,
+            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.LADDER) },
+            modifier = Modifier.weight(1f).testTag("street_display_ladder"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.street_display_both),
+            selected = sdm == com.example.data.model.StreetDisplayMode.BOTH,
+            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.BOTH) },
+            modifier = Modifier.weight(1f).testTag("street_display_both"),
+          )
+        }
+
+        Text(
+          text = stringResource(R.string.settings_show_schematic),
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          val cfg = LocalConfiguration.current
+          val schematicOn = uiState.settings.showSchematic(isLandscape = cfg.screenWidthDp > cfg.screenHeightDp)
+          ThemeOptionChip(
+            label = stringResource(R.string.toggle_on),
+            selected = schematicOn,
+            onClick = { onSetShowSchematic(true) },
+            modifier = Modifier.weight(1f).testTag("show_schematic_on"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.toggle_off),
+            selected = !schematicOn,
+            onClick = { onSetShowSchematic(false) },
+            modifier = Modifier.weight(1f).testTag("show_schematic_off"),
+          )
+        }
+
+        Text(
           text = stringResource(R.string.ladder_order_label),
           fontSize = 14.sp,
           fontWeight = FontWeight.Medium,
@@ -836,7 +895,7 @@ private fun CompactDebugSwitchRow(
   ) {
     Text(
       text = label,
-      fontSize = 12.sp,
+      fontSize = 13.sp,
       fontWeight = FontWeight.Medium,
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.weight(1f).padding(end = 8.dp),
@@ -1661,6 +1720,17 @@ fun GraphInspectorBottomSheet(
                     if (health.consecutiveNoCorridor >= 3) roadColors.unverifiedText
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Fix Pass 4 / I: ladder, merge, label and horizon health
+                fixPass4HealthLines(uiState).forEach { line ->
+                  Text(
+                    text = line,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("inspector_fp4_health"),
+                  )
+                }
                 if (uiState.unnamedLabelAudits.isNotEmpty()) {
                   Text(
                     text = "Unnamed <=25m label audit (${uiState.unnamedLabelAudits.size}):",
@@ -3757,6 +3827,7 @@ internal fun buildInspectorPlainText(uiState: RoadHudUiState): String {
   )
   val ahSteps = if (ah.stepTimingsMs.isEmpty()) "none" else ah.stepTimingsMs.entries.joinToString(" ") { "${it.key}=${it.value}ms" }
   lines += "steps: $ahSteps budgetHit=${ah.budgetHitStep ?: "none"} noCorridorSeq=${ah.consecutiveNoCorridor} kept=${ah.trackerKept} add=${ah.trackerAdded} drop=${ah.trackerDropped}(${ah.trackerDropReason})"
+  lines += fixPass4HealthLines(uiState)
   uiState.unnamedLabelAudits.take(3).forEach { audit ->
     lines += "lbl25m: ${audit.toReportLine().take(108)}"
   }
@@ -4079,7 +4150,7 @@ private fun TuneSliderRow(
   ) {
     Text(
       text = label,
-      fontSize = 12.sp,
+      fontSize = 13.sp,
       fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.width(104.dp),
@@ -4099,7 +4170,7 @@ private fun TuneSliderRow(
     Text(
       text = valueText,
       fontFamily = FontFamily.Monospace,
-      fontSize = 12.sp,
+      fontSize = 13.sp,
       fontWeight = FontWeight.Bold,
       color = MaterialTheme.colorScheme.primary,
       modifier = Modifier.width(44.dp),
@@ -4107,3 +4178,24 @@ private fun TuneSliderRow(
   }
 }
 
+/** Fix Pass 4 / I: Details lines for ladder, merges, map labels, horizon and missing-street diagnostics. */
+internal fun fixPass4HealthLines(uiState: com.example.ui.RoadHudUiState): List<String> {
+  val ladder =
+    RoadLadderBuilder.buildLadder(
+      features = uiState.features,
+      timelineEntries = uiState.timelineEntries,
+      selectedFeatureIndex = uiState.selectedFeatureIndex,
+      ladderOrder = com.example.data.model.LadderOrder.NEAREST_AT_TOP,
+      horizonStoppedAtUnloadedBorder = uiState.horizonStoppedAtUnloadedBorder,
+    )
+  val required = minOf(uiState.lookaheadMeters, com.example.config.AppConfig.AHEAD_PREFETCH_MAX_M)
+  val ah = uiState.analysisHealth
+  return listOf(
+    RoadLadderBuilder.healthLine(ladder),
+    ah.mergedLine(),
+    com.example.domain.StreetLabelTelemetry.line(),
+    "Horizon: loaded=${uiState.loadedCorridorMeters.toInt()}/required=${required.toInt()}${if (uiState.isLoadingAhead) " (loading ahead)" else ""}",
+    "Unnamed streets kept: ${ah.unnamedKept}",
+    ah.excludedLine(),
+  )
+}

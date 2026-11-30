@@ -171,7 +171,7 @@ fun FloatingPinsButton(
       Text(
         text = "$pinCount",
         color = Color.White,
-        fontSize = 11.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
       )

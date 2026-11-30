@@ -119,18 +119,31 @@ class FeatureTracker {
         dropped++
       } else {
         tracked.signedDistanceMeters = newDist
-        tracked.feature = tracked.feature.copy(distanceMeters = newDist.coerceAtLeast(0.0))
+        // Keep the true signed along-road distance (no clamping to 0): the ladder drops
+        // passed rows (< 0) and the map labels fade them out after -25 m.
+        tracked.feature =
+          tracked.feature.copy(
+            distanceMeters = newDist,
+            rangeEndDistanceMeters = tracked.feature.rangeEndDistanceMeters?.minus(delta),
+          )
       }
     }
     val passIter = trackedPassBys.entries.iterator()
     while (passIter.hasNext()) {
       val tracked = passIter.next().value
       val newDist = tracked.signedDistanceMeters - delta
-      if (newDist < -25.0) {
+      // A slow-road stretch alongside stays until its END passes behind the user.
+      val newEnd = tracked.entry.slowRoadEndDistMeters?.minus(delta)
+      val effectiveDist = if (tracked.entry.isSlowRoadStretch && newEnd != null) maxOf(newDist, newEnd) else newDist
+      if (effectiveDist < -25.0) {
         passIter.remove()
       } else {
         tracked.signedDistanceMeters = newDist
-        tracked.entry = tracked.entry.copy(distanceMeters = newDist.coerceAtLeast(0.0))
+        tracked.entry =
+          tracked.entry.copy(
+            distanceMeters = newDist,
+            slowRoadEndDistMeters = newEnd,
+          )
       }
     }
     if (dropped > 0) {

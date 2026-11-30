@@ -640,7 +640,7 @@ class MasterFixPassAndChaseCameraTest {
         isMatchedToRoad = true,
         corridorWorldPoints = emptyList(),
       )
-    assertEquals(0.34, offPortraitLow.topRatio, 0.001)
+    assertEquals(0.40, offPortraitLow.topRatio, 0.001) // Fix Pass 4: marker ~30% from bottom
     assertEquals(32.0, offPortraitLow.tiltDeg, 0.001)
     assertEquals(16.8, offPortraitLow.zoom, 0.001)
     assertNull(offPortraitLow.pinMaxDistanceMeters)
@@ -658,7 +658,7 @@ class MasterFixPassAndChaseCameraTest {
         isMatchedToRoad = true,
         corridorWorldPoints = emptyList(),
       )
-    assertEquals(0.30, offLandMed.topRatio, 0.001)
+    assertEquals(0.40, offLandMed.topRatio, 0.001)
     assertEquals(16.3, offLandMed.zoom, 0.001)
 
     val offHigh =

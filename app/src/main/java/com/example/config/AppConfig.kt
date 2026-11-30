@@ -83,6 +83,8 @@ object AppConfig {
   const val DRIVING_MIN_LOOKAHEAD_M = 1_000.0
   const val DRIVING_DEFAULT_HORIZON_M = 3_000.0
   const val DRIVING_MAX_LOOKAHEAD_M = 5_000.0
+  /** Fix Pass 4: tiles are prefetched continuously along the traced path up to this distance. */
+  const val AHEAD_PREFETCH_MAX_M = 3_000.0
   const val DRIVING_CORRIDOR_WIDTH_M = 300.0
   const val WALKING_LOOKAHEAD_M = 1_000.0
   const val WALKING_CORRIDOR_WIDTH_M = 200.0

@@ -344,4 +344,22 @@
     <string name="whole_road_show_minor">Show minor</string>
     <string name="ladder_you_are_here">You are here</string>
     <string name="ladder_updating">Updating…</string>
+
+    <!-- Fix Pass 4 -->
+    <string name="ladder_slow_road_ends_in">%1$s — ends in %2$s</string>
+    <string name="settings_street_display">Street display</string>
+    <string name="settings_street_display_sub">Where street names are shown</string>
+    <string name="street_display_map_labels">Map labels</string>
+    <string name="street_display_ladder">Ladder panel</string>
+    <string name="street_display_both">Both</string>
+    <string name="settings_show_schematic">Show schematic</string>
+    <string name="settings_show_schematic_sub">Junction diagram strip under the header</string>
+    <string name="hud_next">Next</string>
+    <string name="hud_lr_counts">L %1$d · R %2$d</string>
+    <string name="hud_loading_ahead">Loading ahead…</string>
+    <string name="hud_open_ladder">Open street list</string>
+    <string name="map_label_slow_lane">Slow lane</string>
+    <string name="map_attribution_info">Map data attribution</string>
+    <string name="toggle_on">On</string>
+    <string name="toggle_off">Off</string>
 </resources>
