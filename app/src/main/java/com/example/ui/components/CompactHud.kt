@@ -160,7 +160,9 @@ internal fun CompactHudContent(
             side
           } else {
             val br = nextRow.leftBranches.firstOrNull() ?: nextRow.rightBranches.firstOrNull() ?: nextRow.aheadBranch
-            inlineBilingualName(br?.name?.takeIf { it.hasAny } ?: nextRow.centerName, nameOrder)
+            val title = if (br != null) inlineBilingualName(br.name.takeIf { it.hasAny } ?: nextRow.centerName, nameOrder) else ladderRowTitle(nextRow, nameOrder)
+            val note = ladderRowNote(nextRow, unit)
+            if (note != null) "$title · $note" else title
           },
         onClick = { nextRow.featureIndex?.let(onSelectFeature) },
       )

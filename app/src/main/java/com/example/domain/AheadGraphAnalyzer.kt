@@ -893,7 +893,13 @@ object AheadGraphAnalyzer {
                 source = currentWay.source,
                 ruleId = rId,
                 confidence = if (currentWay.source == GraphDataSource.TILES) 0.88 else 0.96,
-              )
+              ).let { feat ->
+                // Bridge / tunnel length along the travel direction (this way only; split ways may
+                // make it shorter, never longer). Used for "no exit for X m" in the ladder / HUD.
+                val spanPts = sliceWorldPath(currentWay, nextHop.nodeIndex, forward, takeBack = false, maxMeters = 5_000.0)
+                val spanLen = GeoMath.polylineLengthMeters(spanPts)
+                if (spanLen >= 20.0) feat.copy(rangeEndDistanceMeters = accumulatedDist + spanLen) else feat
+              }
           }
         }
       }

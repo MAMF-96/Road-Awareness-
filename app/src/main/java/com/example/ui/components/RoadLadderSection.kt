@@ -115,6 +115,7 @@ import com.example.ui.theme.NotoArabicFontFamily
 import com.example.ui.theme.RoadColors
 import com.example.ui.theme.RobotoFontFamily
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 data class RoadLadderBranch(
   val name: BilingualName,
@@ -142,6 +143,14 @@ data class RoadLadderRow(
   val forkMainName: BilingualName? = null,
   val isSlowRoadStretch: Boolean = false,
   val slowRoadEndDistMeters: Double? = null,
+  /** Bridge / tunnel: end of the span (signed along-road meters). */
+  val spanEndMeters: Double? = null,
+  /** Bridge / tunnel: true when no street leaves the road inside the span. */
+  val noExitInSpan: Boolean = false,
+  /** Bridge / tunnel: span reaches past the loaded data, so "no exit" is only known for the loaded part. */
+  val spanBeyondLoaded: Boolean = false,
+  /** Sharp curve / hairpin angle in degrees. */
+  val curveAngleDeg: Double? = null,
 )
 
 private data class LadderDisplayMetrics(
@@ -235,6 +244,17 @@ object RoadLadderBuilder {
 
       val isFrontage = displayType == FeatureType.FRONTAGE_ROAD
       val rowIdx = rows.size
+      val isSpan = displayType == FeatureType.BRIDGE || displayType == FeatureType.TUNNEL
+      val spanEnd = if (isSpan) feat.rangeEndDistanceMeters?.takeIf { it > feat.distanceMeters } else null
+      val farthestKnown = maxOf(features.maxOfOrNull { it.distanceMeters } ?: 0.0, timelineEntries.maxOfOrNull { it.distanceMeters } ?: 0.0)
+      val exitInSpan =
+        spanEnd != null &&
+          (
+            features.any { o -> o !== feat && o.distanceMeters > feat.distanceMeters && o.distanceMeters < spanEnd && o.branches.any { !it.isMainContinuation } } ||
+              timelineEntries.any { e ->
+                e.isPassByStreet && e.passByRelation == PassByRelation.DIRECT && e.distanceMeters > feat.distanceMeters && e.distanceMeters < spanEnd
+              }
+          )
       if (isFrontage) {
         frontageRowIndices += Triple(feat.distanceMeters, feat.frontageSide, rowIdx)
       }
@@ -255,6 +275,10 @@ object RoadLadderBuilder {
           forkMainName = feat.forkMainName,
           isSlowRoadStretch = isFrontage,
           slowRoadEndDistMeters = feat.rangeEndDistanceMeters,
+          spanEndMeters = spanEnd,
+          noExitInSpan = spanEnd != null && !exitInSpan,
+          spanBeyondLoaded = spanEnd != null && horizonStoppedAtUnloadedBorder && spanEnd > farthestKnown,
+          curveAngleDeg = feat.curveAngleDeg?.takeIf { displayType == FeatureType.SHARP_CURVE || displayType == FeatureType.HAIRPIN },
         )
     }
 
@@ -646,6 +670,28 @@ fun RoadLadderSection(
   }
 }
 
+/**
+ * Extra hint under a row: bridge / tunnel without exits, sharp curve angle.
+ * "No exit" is claimed only for the known span; past the loaded data it says so instead.
+ */
+@Composable
+internal fun ladderRowNote(row: RoadLadderRow, unitSystem: UnitSystem): String? {
+  val end = row.spanEndMeters
+  val angle = row.curveAngleDeg
+  return when {
+    end != null && row.noExitInSpan && row.spanBeyondLoaded -> stringResource(R.string.ladder_no_exit_loaded_range)
+    end != null && row.noExitInSpan ->
+      stringResource(R.string.ladder_no_exit_for, formatRoadDistance(end - row.distanceMeters.coerceAtLeast(0.0), unitSystem))
+    angle != null -> stringResource(R.string.ladder_curve_angle, angle.roundToInt())
+    else -> null
+  }
+}
+
+/** Title for a row without a branch: its own name, else the feature type (Bridge, Sharp curve, ...). */
+@Composable
+internal fun ladderRowTitle(row: RoadLadderRow, nameOrder: NameOrder): String =
+  if (row.centerName?.hasAny == true) inlineBilingualName(row.centerName, nameOrder) else featureTypeTitle(row.featureType)
+
 const val COMPACT_ROW_MAX_HEIGHT_DP = 44
 const val WHOLE_ROAD_SHEET_IDLE_MS = 6_000L
 
@@ -715,7 +761,7 @@ private fun CompactLadderRowItem(
         ),
       )
     } else if (branch == null) {
-      listOf(Triple(ladderTypeIcon(row.featureType), inlineBilingualName(row.centerName, nameOrder), false))
+      listOf(Triple(ladderTypeIcon(row.featureType), ladderRowTitle(row, nameOrder), false))
     } else {
       buildList {
         row.leftBranches.forEach { add(Triple(Icons.Default.TurnLeft, inlineBilingualName(it.name, nameOrder), it.status == BranchStatus.BLOCKED)) }
@@ -777,6 +823,16 @@ private fun CompactLadderRowItem(
             )
           }
         }
+      }
+      ladderRowNote(row, unitSystem)?.let { note ->
+        Text(
+          text = note,
+          fontSize = 13.sp,
+          lineHeight = 16.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = roadColors.unverifiedText,
+          modifier = Modifier.padding(start = 28.dp).testTag("ladder_row_note_${row.id}"),
+        )
       }
     }
   }
