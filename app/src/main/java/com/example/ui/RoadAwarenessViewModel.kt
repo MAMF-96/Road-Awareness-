@@ -211,6 +211,8 @@ data class RoadHudUiState(
   /** Online search failed (network / HTTP): shown instead of "No matching places". */
   val searchFailed: Boolean = false,
   val searchResults: List<SearchPlaceResult> = emptyList(),
+  /** [searchResults] come from the downloaded areas' offline index (online search failed or found nothing). */
+  val searchResultsOffline: Boolean = false,
   val localFoundResults: List<FoundRoadMatch> = emptyList(),
   val activeFoundRoad: FoundRoadMatch? = null,
   val isRoutingToFoundRoad: Boolean = false,
@@ -282,6 +284,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private val offlineRegions = com.example.data.offline.OfflineRegionManager.getInstance(application)
   private val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
   private val searchService: SearchService = NominatimSearchService()
+  private val offlineNameSearch by lazy {
+    com.example.data.offline.search.OfflineNameSearch(
+      com.example.data.offline.search.OfflineSearchDatabase.getInstance(application).dao()
+    )
+  }
   private val routingService: RoutingService = ValhallaRoutingService()
   private val settingsRepo = SettingsRepository(application)
   private val savedPinRepository = SavedPinRepository(db.savedPinDao())
@@ -1866,7 +1873,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val trimmed = query.trim()
     if (trimmed.isEmpty()) {
       searchJob?.cancel()
-      _uiState.update { it.copy(localFoundResults = emptyList(), searchResults = emptyList(), isSearchingPlaces = false, searchFailed = false) }
+      _uiState.update {
+        it.copy(localFoundResults = emptyList(), searchResults = emptyList(), searchResultsOffline = false, isSearchingPlaces = false, searchFailed = false)
+      }
       return
     }
     // Local index only while typing. Online (Nominatim) runs on the search key: its usage
@@ -1966,14 +1975,27 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           return@launch
         }
 
-        _uiState.update { it.copy(isSearchingPlaces = true, searchResults = emptyList(), localFoundResults = localHits) }
+        _uiState.update {
+          it.copy(isSearchingPlaces = true, searchResults = emptyList(), searchResultsOffline = false, localFoundResults = localHits)
+        }
         val result = searchService.searchPlaces(query, biasPoint, limit = 8)
-        if (result.isFailure) {
-          Log.w("SearchData", "Online search failed: ${result.exceptionOrNull()?.message}")
-          _uiState.update { it.copy(isSearchingPlaces = false, searchResults = emptyList(), searchFailed = true) }
+        if (result.isFailure) Log.w("SearchData", "Online search failed: ${result.exceptionOrNull()?.message}")
+        // Online failed or found nothing: names from the downloaded offline areas (no network; never throws).
+        val offline =
+          if (result.getOrNull().isNullOrEmpty()) offlineNameSearch.search(query, activeOrigin, limit = 8) else emptyList()
+        val choice = com.example.data.offline.search.OfflineNameSearch.chooseSearchResults(result, offline)
+        if (choice.offline || choice.failed) {
+          _uiState.update {
+            it.copy(
+              isSearchingPlaces = false,
+              searchResults = choice.results,
+              searchResultsOffline = choice.offline,
+              searchFailed = choice.failed,
+            )
+          }
           return@launch
         }
-        val places = result.getOrThrow()
+        val places = choice.results
         if (activeOrigin == null) {
           _uiState.update {
             it.copy(

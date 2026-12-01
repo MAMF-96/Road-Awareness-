@@ -904,6 +904,9 @@ class TileRoadGraphSource(
 
   fun deletePinnedTiles(keys: Collection<String>) = binaryCodec.deletePinned(keys)
 
+  /** Raw MVT bytes of a pinned tile (offline name index), or null. */
+  fun readPinnedRaw(tileKey: String): ByteArray? = binaryCodec.readPinnedRaw(tileKey)
+
   fun pinnedDiskStats(): TileBinaryCodec.DiskStats = binaryCodec.pinnedStats()
 
   /**
@@ -2014,7 +2017,7 @@ class TileRoadGraphSource(
       return classFamily(tc) == classFamily(lc)
     }
 
-    private fun classFamily(cls: String): String =
+    internal fun classFamily(cls: String): String =
       when (cls) {
         "motorway", "trunk" -> "express"
         "primary", "secondary", "tertiary" -> "arterial"

@@ -4,11 +4,14 @@ import android.content.Context
 import android.util.Log
 import com.example.data.local.RoadAwarenessDatabase
 import com.example.data.model.GeoPoint
+import com.example.data.offline.search.OfflineNameIndexer
+import com.example.data.offline.search.OfflineSearchDatabase
 import com.example.data.remote.DebugNetworkSimulator
 import com.example.data.remote.OfflineTileResult
 import com.example.data.remote.TileRoadGraphSource
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
@@ -44,6 +47,8 @@ class OfflineRegionManager internal constructor(
   private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + LOGGING_HANDLER),
   private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
   private val clockMs: () -> Long = { System.currentTimeMillis() },
+  /** Offline name search index builder; null = no offline search index (tests). */
+  private val nameIndexer: OfflineNameIndexer? = null,
 ) {
   private val _state = MutableStateFlow(OfflineRegionsUiState())
   val state: StateFlow<OfflineRegionsUiState> = _state.asStateFlow()
@@ -55,9 +60,33 @@ class OfflineRegionManager internal constructor(
   /** Identifies the current run; an older run's cancel/finally must not touch the newer run's state. */
   private val runToken = AtomicLong(0L)
 
+  /** Running offline name index builds, by region id. */
+  private val indexJobs = ConcurrentHashMap<String, Job>()
+
   private val initJob: Job =
     scope.launch {
       publish(safeStore { store.markInterruptedAsPaused() })
+    }
+
+  // Areas downloaded before the name index existed (or whose build never finished a first chunk): index them once.
+  private val indexBackfillJob: Job =
+    scope.launch {
+      initJob.join()
+      val indexer = nameIndexer ?: return@launch
+      for (r in _state.value.regions) {
+        if (r.graphTilesDone <= 0 || r.status == OfflineRegionStatus.DOWNLOADING) continue
+        if (indexJobs.containsKey(r.id)) continue
+        val has =
+          try {
+            indexer.hasRows(r.id)
+          } catch (ce: CancellationException) {
+            throw ce
+          } catch (t: Throwable) {
+            logW("offline name index check failed", t)
+            true
+          }
+        if (!has) startNameIndex(r)
+      }
     }
 
   private data class MapResult(val ok: Boolean, val ids: List<Long>, val bytes: Long, val error: String?)
@@ -138,12 +167,15 @@ class OfflineRegionManager internal constructor(
       val running = job
       if (running != null && activeRegionId == regionId) running.cancelAndJoin()
       initJob.join()
+      dropNameIndex(regionId)
       val all = safeStore { store.load() } ?: return@launch
       val target = all.firstOrNull { it.id == regionId } ?: return@launch
       runCatching { tileSource.deletePinnedTiles(keysSafeToDelete(target, all)) }
         .onFailure { logW("delete pinned tiles failed", it) }
       deleteMapRegions(target.mapRegionIds)
       publish(safeStore { store.remove(regionId) })
+      // Again: a startup backfill may have started a build for this area in the meantime.
+      dropNameIndex(regionId)
     }
   }
 
@@ -155,6 +187,41 @@ class OfflineRegionManager internal constructor(
           mapDownloader.delete(ids) { if (cont.isActive) cont.resume(Unit) }
         }
       }
+    }
+  }
+
+  /** Rebuilds the area's offline search names from its pinned tiles in the background (replaces a running build). */
+  private fun startNameIndex(region: OfflineRegion) {
+    val indexer = nameIndexer ?: return
+    val previous = indexJobs[region.id]
+    val regionId = region.id
+    val keys = region.tileKeys
+    val job =
+      scope.launch {
+        previous?.cancelAndJoin()
+        try {
+          val rows = indexer.indexRegion(regionId, keys)
+          logD("offline name index: $rows names for $regionId")
+        } catch (ce: CancellationException) {
+          throw ce
+        } catch (t: Throwable) {
+          logW("offline name index failed", t)
+        }
+      }
+    indexJobs[regionId] = job
+    job.invokeOnCompletion { indexJobs.remove(regionId, job) }
+  }
+
+  /** Stops a running index build of the area and drops its names. */
+  private suspend fun dropNameIndex(regionId: String) {
+    val indexer = nameIndexer ?: return
+    indexJobs.remove(regionId)?.cancelAndJoin()
+    try {
+      indexer.deleteRegion(regionId)
+    } catch (ce: CancellationException) {
+      throw ce
+    } catch (t: Throwable) {
+      logW("offline name index delete failed", t)
     }
   }
 
@@ -251,6 +318,8 @@ class OfflineRegionManager internal constructor(
       val graphTilesDone = if (mode == RunMode.UPDATE) maxOf(pinned, region.graphTilesDone) else pinned
       region = region.copy(graphTilesDone = graphTilesDone, graphBytes = tileSource.pinnedBytesFor(region.tileKeys))
       publish(safeStore { store.upsert(region) })
+      // Offline search names come from the pinned tiles; built in the background while the map downloads.
+      if (pinned > 0) startNameIndex(region)
 
       // No connection: every tile that needed the network failed for network reasons. MapLibre would
       // only retry forever, so stop here and say so.
@@ -386,6 +455,10 @@ class OfflineRegionManager internal constructor(
 
     private val LOGGING_HANDLER = CoroutineExceptionHandler { _, t -> logW("offline background task failed", t) }
 
+    private fun logD(message: String) {
+      runCatching { Log.d(TAG, message) }
+    }
+
     private fun logW(message: String, t: Throwable?) {
       // Log is a stub on a plain JVM; never let logging itself throw.
       runCatching { if (t != null) Log.w(TAG, message, t) else Log.w(TAG, message) }
@@ -399,14 +472,16 @@ class OfflineRegionManager internal constructor(
           instance
             ?: run {
               val app = context.applicationContext
+              val source =
+                TileRoadGraphSource(
+                  tileCacheDao = RoadAwarenessDatabase.getInstance(app).tileCacheDao(),
+                  styleCacheDir = File(app.filesDir, "map_styles"),
+                )
               OfflineRegionManager(
-                tileSource =
-                  TileRoadGraphSource(
-                    tileCacheDao = RoadAwarenessDatabase.getInstance(app).tileCacheDao(),
-                    styleCacheDir = File(app.filesDir, "map_styles"),
-                  ),
+                tileSource = source,
                 store = OfflineRegionStore(File(app.filesDir, OfflineRegionStore.FILE_NAME)),
                 mapDownloader = MapLibreOfflineMapDownloader(app),
+                nameIndexer = OfflineNameIndexer(OfflineSearchDatabase.getInstance(app).dao(), source::readPinnedRaw),
               ).also { instance = it }
             }
         }

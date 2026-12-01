@@ -411,4 +411,5 @@
     <string name="offline_delete_yes">Delete</string>
     <string name="offline_empty">No downloaded areas</string>
     <string name="offline_attribution">Map data © OpenStreetMap contributors, tiles OpenFreeMap</string>
+    <string name="offline_results_caption">Offline results from downloaded areas</string>
 </resources>

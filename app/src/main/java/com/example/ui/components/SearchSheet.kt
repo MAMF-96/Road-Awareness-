@@ -368,6 +368,14 @@ private fun SearchSheetContent(
       uiState.localFoundResults.firstOrNull()?.let { best ->
         SearchQuickAnswer(match = best, unitSystem = unitSystem, nameOrder = uiState.settings.nameOrder)
       }
+      if (showRemoteHits && uiState.searchResultsOffline) {
+        Text(
+          text = stringResource(R.string.offline_results_caption),
+          fontSize = 13.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = 4.dp, bottom = 2.dp).testTag("offline_results_caption"),
+        )
+      }
       LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

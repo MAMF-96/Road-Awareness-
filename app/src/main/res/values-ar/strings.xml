@@ -411,4 +411,5 @@
     <string name="offline_delete_yes">حذف</string>
     <string name="offline_empty">لا توجد مناطق منزّلة</string>
     <string name="offline_attribution">بيانات الخريطة © مساهمو OpenStreetMap، المربعات OpenFreeMap</string>
+    <string name="offline_results_caption">نتائج بدون إنترنت من المناطق المنزّلة</string>
 </resources>

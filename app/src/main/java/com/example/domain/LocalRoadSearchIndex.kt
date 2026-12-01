@@ -388,6 +388,10 @@ object LocalRoadSearchIndex {
     }
   }
 
+  /** Name match score (0-100) of [query] against [texts]; same scoring as the local index (used by offline search). */
+  internal fun scoreNameMatch(query: String, texts: List<String>): Int =
+    scoreMatch(normalizeSearchText(query), normalizeBase(query), texts)
+
   private fun scoreMatch(normQuery: String, baseQuery: String, candidateTexts: List<String>): Int {
     val qTokens = normQuery.split(' ').filter { it.isNotBlank() }
     var best = 0
