@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import android.util.Log
 import com.example.data.model.DistanceKind
 import com.example.data.model.GeoPoint
 import com.example.data.model.SavedPin
@@ -90,7 +91,10 @@ class SavedPinRepository(
           if (pts.size >= 2) out += pts
         }
         out
-      }.getOrDefault(emptyList())
+      }.getOrElse {
+        Log.w("SavedPinRepository", "Street lines JSON unreadable (${raw.length} chars)", it)
+        emptyList()
+      }
     }
   }
 }

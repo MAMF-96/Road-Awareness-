@@ -179,7 +179,7 @@ object StreetLabelPlanner {
       val d = com.example.domain.GeoMath.haversineMeters(prev, points[k])
       if (d >= left) {
         val t = left / d
-        forward += GeoPoint(prev.lat + (points[k].lat - prev.lat) * t, prev.lon + (points[k].lon - prev.lon) * t)
+        forward += GeoPoint(prev.lat + (points[k].lat - prev.lat) * t, GeoMath.normalizeLon(prev.lon + GeoMath.unwrapLonDelta(points[k].lon - prev.lon) * t))
         break
       }
       forward += points[k]
@@ -195,7 +195,7 @@ object StreetLabelPlanner {
       val d = com.example.domain.GeoMath.haversineMeters(prev, points[k])
       if (d >= left) {
         val t = left / d
-        backward += GeoPoint(prev.lat + (points[k].lat - prev.lat) * t, prev.lon + (points[k].lon - prev.lon) * t)
+        backward += GeoPoint(prev.lat + (points[k].lat - prev.lat) * t, GeoMath.normalizeLon(prev.lon + GeoMath.unwrapLonDelta(points[k].lon - prev.lon) * t))
         break
       }
       if (d > 0.0) backward += points[k]

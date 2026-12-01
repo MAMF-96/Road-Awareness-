@@ -998,7 +998,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         val results =
           try {
             overpassDataSource.testAllEndpoints(center, mode)
-          } catch (_: Throwable) {
+          } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+          } catch (t: Throwable) {
+            Log.w("Overpass", "Debug endpoint check failed", t)
             emptyList()
           }
         _uiState.update {
@@ -1023,7 +1026,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         val results =
           try {
             overpassDataSource.pingAllEndpoints(center)
-          } catch (_: Throwable) {
+          } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+          } catch (t: Throwable) {
+            Log.w("Overpass", "Debug endpoint check failed", t)
             emptyList()
           }
         _uiState.update {

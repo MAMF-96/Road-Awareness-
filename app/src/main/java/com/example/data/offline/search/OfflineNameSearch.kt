@@ -1,5 +1,6 @@
 package com.example.data.offline.search
 
+import android.util.Log
 import com.example.data.local.SavedPinRepository
 import com.example.data.model.DistanceKind
 import com.example.data.model.GeoPoint
@@ -20,6 +21,7 @@ class OfflineNameSearch(private val dao: OfflineNameDao) {
       } catch (ce: CancellationException) {
         throw ce
       } catch (t: Throwable) {
+        Log.w("OfflineNameSearch", "Offline name search failed", t)
         return emptyList()
       }
     return rank(query, near, rows, limit)

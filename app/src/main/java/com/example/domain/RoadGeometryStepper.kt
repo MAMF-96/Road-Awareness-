@@ -111,7 +111,7 @@ object RoadGeometryStepper {
           val finalPt =
             GeoPoint(
               lat = cursorPt.lat + (targetPt.lat - cursorPt.lat) * t,
-              lon = cursorPt.lon + (targetPt.lon - cursorPt.lon) * t,
+              lon = GeoMath.normalizeLon(cursorPt.lon + GeoMath.unwrapLonDelta(targetPt.lon - cursorPt.lon) * t),
             )
           totalMoved += remaining
           val finalHeading =
@@ -306,7 +306,7 @@ object RoadGeometryStepper {
     val t = fraction.coerceIn(0.0, 1.0)
     return GeoPoint(
       lat = from.lat + (to.lat - from.lat) * t,
-      lon = from.lon + (to.lon - from.lon) * t,
+      lon = GeoMath.normalizeLon(from.lon + GeoMath.unwrapLonDelta(to.lon - from.lon) * t),
     )
   }
 
