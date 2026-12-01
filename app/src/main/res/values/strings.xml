@@ -379,4 +379,6 @@
     <string name="side_ordinal_right">R%1$d</string>
     <string name="count_from_label">Counting from: %1$s</string>
     <string name="count_from_clear">Count from my position</string>
+    <string name="badge_no_entry">⛔ No entry</string>
+    <string name="badge_via_slow_lane">Via slow lane</string>
 </resources>

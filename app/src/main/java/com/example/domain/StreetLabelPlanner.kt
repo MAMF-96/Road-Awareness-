@@ -32,6 +32,10 @@ object StreetLabelPlanner {
     val side: RelativeDirection,
     val isSlowLane: Boolean,
     val featureIndex: Int?,
+    /** Can the driver enter it: BLOCKED = one-way against / closed. */
+    val status: com.example.data.model.BranchStatus? = null,
+    /** How it is reached: across the median, via the slow lane, not connected... */
+    val relation: com.example.data.model.PassByRelation? = null,
   )
 
   private val UNNAMED_PLACEHOLDERS = setOf("unnamed street", "شارع بلا اسم", "slow road", "طريق بطيء")
@@ -94,6 +98,8 @@ object StreetLabelPlanner {
             side = br.relativeDirection,
             isSlowLane = false,
             featureIndex = feat.index,
+            status = br.status,
+            relation = if (br.isAcrossMedian) com.example.data.model.PassByRelation.ACROSS_MEDIAN else null,
           )
       }
     }
@@ -118,6 +124,8 @@ object StreetLabelPlanner {
           side = e.passBySide ?: RelativeDirection.AHEAD,
           isSlowLane = e.isSlowRoadStretch || e.passByRelation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP,
           featureIndex = e.featureIndex,
+          status = e.status,
+          relation = e.passByRelation,
         )
     }
     // One sign per street per junction: same name within 30 m merges; a street crossing on

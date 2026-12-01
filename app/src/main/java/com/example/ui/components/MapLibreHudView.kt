@@ -1647,12 +1647,27 @@ private fun syncHudLayers(
           side == RelativeDirection.RIGHT -> "\u200E$body \u203A"
           else -> body
         }
+      // Can I enter? Blocked / one-way against = red; how it is reached goes on a second line.
+      val blocked = spec.status == com.example.data.model.BranchStatus.BLOCKED
+      val accessNote =
+        when {
+          blocked -> context.getString(com.example.R.string.badge_no_entry)
+          spec.relation == com.example.data.model.PassByRelation.NOT_CONNECTED -> context.getString(com.example.R.string.relation_not_connected)
+          spec.relation == com.example.data.model.PassByRelation.ACROSS_MEDIAN -> context.getString(com.example.R.string.relation_across_median)
+          spec.relation == com.example.data.model.PassByRelation.GRADE_SEPARATED -> context.getString(com.example.R.string.relation_overpass)
+          spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP -> context.getString(com.example.R.string.badge_via_slow_lane)
+          else -> null
+        }
       val colorInt =
-        if (spec.featureIndex != null) RoadColors.pinColorForIndex(spec.featureIndex).toArgb()
-        else if (isMapDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
-      val iconId = "sl_${text.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_$themeKey"
+        when {
+          blocked -> 0xFFE5484D.toInt()
+          spec.featureIndex != null -> RoadColors.pinColorForIndex(spec.featureIndex).toArgb()
+          isMapDark -> 0xFF94A3B8.toInt()
+          else -> 0xFF64748B.toInt()
+        }
+      val iconId = "sl_${text.hashCode()}_${accessNote.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_$themeKey"
       if (style.getImage(iconId) == null) {
-        style.addImage(iconId, createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0))
+        style.addImage(iconId, createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0, note = accessNote))
       }
       val f = Feature.fromGeometry(Point.fromLngLat(spec.anchor.lon, spec.anchor.lat))
       f.addStringProperty("iconId", iconId)
@@ -2067,6 +2082,7 @@ private fun createStreetNameBadgeBitmap(
   accentArgb: Int,
   isDark: Boolean,
   emphasized: Boolean,
+  note: String? = null,
 ): Bitmap {
   val density = context.resources.displayMetrics.density
   val scaledDensity = density * context.resources.configuration.fontScale
@@ -2077,7 +2093,20 @@ private fun createStreetNameBadgeBitmap(
     textSize = (if (emphasized) 17f else 16f) * scaledDensity
     typeface = Typeface.DEFAULT_BOLD
   }
-  val text = label.ifBlank { "\u2022" }
+  val base = label.ifBlank { "\u2022" }
+  // Access note (e.g. "No entry", "Via slow lane") on its own line, in the accent color.
+  val text: CharSequence =
+    if (note.isNullOrBlank()) {
+      base
+    } else {
+      android.text.SpannableStringBuilder(base).apply {
+        append("\n")
+        val start = length
+        append(note)
+        setSpan(android.text.style.ForegroundColorSpan(accentArgb), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(android.text.style.AbsoluteSizeSpan((14f * scaledDensity).toInt()), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      }
+    }
   val layout =
     StaticLayout.Builder.obtain(text, 0, text.length, textPaint, maxWidthPx)
       .setAlignment(Layout.Alignment.ALIGN_CENTER)
