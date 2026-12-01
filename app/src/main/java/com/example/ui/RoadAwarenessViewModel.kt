@@ -61,6 +61,7 @@ import com.example.data.model.RoadGraph
 import com.example.data.model.SavedPin
 import com.example.data.model.SearchPlaceResult
 import com.example.data.model.SearchScope
+import com.example.data.model.toSearchPlaceResult
 import com.example.data.model.TestSpot
 import com.example.data.model.ThemePreference
 import com.example.data.model.TileRoadHint
@@ -2168,6 +2169,12 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         selectedPinId = null,
         selectedFeatureIndex = nextIdx,
       )
+    }
+    // Everywhere: a picked local hit is a chosen place like an online one, so it goes to Pins
+    // (typing shows only local hits since online search moved to the search key).
+    if (_uiState.value.searchScope == SearchScope.EVERYWHERE) {
+      val place = match.toSearchPlaceResult()
+      viewModelScope.launch { savedPinRepository.addOrUpdatePin(place) }
     }
   }
 

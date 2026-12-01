@@ -636,6 +636,8 @@ private fun MapLibreHudViewInternal(
     uiState.offRoadState,
     uiState.hasConfirmedGraphData,
     uiState.savedPins,
+    uiState.isFollowingUser,
+    uiState.focusedPin,
     uiState.activeFoundRoad,
     uiState.isRoutingToFoundRoad,
     uiState.activeRoutePinId,
@@ -2077,9 +2079,12 @@ private fun syncHudLayers(
         }
       }
     } else {
+      // The chase-camera range only declutters while the camera follows you; a pin you look at stays.
       val keepSavedPin =
         maxPinDistanceMeters == null ||
           renderPoint == null ||
+          !uiState.isFollowingUser ||
+          pin.id == uiState.focusedPin?.id ||
           pin.id == uiState.activeRoutePinId ||
           pin.id == uiState.selectedPinId ||
           GeoMath.haversineMeters(renderPoint, pin.point) <= maxPinDistanceMeters

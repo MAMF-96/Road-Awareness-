@@ -844,6 +844,25 @@ data class FoundRoadMatch(
   val matchedFeatureIndex: Int? = null,
 )
 
+/**
+ * Saved-pin form of a local search hit. placeId is stable per hit and in its own range
+ * (Nominatim > 0, tile POIs -3e9, offline index -5e9), so re-picking it updates the same pin.
+ */
+fun FoundRoadMatch.toSearchPlaceResult(): SearchPlaceResult =
+  SearchPlaceResult(
+    placeId = -(7_000_000_000L + (id.hashCode().toLong() and 0xFFFFFFFFL)),
+    primaryName = name.primaryText ?: placeType,
+    secondaryName = name.secondaryText,
+    point = targetPoint,
+    distanceMeters = alongRoadDistanceMeters,
+    distanceKind = distanceKind,
+    nameAr = name.arabic,
+    nameEn = name.english,
+    placeType = placeType,
+    isStreet = isStreet,
+    streetLines = if (isStreet && polyline.size >= 2) listOf(polyline) else emptyList(),
+  )
+
 @Immutable
 data class FeatureCensusEntry(
   val type: FeatureType,
