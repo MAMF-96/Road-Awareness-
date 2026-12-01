@@ -35,6 +35,13 @@ class TileBinaryCodec(
 ) {
   private val cacheDir = File(baseDir, "stitched_z14")
 
+  /**
+   * Offline-area tiles (Settings -> Offline areas). A sibling of [cacheDir], so [clearAll] and
+   * [evictOverBudgetLocked] never touch it. Holds `{key}.bin` plus the raw MVT `{key}.pbf`
+   * (re-decodable after a DECODER_VERSION bump) or an `{key}.empty` marker for empty tiles.
+   */
+  private val pinnedDir = File(baseDir, AppConfig.OFFLINE_TILE_DIR)
+
   data class DiskStats(
     val fileCount: Int,
     val totalBytes: Long,
@@ -48,12 +55,32 @@ class TileBinaryCodec(
     )
   }
 
+  /** Rolling cache first (TTL applies), then the pinned offline copy (no TTL). */
   fun readIfValid(
     tileKey: String,
     mode: TravelMode,
     ignoreTtl: Boolean = false,
+  ): DecodedTileArtifact? =
+    readFile(fileFor(tileKey, mode), tileKey, ignoreTtl = ignoreTtl, deleteOnError = true, touch = true)
+      ?: readPinned(tileKey)
+
+  /** Pinned offline copy: `.bin` (no TTL, never deleted on error), else the `.empty` marker. */
+  fun readPinned(tileKey: String): DecodedTileArtifact? {
+    val bin = File(pinnedDir, "$tileKey.bin")
+    val fromBin = readFile(bin, tileKey, ignoreTtl = true, deleteOnError = false, touch = false)
+    if (fromBin != null) return fromBin
+    val marker = File(pinnedDir, "$tileKey.empty")
+    if (!marker.isFile) return null
+    return emptyArtifactForKey(tileKey, marker.lastModified())
+  }
+
+  private fun readFile(
+    file: File,
+    tileKey: String,
+    ignoreTtl: Boolean,
+    deleteOnError: Boolean,
+    touch: Boolean,
   ): DecodedTileArtifact? {
-    val file = fileFor(tileKey, mode)
     if (!file.exists() || !file.isFile) return null
     val res =
       runCatching {
@@ -190,7 +217,7 @@ class TileBinaryCodec(
               source = GraphDataSource.TILES,
               loadedTiles = listOf(bounds),
             )
-          file.setLastModified(clockMs())
+          if (touch) file.setLastModified(clockMs())
           DecodedTileArtifact(
             tileKey = tileKey,
             z = z,
@@ -209,7 +236,7 @@ class TileBinaryCodec(
         }
       }
     if (res.isFailure) {
-      runCatching { file.delete() }
+      if (deleteOnError) runCatching { file.delete() }
       return null
     }
     return res.getOrNull()
@@ -218,8 +245,140 @@ class TileBinaryCodec(
   fun write(artifact: DecodedTileArtifact, mode: TravelMode) {
     runCatching {
       cacheDir.mkdirs()
-      val target = fileFor(artifact.tileKey, mode)
-      val tmp = File(cacheDir, "${target.name}.tmp")
+      writeTo(fileFor(artifact.tileKey, mode), artifact)
+      evictOverBudgetLocked()
+    }
+    // Online refreshes keep an offline-area copy fresh at no extra network cost.
+    runCatching {
+      val pinned = File(pinnedDir, "${artifact.tileKey}.bin")
+      if (pinned.exists()) writeTo(pinned, artifact)
+    }
+  }
+
+  /**
+   * Pins a tile for offline use: `.bin` plus the raw MVT `.pbf` when [rawBytes] is non-empty,
+   * or an `.empty` marker for an empty tile. Marker / `.pbf` mtime = [DecodedTileArtifact.fetchedAtMs].
+   */
+  fun writePinned(artifact: DecodedTileArtifact, rawBytes: ByteArray?) {
+    runCatching {
+      pinnedDir.mkdirs()
+      val key = artifact.tileKey
+      writeTo(File(pinnedDir, "$key.bin"), artifact)
+      if (rawBytes != null && rawBytes.isNotEmpty()) {
+        val pbf = File(pinnedDir, "$key.pbf")
+        val tmp = File(pinnedDir, "${pbf.name}.${System.nanoTime()}.tmp")
+        tmp.writeBytes(rawBytes)
+        replaceWith(tmp, pbf)
+        pbf.setLastModified(artifact.fetchedAtMs)
+        File(pinnedDir, "$key.empty").delete()
+      } else if (artifact.isEmptyDecoded) {
+        val marker = File(pinnedDir, "$key.empty")
+        if (!marker.exists()) marker.createNewFile()
+        marker.setLastModified(artifact.fetchedAtMs)
+      }
+    }
+  }
+
+  /** True when the tile is pinned (`.bin` or `.empty` marker present). */
+  fun hasPinned(tileKey: String): Boolean =
+    File(pinnedDir, "$tileKey.bin").isFile || File(pinnedDir, "$tileKey.empty").isFile
+
+  /** Raw MVT bytes of a pinned tile, or null (empty tile / not pinned / read error). */
+  fun readPinnedRaw(tileKey: String): ByteArray? {
+    val pbf = File(pinnedDir, "$tileKey.pbf")
+    if (!pbf.isFile) return null
+    return runCatching { pbf.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
+  }
+
+  /** When the pinned raw bytes were fetched (`.pbf` mtime), or null. */
+  fun pinnedFetchedAtMs(tileKey: String): Long? {
+    val pbf = File(pinnedDir, "$tileKey.pbf")
+    return if (pbf.isFile) pbf.lastModified() else null
+  }
+
+  fun deletePinned(tileKeys: Collection<String>) {
+    sweepStaleTmp(pinnedDir)
+    for (key in tileKeys) {
+      for (ext in PINNED_EXTENSIONS) {
+        runCatching { File(pinnedDir, "$key$ext").delete() }
+      }
+    }
+  }
+
+  fun pinnedBytes(tileKeys: Collection<String>): Long {
+    var total = 0L
+    for (key in tileKeys) {
+      for (ext in PINNED_EXTENSIONS) {
+        val f = File(pinnedDir, "$key$ext")
+        if (f.isFile) total += f.length()
+      }
+    }
+    return total
+  }
+
+  /** Whole pinned dir: fileCount = pinned tiles (`.bin`), totalBytes = every pinned file. */
+  fun pinnedStats(): DiskStats {
+    sweepStaleTmp(pinnedDir)
+    val files = pinnedDir.listFiles { f -> f.isFile && !f.name.endsWith(".tmp") } ?: return DiskStats(0, 0L)
+    return DiskStats(
+      fileCount = files.count { it.name.endsWith(".bin") },
+      totalBytes = files.sumOf { it.length() },
+    )
+  }
+
+  private fun emptyArtifactForKey(tileKey: String, fetchedAtMs: Long): DecodedTileArtifact? {
+    val parts = tileKey.split('_')
+    if (parts.size != 3) return null
+    val z = parts[0].toIntOrNull() ?: return null
+    val x = parts[1].toIntOrNull() ?: return null
+    val y = parts[2].toIntOrNull() ?: return null
+    val bounds = TileRoadGraphSource.computeTileBounds(z, x, y)
+    return DecodedTileArtifact(
+      tileKey = tileKey,
+      z = z,
+      x = x,
+      y = y,
+      bounds = bounds,
+      graph =
+        RoadGraph(
+          nodes = emptyMap(),
+          ways = emptyMap(),
+          nodeToWays = emptyMap(),
+          fetchedAtMs = fetchedAtMs,
+          fromCache = true,
+          source = GraphDataSource.TILES,
+          loadedTiles = listOf(bounds),
+        ),
+      labels = emptyList(),
+      pois = emptyList(),
+      fetchedAtMs = fetchedAtMs,
+      isEmptyDecoded = true,
+    )
+  }
+
+  /** Pinned-dir housekeeping: removes `.tmp` files left by a crash (older than 1 h). */
+  fun sweepPinnedTmp() {
+    sweepStaleTmp(pinnedDir)
+  }
+
+  /** Rename first (atomic replace on Android/Linux); only if that fails delete the target and retry. */
+  private fun replaceWith(tmp: File, target: File) {
+    if (tmp.renameTo(target)) return
+    target.delete()
+    if (!tmp.renameTo(target)) tmp.delete()
+  }
+
+  private fun sweepStaleTmp(dir: File) {
+    runCatching {
+      val cutoff = System.currentTimeMillis() - STALE_TMP_AGE_MS
+      dir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") && f.lastModified() < cutoff }?.forEach { it.delete() }
+    }
+  }
+
+  /** Atomic write (unique tmp name + rename), shared by the rolling and pinned dirs. */
+  private fun writeTo(target: File, artifact: DecodedTileArtifact) {
+    val tmp = File(target.parentFile, "${target.name}.${System.nanoTime()}.tmp")
+    try {
       DataOutputStream(BufferedOutputStream(FileOutputStream(tmp), 8192)).use { dos ->
         dos.writeInt(MAGIC)
         dos.writeInt(VERSION)
@@ -301,9 +460,10 @@ class TileBinaryCodec(
           }
         }
       }
-      if (target.exists()) target.delete()
-      tmp.renameTo(target)
-      evictOverBudgetLocked()
+      replaceWith(tmp, target)
+    } catch (t: Throwable) {
+      tmp.delete()
+      throw t
     }
   }
 
@@ -314,6 +474,7 @@ class TileBinaryCodec(
   }
 
   private fun evictOverBudgetLocked() {
+    sweepStaleTmp(cacheDir)
     val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(".bin") } ?: return
     val now = clockMs()
     var total = 0L
@@ -400,5 +561,7 @@ class TileBinaryCodec(
   companion object {
     private const val MAGIC = 0x52415431 // "RAT1"
     private const val VERSION = TileRoadGraphSource.DECODER_VERSION
+    private val PINNED_EXTENSIONS = listOf(".bin", ".pbf", ".empty")
+    private const val STALE_TMP_AGE_MS = 60L * 60L * 1000L // tmp mtime is wall clock, not clockMs
   }
 }

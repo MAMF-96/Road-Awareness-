@@ -77,6 +77,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -820,6 +821,27 @@ fun SettingsBottomSheet(
           }
         }
       }
+
+      HorizontalDivider(color = roadColors.divider)
+
+      // Offline areas: roads + map around the current position (pinned tiles survive Clear cache).
+      val offlineCtx = LocalContext.current
+      val offlineMgr = remember { com.example.data.offline.OfflineRegionManager.getInstance(offlineCtx) }
+      val offlineState by offlineMgr.state.collectAsState()
+      val offlineTileUrlInfo by offlineMgr.tileSource.tileUrlInfo.collectAsState()
+      OfflineRegionsSection(
+        center = uiState.location?.point,
+        state = offlineState,
+        onDownload = { radiusKm, name ->
+          uiState.location?.point?.let { offlineMgr.downloadAround(it, radiusKm, name) }
+        },
+        onCancel = { offlineMgr.cancel() },
+        onResume = { offlineMgr.resume(it) },
+        onDelete = { offlineMgr.delete(it) },
+        currentTileTemplate = offlineTileUrlInfo.template,
+      )
+
+      HorizontalDivider(color = roadColors.divider)
 
       // Trip history (opt-in, device only): street names driven, separate from the HUD/ladder.
       TripHistorySection(

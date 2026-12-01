@@ -386,4 +386,29 @@
     <string name="search_answer_ahead_side">%1$s: قدامك بعد %2$s · %3$s</string>
     <string name="search_answer_passed">%1$s: عدّيته من %2$s</string>
     <string name="search_answer_parallel">%1$s: موازي لطريقك</string>
+    <!-- Offline areas (Settings) -->
+    <string name="offline_areas_title">مناطق بدون إنترنت</string>
+    <string name="offline_areas_sub">نزّل الطرق والخريطة حولك لاستخدامها بدون اتصال</string>
+    <string name="offline_radius_km">%1$d كم</string>
+    <string name="offline_name_hint">الاسم (اختياري)</string>
+    <string name="offline_download_here">نزّل المنطقة حولي</string>
+    <string name="offline_need_location">في انتظار موقعك</string>
+    <string name="offline_estimate">حوالي %1$d مربع، حوالي %2$d ميجابايت</string>
+    <string name="offline_too_large">المنطقة كبيرة جدًا، اختر نطاقًا أصغر</string>
+    <string name="offline_no_connection">لا يوجد اتصال، حاول مرة أخرى عند الاتصال</string>
+    <string name="offline_progress_roads">الطرق %1$d من %2$d</string>
+    <string name="offline_progress_map">الخريطة %1$d٪</string>
+    <string name="offline_cancel">إلغاء</string>
+    <string name="offline_resume">استكمال</string>
+    <string name="offline_update">تحديث</string>
+    <string name="offline_update_available">يوجد تحديث</string>
+    <string name="offline_status_paused">متوقف مؤقتًا</string>
+    <string name="offline_status_failed">التنزيل غير مكتمل</string>
+    <string name="offline_area_default_name">منطقة قرب %1$s</string>
+    <string name="offline_region_meta">%1$s ميجابايت · %2$s · %3$d مربع</string>
+    <string name="offline_delete">حذف المنطقة</string>
+    <string name="offline_delete_confirm">حذف هذه المنطقة؟</string>
+    <string name="offline_delete_yes">حذف</string>
+    <string name="offline_empty">لا توجد مناطق منزّلة</string>
+    <string name="offline_attribution">بيانات الخريطة © مساهمو OpenStreetMap، المربعات OpenFreeMap</string>
 </resources>

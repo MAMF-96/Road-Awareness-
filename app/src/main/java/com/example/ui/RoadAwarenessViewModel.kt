@@ -89,7 +89,6 @@ import com.example.location.LocationTracker
 import com.example.location.TrackingForegroundService
 import com.example.location.TrackingServicePolicy
 import com.example.util.CrashDiagnostics
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -279,11 +278,9 @@ data class RoadHudUiState(
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
   private val overpassDataSource = OverpassMapDataSource(db.corridorCacheDao())
-  private val tileDataSource =
-    TileRoadGraphSource(
-      tileCacheDao = db.tileCacheDao(),
-      styleCacheDir = File(application.filesDir, "map_styles"),
-    )
+  // One TileRoadGraphSource per process (shared with offline-area downloads, so one codec owns the tile dirs).
+  private val offlineRegions = com.example.data.offline.OfflineRegionManager.getInstance(application)
+  private val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
   private val searchService: SearchService = NominatimSearchService()
   private val routingService: RoutingService = ValhallaRoutingService()
   private val settingsRepo = SettingsRepository(application)

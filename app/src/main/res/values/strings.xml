@@ -386,4 +386,29 @@
     <string name="search_answer_ahead_side">%1$s: %2$s ahead · %3$s</string>
     <string name="search_answer_passed">%1$s: you passed it %2$s ago</string>
     <string name="search_answer_parallel">%1$s: parallel to your road</string>
+    <!-- Offline areas (Settings) -->
+    <string name="offline_areas_title">Offline areas</string>
+    <string name="offline_areas_sub">Download roads and map around you for use without a connection</string>
+    <string name="offline_radius_km">%1$d km</string>
+    <string name="offline_name_hint">Name (optional)</string>
+    <string name="offline_download_here">Download area around me</string>
+    <string name="offline_need_location">Waiting for your location</string>
+    <string name="offline_estimate">About %1$d tiles, about %2$d MB</string>
+    <string name="offline_too_large">Area too large, choose a smaller radius</string>
+    <string name="offline_no_connection">No connection, try again when online</string>
+    <string name="offline_progress_roads">Roads %1$d of %2$d</string>
+    <string name="offline_progress_map">Map %1$d%%</string>
+    <string name="offline_cancel">Cancel</string>
+    <string name="offline_resume">Resume</string>
+    <string name="offline_update">Update</string>
+    <string name="offline_update_available">Update available</string>
+    <string name="offline_status_paused">Paused</string>
+    <string name="offline_status_failed">Download incomplete</string>
+    <string name="offline_area_default_name">Area near %1$s</string>
+    <string name="offline_region_meta">%1$s MB · %2$s · %3$d tiles</string>
+    <string name="offline_delete">Delete area</string>
+    <string name="offline_delete_confirm">Delete this offline area?</string>
+    <string name="offline_delete_yes">Delete</string>
+    <string name="offline_empty">No downloaded areas</string>
+    <string name="offline_attribution">Map data © OpenStreetMap contributors, tiles OpenFreeMap</string>
 </resources>

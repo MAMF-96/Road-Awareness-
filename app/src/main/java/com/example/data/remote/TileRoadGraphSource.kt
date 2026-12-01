@@ -36,6 +36,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -46,11 +47,15 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.tan
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,10 +66,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 
 data class ZxyTile(
@@ -73,6 +82,24 @@ data class ZxyTile(
   val y: Int,
 ) {
   val key: String get() = "${z}_${x}_${y}"
+}
+
+/** Outcome of pinning one z14 tile for an offline area ([TileRoadGraphSource.downloadTilesForOffline]). */
+sealed interface OfflineTileResult {
+  val tileKey: String
+
+  data class Pinned(
+    override val tileKey: String,
+    val bytesOnDisk: Long,
+    val fromNetwork: Boolean,
+  ) : OfflineTileResult
+
+  data class Failed(
+    override val tileKey: String,
+    val reason: String,
+    /** True when the tile failed because the network was unreachable (IOException / debug offline). */
+    val isNetworkError: Boolean = false,
+  ) : OfflineTileResult
 }
 
 private data class ResolvedVectorSource(
@@ -358,11 +385,16 @@ class TileRoadGraphSource(
 
       for (t in tilesToWork) {
         if (!forceRefresh) {
-          val binArt = binaryCodec.readIfValid(t.key, mode, ignoreTtl = DebugNetworkSimulator.isOfflineBlocked())
+          val binArt = readLocalOrRepair(t, mode, ignoreTtl = DebugNetworkSimulator.isOfflineBlocked())
           if (binArt != null) {
             binaryHits += binArt
             val age = clockMs() - binArt.fetchedAtMs
-            if (age >= AppConfig.DATA_UPDATING_STALE_AGE_MS && t.key == centerTileKey && !DebugNetworkSimulator.isOfflineBlocked()) {
+            val offlineToggle = DebugNetworkSimulator.isOfflineBlocked()
+            // Center: refresh after 10 min. Any tile older than the TTL can only be a pinned offline-area
+            // copy (the rolling read enforces the TTL): serve it now and refetch it when online.
+            if (!offlineToggle &&
+              ((age >= AppConfig.DATA_UPDATING_STALE_AGE_MS && t.key == centerTileKey) || age >= AppConfig.CACHE_TTL_MS)
+            ) {
               missingTiles += t
             }
             continue
@@ -587,22 +619,10 @@ class TileRoadGraphSource(
           var retried404 = false
           while (true) {
             val activeSrc = srcMutex.withLock { vecSrc!! }
-            val urlY = if (activeSrc.scheme.equals("tms", ignoreCase = true)) (1 shl tile.z) - 1 - tile.y else tile.y
-            val tileUrl =
-              activeSrc.tileUrlTemplate
-                .replace("{z}", tile.z.toString())
-                .replace("{x}", tile.x.toString())
-                .replace("{y}", urlY.toString())
+            val tileUrl = tileUrlFor(activeSrc, tile)
             var shouldRetry = false
             try {
-              val req =
-                Request.Builder()
-                  .url(tileUrl)
-                  .header("User-Agent", AppConfig.USER_AGENT)
-                  .header("Accept", "*/*")
-                  .header("X-Road-Tile-Request", "1")
-                  .get()
-                  .build()
+              val req = buildTileRequest(activeSrc, tile)
               client.newCall(req).execute().use { resp ->
                 srcMutex.withLock {
                   lastUrl = tileUrl
@@ -760,7 +780,7 @@ class TileRoadGraphSource(
     mode: TravelMode,
   ): List<DecodedTileArtifact> =
     withContext(Dispatchers.IO) {
-      if (tileKeys.isEmpty() || DebugNetworkSimulator.isTilesBlocked() || DebugNetworkSimulator.isOfflineBlocked()) {
+      if (tileKeys.isEmpty()) {
         return@withContext emptyList()
       }
       val parsed =
@@ -778,7 +798,7 @@ class TileRoadGraphSource(
       val needNet = ArrayList<ZxyTile>()
       val cachedRows = tileCacheDao.getTiles(parsed.map { it.key }).associateBy { it.tileKey }
       for (t in parsed) {
-        val binArt = binaryCodec.readIfValid(t.key, mode, ignoreTtl = false)
+        val binArt = readLocalOrRepair(t, mode, ignoreTtl = false)
         if (binArt != null) {
           out += binArt
           continue
@@ -796,26 +816,17 @@ class TileRoadGraphSource(
         needNet += t
       }
       if (needNet.isEmpty()) return@withContext out
+      // Debug offline toggle: local + pinned reads above still serve; only the network is skipped.
+      if (DebugNetworkSimulator.isTilesBlocked() || DebugNetworkSimulator.isOfflineBlocked()) {
+        return@withContext out
+      }
 
       val vecSrc = resolveVectorSource(forceNetwork = false).getOrNull() ?: return@withContext out
       if (!vecSrc.hasTransportationLayer) return@withContext out
 
       for (tile in needNet) {
-        val urlY = if (vecSrc.scheme.equals("tms", ignoreCase = true)) (1 shl tile.z) - 1 - tile.y else tile.y
-        val tileUrl =
-          vecSrc.tileUrlTemplate
-            .replace("{z}", tile.z.toString())
-            .replace("{x}", tile.x.toString())
-            .replace("{y}", urlY.toString())
         runCatching {
-          val req =
-            Request.Builder()
-              .url(tileUrl)
-              .header("User-Agent", AppConfig.USER_AGENT)
-              .header("Accept", "*/*")
-              .header("X-Road-Tile-Request", "1")
-              .get()
-              .build()
+          val req = buildTileRequest(vecSrc, tile)
           client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use
             val bytes = resp.body?.bytes()
@@ -887,6 +898,228 @@ class TileRoadGraphSource(
       binaryCodec.clearAll()
     }
   }
+
+  /** Bytes on disk of the pinned (offline-area) files for these tile keys. */
+  fun pinnedBytesFor(keys: Collection<String>): Long = binaryCodec.pinnedBytes(keys)
+
+  fun deletePinnedTiles(keys: Collection<String>) = binaryCodec.deletePinned(keys)
+
+  fun pinnedDiskStats(): TileBinaryCodec.DiskStats = binaryCodec.pinnedStats()
+
+  /**
+   * Pins [tiles] for offline use (Settings -> Offline areas): the same request, Room row and decode
+   * path as live loading, written to the pinned dir. Already pinned tiles are skipped; a valid rolling
+   * `.bin` plus its Room row is pinned with no network. 404/410 refreshes the TileJSON once and retries.
+   * [onTile] is called once per tile, never concurrently. Cancellation-cooperative.
+   */
+  suspend fun downloadTilesForOffline(
+    tiles: List<ZxyTile>,
+    mode: TravelMode = TravelMode.DRIVING,
+    /** Update: re-download every tile (ignore already pinned and rolling copies). Old pinned files stay until replaced. */
+    force: Boolean = false,
+    onTile: suspend (OfflineTileResult) -> Unit,
+  ) {
+    withContext(Dispatchers.IO) {
+      val callbackLock = Mutex()
+      suspend fun report(r: OfflineTileResult) {
+        callbackLock.withLock { onTile(r) }
+      }
+
+      binaryCodec.sweepPinnedTmp()
+      // Phase 1: local only (already pinned, or rolling .bin + Room raw bytes).
+      val needNet = ArrayList<ZxyTile>()
+      if (force) needNet.addAll(tiles)
+      for (chunk in (if (force) emptyList() else tiles).chunked(OFFLINE_LOCAL_CHUNK)) {
+        ensureActive()
+        val notPinned = ArrayList<ZxyTile>(chunk.size)
+        for (t in chunk) {
+          if (binaryCodec.hasPinned(t.key)) {
+            report(OfflineTileResult.Pinned(t.key, binaryCodec.pinnedBytes(listOf(t.key)), fromNetwork = false))
+          } else {
+            notPinned += t
+          }
+        }
+        if (notPinned.isEmpty()) continue
+        val rows = tileCacheDao.getTiles(notPinned.map { it.key }).associateBy { it.tileKey }
+        for (t in notPinned) {
+          val row = rows[t.key]
+          val bin = if (row != null) binaryCodec.readIfValid(t.key, mode) else null
+          if (row != null && bin != null) {
+            binaryCodec.writePinned(bin, row.rawBytes)
+            if (binaryCodec.hasPinned(t.key)) {
+              report(OfflineTileResult.Pinned(t.key, binaryCodec.pinnedBytes(listOf(t.key)), fromNetwork = false))
+              continue
+            }
+          }
+          needNet += t
+        }
+      }
+      if (needNet.isEmpty()) return@withContext
+
+      // Phase 2: network.
+      if (DebugNetworkSimulator.isOfflineBlocked() || DebugNetworkSimulator.isTilesBlocked()) {
+        for (t in needNet) report(OfflineTileResult.Failed(t.key, "offline", isNetworkError = true))
+        return@withContext
+      }
+      val resolved = resolveVectorSource(forceNetwork = false)
+      val firstSrc = resolved.getOrNull()
+      if (firstSrc == null || !firstSrc.hasTransportationLayer) {
+        val reason =
+          firstSrc?.diagnosticError
+            ?: resolved.exceptionOrNull()?.message
+            ?: "TileJSON unavailable"
+        val networkError = firstSrc == null && resolved.exceptionOrNull() is IOException
+        for (t in needNet) report(OfflineTileResult.Failed(t.key, reason, isNetworkError = networkError))
+        return@withContext
+      }
+      val srcRef = AtomicReference<ResolvedVectorSource>(firstSrc)
+      val refreshLock = Mutex()
+      val netSem = Semaphore(AppConfig.MAX_PARALLEL_TILE_DECODES)
+      for (chunk in needNet.chunked(OFFLINE_NET_CHUNK)) {
+        ensureActive()
+        coroutineScope {
+          chunk.map { tile ->
+            async {
+              netSem.withPermit {
+                report(downloadOneTileForOffline(tile, mode, srcRef, refreshLock))
+              }
+            }
+          }.awaitAll()
+        }
+      }
+    }
+  }
+
+  private suspend fun downloadOneTileForOffline(
+    tile: ZxyTile,
+    mode: TravelMode,
+    srcRef: AtomicReference<ResolvedVectorSource>,
+    refreshLock: Mutex,
+  ): OfflineTileResult {
+    var retried404 = false
+    while (true) {
+      currentCoroutineContext().ensureActive()
+      val src = srcRef.get()
+      val response: Pair<Int, ByteArray?> =
+        try {
+          executeCancellable(buildTileRequest(src, tile))
+        } catch (ce: CancellationException) {
+          throw ce
+        } catch (t: Throwable) {
+          return OfflineTileResult.Failed(tile.key, t.message ?: t::class.java.simpleName, isNetworkError = t is IOException)
+        }
+      val code = response.first
+      val bytes = response.second
+      if (code in 200..299) return pinNetworkTile(tile, bytes, mode)
+      if ((code == 404 || code == 410) && !retried404) {
+        retried404 = true
+        // Same recovery as live loading: the TileJSON template rolled over. Refresh once for all tiles.
+        val refreshFailed =
+          refreshLock.withLock {
+            if (srcRef.get() !== src) {
+              false
+            } else {
+              invalidateTileJsonCache()
+              val re = resolveVectorSource(forceNetwork = true).getOrNull()
+              if (re != null) srcRef.set(re)
+              re == null
+            }
+          }
+        if (refreshFailed) return OfflineTileResult.Failed(tile.key, "HTTP $code (TileJSON refresh failed)")
+        continue
+      }
+      return OfflineTileResult.Failed(tile.key, "HTTP $code")
+    }
+  }
+
+  /** Async OkHttp call: Cancel aborts the in-flight request instead of waiting for it. Returns (code, body if 2xx). */
+  private suspend fun executeCancellable(request: Request): Pair<Int, ByteArray?> =
+    suspendCancellableCoroutine { cont ->
+      val call = client.newCall(request)
+      cont.invokeOnCancellation { runCatching { call.cancel() } }
+      call.enqueue(
+        object : Callback {
+          override fun onFailure(call: Call, e: IOException) {
+            cont.resumeWithException(e)
+          }
+
+          override fun onResponse(call: Call, response: Response) {
+            val result =
+              runCatching {
+                response.use { resp -> resp.code to (if (resp.isSuccessful) resp.body?.bytes() else null) }
+              }
+            result.fold(
+              onSuccess = { cont.resume(it) },
+              onFailure = { cont.resumeWithException(it) },
+            )
+          }
+        },
+      )
+    }
+
+  private suspend fun pinNetworkTile(tile: ZxyTile, bytes: ByteArray?, mode: TravelMode): OfflineTileResult {
+    val nowTs = clockMs()
+    if (bytes != null && bytes.isNotEmpty()) {
+      val entity = TileCacheEntity(tile.key, tile.z, tile.x, tile.y, bytes, nowTs)
+      tileCacheDao.upsertTiles(listOf(entity))
+      val dec = decodeEntityToArtifact(entity, mode, fromCache = false, clockMs)
+      val art = dec.getOrNull() ?: return OfflineTileResult.Failed(tile.key, dec.exceptionOrNull()?.message ?: "decode error")
+      binaryCodec.write(art, mode)
+      binaryCodec.writePinned(art, bytes)
+    } else {
+      // HTTP 200 with an empty body = genuinely empty tile (ocean/desert): pin as an .empty marker.
+      val emptyBounds = computeTileBounds(tile.z, tile.x, tile.y)
+      val emptyArt =
+        DecodedTileArtifact(
+          tileKey = tile.key,
+          z = tile.z,
+          x = tile.x,
+          y = tile.y,
+          bounds = emptyBounds,
+          graph = RoadGraph(emptyMap(), emptyMap(), emptyMap(), nowTs, fromCache = false, GraphDataSource.TILES, listOf(emptyBounds)),
+          labels = emptyList(),
+          pois = emptyList(),
+          fetchedAtMs = nowTs,
+          isEmptyDecoded = true,
+        )
+      binaryCodec.writePinned(emptyArt, null)
+    }
+    if (!binaryCodec.hasPinned(tile.key)) return OfflineTileResult.Failed(tile.key, "disk write failed")
+    return OfflineTileResult.Pinned(tile.key, binaryCodec.pinnedBytes(listOf(tile.key)), fromNetwork = true)
+  }
+
+  /**
+   * Rolling cache, then pinned copy (inside [TileBinaryCodec.readIfValid]); when the pinned `.bin` is
+   * unreadable (DECODER_VERSION bump) but its raw `.pbf` exists, re-decode and re-pin it.
+   */
+  private fun readLocalOrRepair(tile: ZxyTile, mode: TravelMode, ignoreTtl: Boolean): DecodedTileArtifact? {
+    val local = binaryCodec.readIfValid(tile.key, mode, ignoreTtl = ignoreTtl)
+    if (local != null) return local
+    val raw = binaryCodec.readPinnedRaw(tile.key) ?: return null
+    val fetchedAt = binaryCodec.pinnedFetchedAtMs(tile.key) ?: clockMs()
+    val entity = TileCacheEntity(tile.key, tile.z, tile.x, tile.y, raw, fetchedAt)
+    val art = decodeEntityToArtifact(entity, mode, fromCache = true, clockMs).getOrNull() ?: return null
+    binaryCodec.writePinned(art, raw)
+    return art
+  }
+
+  private fun tileUrlFor(src: ResolvedVectorSource, tile: ZxyTile): String {
+    val urlY = if (src.scheme.equals("tms", ignoreCase = true)) (1 shl tile.z) - 1 - tile.y else tile.y
+    return src.tileUrlTemplate
+      .replace("{z}", tile.z.toString())
+      .replace("{x}", tile.x.toString())
+      .replace("{y}", urlY.toString())
+  }
+
+  /** One request shape for every tile fetch (live corridor, missing keys, offline areas). */
+  private fun buildTileRequest(src: ResolvedVectorSource, tile: ZxyTile): Request =
+    Request.Builder()
+      .url(tileUrlFor(src, tile))
+      .header("User-Agent", AppConfig.USER_AGENT)
+      .header("Accept", "*/*")
+      .header("X-Road-Tile-Request", "1")
+      .get()
+      .build()
 
   private fun appendLog(log: OverpassRequestLog) {
     _requestLogs.value = (listOf(log) + _requestLogs.value).take(12)
@@ -1817,6 +2050,8 @@ class TileRoadGraphSource(
     }
 
     const val DECODER_VERSION = 4
+    private const val OFFLINE_LOCAL_CHUNK = 64
+    private const val OFFLINE_NET_CHUNK = 24
     const val WAY_NS_TILES = 1
     const val WAY_NS_MAP = 2
     const val MAX_WAY_COUNTER = 1L shl 20

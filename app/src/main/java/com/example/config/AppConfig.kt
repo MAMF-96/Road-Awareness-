@@ -72,6 +72,8 @@ object AppConfig {
   const val MAX_MEMORY_OVERPASS_CELLS = 24
   const val MAX_DISK_TILE_CACHE_BYTES = 200L * 1024L * 1024L // 200 MB
   const val MAX_PARALLEL_TILE_DECODES = 3
+  // Offline areas: pinned z14 graph tiles live next to stitched_z14 (never evicted, never cleared by Clear cache)
+  const val OFFLINE_TILE_DIR = "offline_z14"
 
   // Compact Overpass Query Corridors
   const val OVERPASS_DRIVING_RADIUS_M = 300.0
