@@ -123,6 +123,7 @@ class ThemeAndMapStyleTest {
     assertEquals(PanelStyle.ALWAYS_DARK, repo.settingsFlow.first().panelStyle)
     scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     dir.deleteRecursively()
+    Unit
   }
 
   @Test

@@ -7,8 +7,13 @@ import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** Trip history file store: append, de-dup, cap, clear. Plain JVM. */
+/** Trip history file store: append, de-dup, cap, clear. Robolectric for real org.json. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TripHistoryStoreTest {
   private fun store(): TripHistoryStore =
     TripHistoryStore(File(Files.createTempDirectory("trip").toFile(), TripHistoryStore.FILE_NAME))
