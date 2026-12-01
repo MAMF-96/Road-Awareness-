@@ -620,9 +620,9 @@ class LayoutResponsivenessTest {
     val sheetFull = composeRule.onNodeWithTag("graph_inspector_sheet").fetchSemanticsNode()
     assertTrue("Full state (${sheetFull.boundsInRoot.height}) must be <= 72% of 800dp", sheetFull.boundsInRoot.height <= 800f * 0.725f)
     composeRule.onNodeWithTag("inspector_details_container").assertIsDisplayed()
-    composeRule.onNodeWithTag("inspector_diagnostic_reason").assertIsDisplayed()
-    composeRule.onNodeWithTag("inspector_name_source").assertIsDisplayed()
-    composeRule.onNodeWithTag("inspector_touch_telemetry").assertIsDisplayed()
+    composeRule.onNodeWithTag("inspector_diagnostic_reason").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("inspector_name_source").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("inspector_touch_telemetry").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("inspector_tap_test_section").performScrollTo().assertIsDisplayed()
 
     // Verify all 9 Tap test buttons respond on a single click + slider moves smoothly
