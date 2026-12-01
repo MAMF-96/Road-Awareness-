@@ -699,7 +699,7 @@ object AheadGraphAnalyzer {
             if (nodeId != null) {
               (graph.nodeToWays[nodeId] ?: emptyList())
                 .mapNotNull { graph.ways[it] }
-                .filter { isWayCountedAtNode(it, currentWay.id, mode, includeMinorServices = showMinorJunctions) }
+                .filter { isWayCountedAtNode(it, currentWay.id, mode) }
             } else {
               emptyList()
             }
@@ -734,7 +734,6 @@ object AheadGraphAnalyzer {
                   includeCurrentAhead = currentWayHasAheadSegment,
                   currentIdx = idx,
                   mode = mode,
-                  includeMinorServices = showMinorJunctions,
                 )
 
               if (outgoingEdges.isNotEmpty() || isEndpoint) {
@@ -1509,9 +1508,7 @@ object AheadGraphAnalyzer {
     feature: RoadFeature,
     mode: TravelMode,
   ): Boolean {
-    if (feature.type == FeatureType.SHARP_CURVE && (feature.curveAngleDeg ?: 0.0) < 60.0) {
-      return true
-    }
+    // Curves never depend on the minor-junctions toggle (user decision).
     if (feature.continuesAsName != null || feature.forkMainName != null) return false
     if (feature.type !in setOf(FeatureType.T_JUNCTION, FeatureType.Y_JUNCTION, FeatureType.SERVICE_ROAD)) return false
     val sideBranches =
@@ -1977,7 +1974,6 @@ object AheadGraphAnalyzer {
     way: OsmWay,
     currentWayId: Long,
     mode: TravelMode,
-    includeMinorServices: Boolean = false,
   ): Boolean {
     if (!isRelevantForMode(way, mode)) return false
     if (mode == TravelMode.DRIVING && way.id != currentWayId) {
@@ -2018,7 +2014,6 @@ object AheadGraphAnalyzer {
     includeCurrentAhead: Boolean,
     currentIdx: Int,
     mode: TravelMode,
-    includeMinorServices: Boolean = false,
   ): List<RawEdge> {
     val result = mutableListOf<RawEdge>()
 
@@ -2045,7 +2040,7 @@ object AheadGraphAnalyzer {
     val waysAtNode = graph.nodeToWays[junctionNodeId].orEmpty().mapNotNull { graph.ways[it] }
     for (way in waysAtNode) {
       if (way.id == incomingWay.id) continue
-      if (!isWayCountedAtNode(way, incomingWay.id, mode, includeMinorServices = includeMinorServices)) continue
+      if (!isWayCountedAtNode(way, incomingWay.id, mode)) continue
 
       way.nodeIds.forEachIndexed { idx, nid ->
         if (nid != junctionNodeId) return@forEachIndexed
