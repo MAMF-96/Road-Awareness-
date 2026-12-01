@@ -277,6 +277,69 @@ class FixPass3Test {
     assertTrue("Must have both left and right counts (L=$leftCount, R=$rightCount)", leftCount >= 1 && rightCount >= 3)
   }
 
+  // A street whose dead-end stub sits 50m behind the frontage, joined only to an unrelated parallel street,
+  // is not a street on this road and must not get a badge.
+  @Test
+  fun test2b_phantomStreetEndingBehindFrontage_isNotEmitted() {
+    val origin = GeoPoint(30.0700, 31.4700)
+    val main =
+      OsmWay(
+        id = 1L,
+        nodeIds = listOf(1L, 2L),
+        points = listOf(pt(origin, 0.0, 0.0), pt(origin, 0.0, 1400.0)),
+        tags = OsmTags(highway = "primary", nameEn = "Main Hwy"),
+      )
+    val frontage =
+      OsmWay(
+        id = 2L,
+        nodeIds = listOf(20L, 21L),
+        points = listOf(pt(origin, 14.0, 50.0), pt(origin, 14.0, 1100.0)),
+        tags = OsmTags(highway = "service", nameEn = "East Frontage Rd"),
+      )
+    // Parallel street outside the 80m band, not linked to the main road
+    val backStreet =
+      OsmWay(
+        id = 3L,
+        nodeIds = listOf(70L, 71L, 72L),
+        points = listOf(pt(origin, 120.0, 0.0), pt(origin, 120.0, 500.0), pt(origin, 120.0, 1400.0)),
+        tags = OsmTags(highway = "residential", nameEn = "Back St"),
+      )
+    // Free end 50m east of the main road; far end joins Back St
+    val phantom =
+      OsmWay(
+        id = 7L,
+        nodeIds = listOf(60L, 71L),
+        points = listOf(pt(origin, 50.0, 500.0), pt(origin, 120.0, 500.0)),
+        tags = OsmTags(highway = "residential", nameEn = "Phantom St"),
+      )
+    val graph = buildGraph(listOf(main, frontage, backStreet, phantom))
+    val matched =
+      RoadCandidate(
+        way = main,
+        name = BilingualName(null, "Main Hwy", null),
+        confidence = 0.95,
+        lateralOffsetMeters = 0.0,
+        bearingDiffDeg = 0.0,
+        snappedPoint = pt(origin, 0.0, 20.0),
+        segmentIndex = 0,
+        forwardAlongWay = true,
+      )
+    val res =
+      AheadGraphAnalyzer.analyzeAheadDetailed(
+        graph = graph,
+        matched = matched,
+        mode = TravelMode.DRIVING,
+        speedMps = 18.0,
+        configuredHorizonMeters = 2000.0,
+      )
+
+    val diag = res.bandDiagnostics.firstOrNull { it.wayId == 7L }
+    assertNotNull("Phantom street must be scanned by the band", diag)
+    assertFalse("Phantom street must be excluded: ${diag!!.reason}", diag.included)
+    assertTrue(diag.reason, diag.reason.startsWith("Excluded: ends"))
+    assertFalse(res.timelineEntries.any { it.isPassByStreet && it.primaryWayId == 7L })
+  }
+
   // (3) Chunked analyzer publishes Chunk 1 (0-600m) within 200ms on a 14,000-way graph
   @Test
   fun test3_chunkedAnalyzer_publishesChunk1Under200msOn14000WayGraph() {

@@ -32,6 +32,7 @@ object PassByStreetDetector {
   const val BAND_LATERAL_METERS = 80.0
   /** Beyond this, a street that neither crosses the road nor touches its slow lane is not on this road. */
   const val NEAR_ROAD_LATERAL_M = 25.0
+  private const val STUB_END_SNAP_M = 1.5
   /** Same-name segments further apart than this along the road are different cross streets. */
   const val SAME_STREET_MAX_ALONG_GAP_M = 60.0
   private const val FAR_UNLABELED_SERVICE_LIMIT_M = 1_000.0
@@ -803,7 +804,8 @@ object PassByStreetDetector {
       // other streets) is not a street on this road: on the map it showed where no street meets it.
       val endsAwayFromRoad =
         (relation == PassByRelation.NOT_CONNECTED || (relation == PassByRelation.VIA_FRONTAGE_OR_RAMP && !touchesSlowRoad)) &&
-          !hit.crossesCorridor && hit.lateralMeters > NEAR_ROAD_LATERAL_M
+          !hit.crossesCorridor && hit.lateralMeters > NEAR_ROAD_LATERAL_M &&
+          isDeadEndStubOfConnectedStreet(graph, hit.way, hit.streetNearestPt)
       if (endsAwayFromRoad) {
         diagnostics +=
           BandRoadDiagnostic(
@@ -1004,6 +1006,21 @@ object PassByStreetDetector {
       }
     }
     return false
+  }
+
+  /**
+   * True when the closest point of [way] to the road is one of its two end points, that end node is
+   * shared with no other way (a dead-end stub), and the street joins the network elsewhere.
+   * A fully isolated fragment (no node shared with any way) is not a stub: its missing link is a data gap.
+   */
+  private fun isDeadEndStubOfConnectedStreet(graph: RoadGraph, way: OsmWay, nearPt: GeoPoint): Boolean {
+    if (way.nodeIds.size < 2 || way.nodeIds.size != way.points.size) return false
+    val atFirst = GeoMath.haversineMeters(nearPt, way.points.first()) <= STUB_END_SNAP_M
+    val atLast = GeoMath.haversineMeters(nearPt, way.points.last()) <= STUB_END_SNAP_M
+    if (!atFirst && !atLast) return false
+    fun shared(nid: Long) = graph.nodeToWays[nid]?.any { it != way.id } == true
+    val endNode = if (atFirst) way.nodeIds.first() else way.nodeIds.last()
+    return !shared(endNode) && way.nodeIds.any { shared(it) }
   }
 
   private fun classifyPassByRelation(
