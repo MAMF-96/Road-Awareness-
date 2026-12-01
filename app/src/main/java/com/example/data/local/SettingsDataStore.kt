@@ -173,8 +173,9 @@ class SettingsRepository internal constructor(private val store: DataStore<Prefe
         showGraphInspector = if (BuildConfig.DEBUG) (prefs[keyShowInspector] ?: false) else false,
         showGraphEdges = if (BuildConfig.DEBUG) (prefs[keyShowGraphEdges] ?: false) else false,
         mockLocationEnabled = if (BuildConfig.DEBUG) (prefs[keyMockLocation] ?: true) else false,
-        experimentalBlurEnabled = prefs[keyExperimentalBlur] ?: false,
-        reduceTransparencyEnabled = prefs[keyReduceTransparency] ?: false,
+        // Both options were removed from Settings; ignore any value saved by older builds.
+        experimentalBlurEnabled = false,
+        reduceTransparencyEnabled = false,
         lastMockLat = prefs[keyLastMockLat],
         lastMockLon = prefs[keyLastMockLon],
         lastMockHeadingDeg = ((prefs[keyLastMockHeading] ?: AppConfig.DEFAULT_FALLBACK_HEADING_DEG) % 360.0 + 360.0) % 360.0,

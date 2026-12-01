@@ -262,22 +262,6 @@ fun SettingsBottomSheet(
         }
 
         SettingsSwitchRow(
-          title = stringResource(R.string.settings_glass_blur_title),
-          subtitle = stringResource(R.string.settings_glass_blur_subtitle),
-          checked = uiState.settings.experimentalBlurEnabled,
-          onCheckedChange = onToggleExperimentalBlur,
-          switchTestTag = "experimental_blur_switch",
-        )
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_reduce_transparency_title),
-          subtitle = stringResource(R.string.settings_reduce_transparency_subtitle),
-          checked = uiState.settings.reduceTransparencyEnabled,
-          onCheckedChange = onToggleReduceTransparency,
-          switchTestTag = "reduce_transparency_switch",
-        )
-
-        SettingsSwitchRow(
           title = stringResource(R.string.settings_chase_camera_title),
           subtitle = stringResource(R.string.settings_chase_camera_sub),
           checked = uiState.settings.chaseCameraEnabled,
