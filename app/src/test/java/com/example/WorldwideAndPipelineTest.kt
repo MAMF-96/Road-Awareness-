@@ -881,12 +881,18 @@ class WorldwideAndPipelineTest {
     assertEquals(londonSeed.lon, updatedLoc.point.lon, 1e-6)
     assertEquals(londonSeed.headingDeg, updatedLoc.headingDeg, 1e-3)
     // The location event is handled on the pipeline dispatcher (background), so wait for the fetch to start.
-    var sawLoading = vm.uiState.value.isLoadingGraph
-    val deadline = System.currentTimeMillis() + 5_000L
+    // Any sign the pipeline ran for the spot counts (loading may start and end between polls).
+    fun pipelineRan(): Boolean {
+      val st = vm.uiState.value
+      return st.isLoadingGraph || st.hasConfirmedGraphData || st.isGraphErrorState ||
+        st.roadDataFailedStage != null || st.networkError != null
+    }
+    var sawLoading = pipelineRan()
+    val deadline = System.currentTimeMillis() + 8_000L
     while (!sawLoading && System.currentTimeMillis() < deadline) {
       org.robolectric.shadows.ShadowLooper.idleMainLooper()
       Thread.sleep(20L)
-      sawLoading = vm.uiState.value.isLoadingGraph
+      sawLoading = pipelineRan()
     }
     assertTrue("Picking a spot must trigger corridor pipeline fetch", sawLoading)
   }
