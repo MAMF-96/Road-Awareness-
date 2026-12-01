@@ -90,6 +90,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
@@ -723,6 +724,22 @@ internal fun sideOrdinalLabel(side: RelativeDirection, name: BilingualName?, dis
   }
 }
 
+/** "R2" drawn as a small street-sign plate (light plate, dark letters), then the street name. */
+internal fun sidePlated(ordinal: String?, rest: String): androidx.compose.ui.text.AnnotatedString =
+  androidx.compose.ui.text.buildAnnotatedString {
+    if (ordinal != null) {
+      withStyle(
+        androidx.compose.ui.text.SpanStyle(
+          background = Color(0xFFE8EDF3),
+          color = Color(0xFF0B1220),
+          fontWeight = FontWeight.SemiBold,
+        ),
+      ) { append("\u2009$ordinal\u2009") }
+      append("  ")
+    }
+    append(rest)
+  }
+
 const val COMPACT_ROW_MAX_HEIGHT_DP = 44
 const val WHOLE_ROAD_SHEET_IDLE_MS = 6_000L
 
@@ -782,7 +799,7 @@ private fun CompactLadderRowItem(
   val distColor = if (isNearest) accent else Color.White
   val blockedLabel = stringResource(R.string.branch_blocked)
   // Every street of the junction is listed (left, ahead, right) -- never "+N", never ellipsis.
-  val subLines: List<Triple<ImageVector, String, Boolean>> =
+  val subLines: List<Triple<ImageVector, androidx.compose.ui.text.AnnotatedString, Boolean>> =
     if (row.isSlowRoadStretch) {
       val sideLabel =
         if (dir == RelativeDirection.LEFT) stringResource(R.string.ladder_slow_road_left)
@@ -790,22 +807,22 @@ private fun CompactLadderRowItem(
       listOf(
         Triple(
           Icons.AutoMirrored.Filled.MergeType,
-          stringResource(R.string.ladder_slow_road_ends_in, sideLabel, formatRoadDistance(row.distanceMeters, unitSystem)),
+          androidx.compose.ui.text.AnnotatedString(stringResource(R.string.ladder_slow_road_ends_in, sideLabel, formatRoadDistance(row.distanceMeters, unitSystem))),
           false,
         ),
       )
     } else if (branch == null) {
-      listOf(Triple(ladderTypeIcon(row.featureType), ladderRowTitle(row, nameOrder), false))
+      listOf(Triple(ladderTypeIcon(row.featureType), androidx.compose.ui.text.AnnotatedString(ladderRowTitle(row, nameOrder)), false))
     } else {
       buildList {
         row.leftBranches.forEach {
           val ord = sideOrdinalLabel(RelativeDirection.LEFT, it.name, row.distanceMeters)
-          add(Triple(Icons.Default.TurnLeft, listOfNotNull(ord, inlineBilingualName(it.name, nameOrder)).joinToString("  "), it.status == BranchStatus.BLOCKED))
+          add(Triple(Icons.Default.TurnLeft, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), it.status == BranchStatus.BLOCKED))
         }
-        row.aheadBranch?.let { add(Triple(Icons.Default.Navigation, inlineBilingualName(it.name, nameOrder), it.status == BranchStatus.BLOCKED)) }
+        row.aheadBranch?.let { add(Triple(Icons.Default.Navigation, androidx.compose.ui.text.AnnotatedString(inlineBilingualName(it.name, nameOrder)), it.status == BranchStatus.BLOCKED)) }
         row.rightBranches.forEach {
           val ord = sideOrdinalLabel(RelativeDirection.RIGHT, it.name, row.distanceMeters)
-          add(Triple(Icons.Default.TurnRight, listOfNotNull(ord, inlineBilingualName(it.name, nameOrder)).joinToString("  "), it.status == BranchStatus.BLOCKED))
+          add(Triple(Icons.Default.TurnRight, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), it.status == BranchStatus.BLOCKED))
         }
       }
     }
@@ -861,7 +878,7 @@ private fun CompactLadderRowItem(
             Text(
               text = blockedLabel,
               fontSize = 13.sp,
-              fontWeight = FontWeight.Bold,
+              fontWeight = FontWeight.SemiBold,
               color = roadColors.blockedText,
               maxLines = 1,
               softWrap = false,
@@ -1156,7 +1173,7 @@ private fun DistanceTickDivider(
       text = formatRoadDistance(tickMeters, unitSystem),
       color = textColor,
       fontSize = 14.sp,
-      fontWeight = FontWeight.Bold,
+      fontWeight = FontWeight.SemiBold,
       maxLines = 1,
     )
     HorizontalDivider(modifier = Modifier.weight(1f), color = textColor.copy(alpha = 0.25f))
@@ -1205,7 +1222,7 @@ private fun LadderUpdatingBanner(modifier: Modifier = Modifier) {
       text = stringResource(R.string.ladder_updating),
       color = roadColors.unverifiedText,
       fontSize = 13.sp,
-      fontWeight = FontWeight.Bold,
+      fontWeight = FontWeight.SemiBold,
       maxLines = 1,
     )
   }
@@ -1238,7 +1255,7 @@ private fun LadderYouHereThinLine(
         color = accent,
         fontSize = 13.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
       )
     }
@@ -1671,7 +1688,7 @@ private fun VerticalBranchNameBlock(
         text = statusWord,
         fontSize = 13.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         color = statusTint,
         maxLines = 1,
         overflow = TextOverflow.Clip,
@@ -1769,7 +1786,7 @@ private fun CenterEventNameBlock(
         text = statusText,
         fontSize = 13.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         color = statusColor,
         maxLines = 1,
         overflow = TextOverflow.Clip,
@@ -1814,7 +1831,7 @@ private fun ExtraRowContextText(
       fontFamily = if (BilingualName.containsArabic(combined)) NotoArabicFontFamily else RobotoFontFamily,
       fontSize = 13.sp,
       lineHeight = 16.sp,
-      fontWeight = FontWeight.Bold,
+      fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.primary,
       maxLines = 2,
       overflow = TextOverflow.Clip,

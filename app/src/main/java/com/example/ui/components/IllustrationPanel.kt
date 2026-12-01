@@ -635,7 +635,7 @@ internal fun PortraitEmptyOrErrorRow(
               Text(
                 text = stringResource(R.string.action_retry),
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
               )
             }
           }
@@ -719,7 +719,7 @@ internal fun RoadAheadTimelineSection(
         Text(
           text = stringResource(R.string.timeline_title),
           fontSize = 14.sp,
-          fontWeight = FontWeight.Bold,
+          fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurface,
         )
         if (uiState.landmarksAhead.isNotEmpty()) {
@@ -759,7 +759,7 @@ internal fun RoadAheadTimelineSection(
                 else R.string.action_overview,
               ),
             fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
           )
         }
@@ -819,7 +819,7 @@ internal fun RoadAheadTimelineSection(
                 Text(
                   text = entry.featureIndex?.toString() ?: "•",
                   color = Color.White,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.SemiBold,
                   fontSize = 13.sp,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )
@@ -863,7 +863,7 @@ internal fun RoadAheadTimelineSection(
                   text = stringResource(R.string.found_match_badge),
                   color = Color.White,
                   fontSize = 13.sp,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.SemiBold,
                 )
               }
             }
@@ -871,7 +871,7 @@ internal fun RoadAheadTimelineSection(
             Text(
               text = formatRoadDistance(entry.distanceMeters, uiState.effectiveUnitSystem),
               fontSize = 13.sp,
-              fontWeight = FontWeight.Bold,
+              fontWeight = FontWeight.SemiBold,
               color = if (isFoundEntry) RoadColors.PinPurple else MaterialTheme.colorScheme.primary,
             )
           }
@@ -1084,7 +1084,7 @@ internal fun OffRoadEmptyRow(
               Text(
                 text = stringResource(R.string.action_retry),
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
               )
             }
           }
@@ -1356,26 +1356,12 @@ internal fun PanelRowsSkeleton(count: Int) {
 
 @Composable
 internal fun SkeletonShimmerBar(modifier: Modifier = Modifier) {
-  val transition = rememberInfiniteTransition(label = "skeletonShimmer")
-  val shift by transition.animateFloat(
-    initialValue = -200f,
-    targetValue = 600f,
-    animationSpec = infiniteRepeatable(animation = tween(durationMillis = 1100), repeatMode = RepeatMode.Restart),
-    label = "shimmerX",
-  )
-  val base = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.11f)
-  val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
-  val brush =
-    Brush.linearGradient(
-      colors = listOf(base, highlight, base),
-      start = Offset(shift, 0f),
-      end = Offset(shift + 220f, 40f),
-    )
+  // Static placeholder: no looping shimmer (nothing here is live).
   Box(
     modifier =
       modifier
         .clip(RoundedCornerShape(8.dp))
-        .background(brush),
+        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
   )
 }
 

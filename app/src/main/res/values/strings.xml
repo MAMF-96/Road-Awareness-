@@ -136,7 +136,7 @@
     <!-- Search & Pins -->
     <string name="search_hint">Search streets, places, shops…</string>
     <string name="search_empty">Enter a street or place name to check road distance.</string>
-    <string name="search_no_results">No matching places found.</string>
+    <string name="search_no_results">No matching places</string>
     <string name="distance_label_road">road distance</string>
     <string name="distance_label_fastest">fastest-route distance</string>
     <string name="distance_label_unavailable">unavailable</string>
@@ -144,7 +144,7 @@
     <string name="pins_sort_nearest">Nearest</string>
     <string name="pins_sort_newest">Newest first</string>
     <string name="pins_clear_all">Clear all</string>
-    <string name="pins_empty">No saved pins yet.</string>
+    <string name="pins_empty">No saved pins yet</string>
     <string name="action_route">Route</string>
     <string name="action_clear_route">Clear route</string>
     <string name="action_remove">Remove</string>
@@ -379,7 +379,7 @@
     <string name="side_ordinal_right">R%1$d</string>
     <string name="count_from_label">Counting from: %1$s</string>
     <string name="count_from_clear">Count from my position</string>
-    <string name="badge_no_entry">⛔ No entry</string>
+    <string name="badge_no_entry">No entry</string>
     <string name="badge_via_slow_lane">Via slow lane</string>
     <string name="search_answer_ahead">%1$s: %2$s ahead</string>
     <string name="search_answer_ahead_side">%1$s: %2$s ahead · %3$s</string>

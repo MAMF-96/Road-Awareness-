@@ -163,7 +163,7 @@ internal fun CompactHudContent(
             val side =
               if (nextRow.leftBranches.isNotEmpty()) stringResource(R.string.ladder_slow_road_left)
               else stringResource(R.string.ladder_slow_road_right)
-            side
+            androidx.compose.ui.text.AnnotatedString(side)
           } else {
             val br = nextRow.leftBranches.firstOrNull() ?: nextRow.rightBranches.firstOrNull() ?: nextRow.aheadBranch
             val brSide =
@@ -175,7 +175,7 @@ internal fun CompactHudContent(
             val ord = if (br != null) sideOrdinalLabel(brSide, br.name, nextRow.distanceMeters) else null
             val title = if (br != null) inlineBilingualName(br.name.takeIf { it.hasAny } ?: nextRow.centerName, nameOrder) else ladderRowTitle(nextRow, nameOrder)
             val note = ladderRowNote(nextRow, unit)
-            listOfNotNull(ord, if (note != null) "$title · $note" else title).joinToString("  ")
+            sidePlated(ord, if (note != null) "$title · $note" else title)
           },
         onClick = { nextRow.featureIndex?.let(onSelectFeature) },
       )
@@ -266,7 +266,7 @@ private fun HudNextCard(
   leftCount: Int,
   rightCount: Int,
   unitText: String,
-  nameText: String,
+  nameText: androidx.compose.ui.text.AnnotatedString,
   onClick: () -> Unit,
 ) {
   val accent = MaterialTheme.colorScheme.primary

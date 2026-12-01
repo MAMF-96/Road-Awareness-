@@ -1750,17 +1750,26 @@ private fun syncHudLayers(
             else -> null
           }
         }
-      val body = listOfNotNull(ordinal, name).joinToString(" \u00B7 ").ifEmpty { null }
-      val text =
-        when {
-          body == null && side == RelativeDirection.LEFT -> "\u2039"
-          body == null && side == RelativeDirection.RIGHT -> "\u203A"
-          body == null -> ""
-          // LRM first: the paragraph stays LTR so the arrow keeps its side next to Arabic names.
-          side == RelativeDirection.LEFT -> "\u200E\u2039 $body"
-          side == RelativeDirection.RIGHT -> "\u200E$body \u203A"
-          else -> body
+      // Text = [side arrow] [side-number plate] [name]. LRM first: the paragraph stays LTR so the
+      // arrow keeps its side next to Arabic names. The number is drawn as a small street-sign plate.
+      val text: CharSequence =
+        android.text.SpannableStringBuilder().apply {
+          append("\u200E")
+          if (side == RelativeDirection.LEFT) append("\u2039 ")
+          if (ordinal != null) {
+            val start = length
+            append("\u2009$ordinal\u2009")
+            val plateBg = if (isMapDark) 0xFFE8EDF3.toInt() else 0xFF1F2B3A.toInt()
+            val plateFg = if (isMapDark) 0xFF0B1220.toInt() else android.graphics.Color.WHITE
+            setSpan(android.text.style.BackgroundColorSpan(plateBg), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.ForegroundColorSpan(plateFg), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (name != null) append(" ")
+          }
+          if (name != null) append(name)
+          if (side == RelativeDirection.RIGHT) append(" \u203A")
+          if (name == null && ordinal == null && side != RelativeDirection.LEFT && side != RelativeDirection.RIGHT) append("\u2022")
         }
+      val textKey = "${side.name}|${ordinal.orEmpty()}|${name.orEmpty()}"
       // Can I enter? Blocked / one-way against = red; how it is reached goes on a second line.
       val blocked = spec.status == com.example.data.model.BranchStatus.BLOCKED
       val accessNote =
@@ -1772,14 +1781,17 @@ private fun syncHudLayers(
           spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP -> context.getString(com.example.R.string.badge_via_slow_lane)
           else -> null
         }
+      // Color only where it means something: no entry = red, only via the slow lane = amber,
+      // nearest street = accent; everything else neutral.
       val colorInt =
         when {
           blocked -> 0xFFE5484D.toInt()
-          spec.featureIndex != null -> RoadColors.pinColorForIndex(spec.featureIndex).toArgb()
+          spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP -> 0xFFF5A524.toInt()
+          rank == 0 -> if (isMapDark) 0xFF5FA3FF.toInt() else RoadColors.Primary.toArgb()
           isMapDark -> 0xFF94A3B8.toInt()
           else -> 0xFF64748B.toInt()
         }
-      val iconId = "sl_${text.hashCode()}_${accessNote.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_$themeKey"
+      val iconId = "sl_${textKey.hashCode()}_${accessNote.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_$themeKey"
       currentStreetBadges += iconId
       if (style.getImage(iconId) == null) {
         val bmp = createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0, note = accessNote)
@@ -2248,7 +2260,7 @@ private fun createMockLockBadgeBitmap(context: Context): Bitmap {
 /** Street-name badge like the landmark pin: rounded card, accent border, tail dot on the junction. */
 private fun createStreetNameBadgeBitmap(
   context: Context,
-  label: String,
+  label: CharSequence,
   accentArgb: Int,
   isDark: Boolean,
   emphasized: Boolean,

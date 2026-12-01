@@ -494,7 +494,7 @@ internal fun LandscapeEmptyOrErrorRow(
               Text(
                 text = stringResource(R.string.action_retry),
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
               )
             }
           }
@@ -595,7 +595,7 @@ internal fun MoreBranchesChip(
       Text(
         text = stringResource(R.string.more_branches_format, overflow),
         color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 10.dp, vertical = if (compact) 1.dp else 6.dp),
       )
@@ -839,7 +839,7 @@ internal fun LandscapeSideCompactBranchRow(
                 color = Color.White,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
               )
             }
@@ -848,7 +848,7 @@ internal fun LandscapeSideCompactBranchRow(
             text = formatRoadDistance(branch.distanceMeters, unitSystem),
             fontSize = 13.sp,
             lineHeight = 16.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
           )
@@ -901,7 +901,7 @@ internal fun LandscapeSideCompactBranchRow(
               text = formatRoadDistance(branch.distanceMeters, unitSystem),
               fontSize = 13.sp,
               lineHeight = 16.sp,
-              fontWeight = FontWeight.Bold,
+              fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
             )
@@ -950,7 +950,7 @@ internal fun LandscapeSideCompactBranchRow(
                   color = Color.White,
                   fontSize = 13.sp,
                   lineHeight = 16.sp,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.SemiBold,
                 )
               }
             }
@@ -968,7 +968,7 @@ internal fun LandscapeSideCompactBranchRow(
                   color = MaterialTheme.colorScheme.onPrimaryContainer,
                   fontSize = 13.sp,
                   lineHeight = 16.sp,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.SemiBold,
                 )
               }
             }
@@ -1026,7 +1026,7 @@ internal fun SidePanelUpcomingFeaturesSection(
     Text(
       text = stringResource(R.string.upcoming_features_title),
       fontSize = 14.sp,
-      fontWeight = FontWeight.Bold,
+      fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.padding(top = 2.dp),
     )
@@ -1071,7 +1071,7 @@ internal fun SidePanelUpcomingFeaturesSection(
                 Text(
                   text = "${feat.index}",
                   color = Color.White,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.SemiBold,
                   fontSize = 13.sp,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )

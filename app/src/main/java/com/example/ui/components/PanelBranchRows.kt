@@ -245,7 +245,7 @@ internal fun DirectionChoiceCardRow(
         Text(
           text = stringResource(R.string.offroad_direction_format, group.compassCardinal, group.travelBearingDeg.roundToInt()),
           fontSize = 13.sp,
-          fontWeight = FontWeight.Bold,
+          fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurface,
           maxLines = 2,
         )
@@ -315,7 +315,7 @@ internal fun SmallCardActionChip(
             text = label,
             color = fg,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
           )
         }
@@ -399,7 +399,7 @@ internal fun FeatureSwitcherChips(
                 text = "${feat.index}",
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
               )
             }
           }
@@ -494,7 +494,7 @@ internal fun PortraitBranchRow(
           Text(
             text = formatRoadDistance(branch.distanceMeters, unitSystem),
             fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
           )
         }
@@ -610,7 +610,7 @@ internal fun PortraitBranchRow(
                 text = stringResource(R.string.found_match_badge),
                 color = Color.White,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
               )
             }
           }
@@ -627,7 +627,7 @@ internal fun PortraitBranchRow(
                 text = stringResource(R.string.sim_branch_selected),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
               )
             }
           }
@@ -724,7 +724,7 @@ internal fun NonBranchingDetailRow(
             text = "${feature.curveAngleDeg.toInt()}° · R ${feature.curveRadiusMeters.toInt()}m",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
           )
         }
       }

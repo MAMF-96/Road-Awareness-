@@ -1551,7 +1551,7 @@ private fun FoundTargetOffScreenIndicator(
       Text(
         text = stringResource(R.string.found_target_offscreen_format, distText),
         fontSize = 13.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
       )
     }

@@ -136,7 +136,7 @@
     <!-- Search & Pins -->
     <string name="search_hint">ابحث عن شوارع أو أماكن أو متاجر…</string>
     <string name="search_empty">أدخل اسم شارع أو مكان لحساب المسافة عبر الطريق.</string>
-    <string name="search_no_results">لم يتم العثور على نتائج مطابقة.</string>
+    <string name="search_no_results">لا توجد نتائج مطابقة</string>
     <string name="distance_label_road">مسافة الطريق</string>
     <string name="distance_label_fastest">مسافة أسرع مسار</string>
     <string name="distance_label_unavailable">غير متاح</string>
@@ -144,7 +144,7 @@
     <string name="pins_sort_nearest">الأقرب</string>
     <string name="pins_sort_newest">الأحدث أولاً</string>
     <string name="pins_clear_all">مسح الكل</string>
-    <string name="pins_empty">لا توجد دبابيس محفوظة.</string>
+    <string name="pins_empty">لا توجد دبابيس محفوظة</string>
     <string name="action_route">مسار</string>
     <string name="action_clear_route">إلغاء المسار</string>
     <string name="action_remove">إزالة</string>
@@ -379,7 +379,7 @@
     <string name="side_ordinal_right">يمين %1$d</string>
     <string name="count_from_label">العدّ من: %1$s</string>
     <string name="count_from_clear">العدّ من مكاني</string>
-    <string name="badge_no_entry">⛔ ممنوع الدخول</string>
+    <string name="badge_no_entry">ممنوع الدخول</string>
     <string name="badge_via_slow_lane">من الطريق البطيء</string>
     <string name="search_answer_ahead">%1$s: قدامك بعد %2$s</string>
     <string name="search_answer_ahead_side">%1$s: قدامك بعد %2$s · %3$s</string>

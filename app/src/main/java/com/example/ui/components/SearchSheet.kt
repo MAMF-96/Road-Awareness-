@@ -477,7 +477,7 @@ private fun FoundRelationBadge(
   Text(
     text = label,
     fontSize = 13.sp,
-    fontWeight = FontWeight.Bold,
+    fontWeight = FontWeight.SemiBold,
     color = RoadColors.PinPurple,
     modifier =
       Modifier
