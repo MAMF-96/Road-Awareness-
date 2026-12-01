@@ -69,6 +69,8 @@ internal fun CompactHudContent(
   onModeSelected: ((TravelMode) -> Unit)?,
   modifier: Modifier = Modifier,
   emptyContent: @Composable () -> Unit = {},
+  /** Off-road with a chosen road: clear / direction controls (else they would only live in the expanded panel). */
+  offRoadControls: (@Composable () -> Unit)? = null,
 ) {
   val displayMode = uiState.settings.streetDisplayMode
   val showLadderPanel = displayMode.showsLadderPanel
@@ -144,6 +146,8 @@ internal fun CompactHudContent(
         )
       }
     }
+
+    offRoadControls?.invoke()
 
     // Line 2: NEXT card
     if (nextRow != null) {

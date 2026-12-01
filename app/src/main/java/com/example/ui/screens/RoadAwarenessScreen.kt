@@ -676,11 +676,12 @@ fun RoadAwarenessScreenContent(
       val safeLeftSidePx = with(density) { safeLeftDp.toPx() }
       val safeRightSidePx = with(density) { safeRightDp.toPx() }
 
-      var internalPanelExpanded by rememberSaveable(isTablet) { mutableStateOf(isTablet) }
+      // Fix Pass 4 / B: map dominates on every device, so the HUD starts compact on tablets too.
+      var internalPanelExpanded by rememberSaveable(isTablet) { mutableStateOf(false) }
       val isPanelExpanded = isPanelExpandedOverride ?: internalPanelExpanded
       LaunchedEffect(isTablet) {
         if (isPanelExpandedOverride == null) {
-          onPanelExpandedChange?.invoke(isTablet)
+          onPanelExpandedChange?.invoke(false)
         }
       }
 

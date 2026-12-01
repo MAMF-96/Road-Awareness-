@@ -175,14 +175,10 @@ class SearchPinsAndHeaderTest {
     val modeBounds = composeRule.onNodeWithTag("mode_segmented_control").fetchSemanticsNode().boundsInRoot
     val chipsBounds = composeRule.onNodeWithTag("floating_status_chips_row").fetchSemanticsNode().boundsInRoot
 
-    // Top row is full card width (only padding inside card, not squeezed by mode control)
-    assertTrue(
-      "Header width (${headerBounds.width}) should use full card width (${cardBounds.width})",
-      headerBounds.width >= cardBounds.width - 40f,
-    )
-    // Status strip and >=44dp (48dp touch-target) mode capsule are directly BELOW the card
-    assertTrue("Status chips (${chipsBounds.top}) must be below card (${cardBounds.bottom})", chipsBounds.top >= cardBounds.bottom - 2f)
-    assertTrue("Mode capsule (${modeBounds.top}) must be below card (${cardBounds.bottom})", modeBounds.top >= cardBounds.bottom - 2f)
+    // Fix Pass 4: one HUD row = road name + Driving/Walking toggle; status chips live in the bottom row
+    assertTrue("Header (${headerBounds.width}) must take most of the HUD row", headerBounds.width >= cardBounds.width * 0.35f)
+    assertTrue("Mode capsule must sit inside the HUD card", modeBounds.top >= cardBounds.top - 1f && modeBounds.bottom <= cardBounds.bottom + 1f)
+    assertTrue("Status chips (${chipsBounds.top}) must be in the bottom row, below the card (${cardBounds.bottom})", chipsBounds.top >= cardBounds.bottom)
     assertTrue("Mode capsule height (${modeBounds.height}) must be 44..50dp", modeBounds.height in 44f..50f)
   }
 

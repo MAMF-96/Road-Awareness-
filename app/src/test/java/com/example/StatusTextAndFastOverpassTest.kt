@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.data.local.UserSettings
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -138,9 +140,8 @@ class StatusTextAndFastOverpassTest {
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("header_road_skeleton").assertIsDisplayed()
-    composeRule.onNodeWithTag("panel_title_skeleton").assertIsDisplayed()
+    // Fix Pass 4: thin HUD -> no feature-title skeleton and no schematic by default in portrait
     composeRule.onNodeWithTag("panel_rows_skeleton").assertIsDisplayed()
-    composeRule.onNodeWithTag("schematic_canvas").assertIsDisplayed()
 
     // Technical reasons & status strings must NEVER appear in main UI
     composeRule.onNodeWithText("Overpass", substring = true).assertDoesNotExist()
@@ -192,6 +193,8 @@ class StatusTextAndFastOverpassTest {
         isGraphErrorState = true,
         isDataStaleOver10s = true,
         showSlowDataChipAfter5s = true,
+        // the slow/basic data chips are debug-only and opt-in
+        settings = UserSettings(showDataSourceChips = true),
         tileFallbackRoad = TileRoadHint(BilingualName(null, "Corniche El-Nil", null), "primary"),
         roadNameSource = "tiles",
       )
@@ -199,7 +202,7 @@ class StatusTextAndFastOverpassTest {
     setHudContent(state)
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("Corniche El-Nil").assertIsDisplayed()
+    composeRule.onNodeWithText("Corniche El-Nil", substring = true).assertIsDisplayed()
     composeRule.onNodeWithTag("slow_data_chip").assertIsDisplayed()
     composeRule.onNodeWithText("Road data unavailable, retrying").assertIsDisplayed()
   }
@@ -221,7 +224,7 @@ class StatusTextAndFastOverpassTest {
     setHudContent(arState)
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("طريق النصر").assertIsDisplayed()
+    composeRule.onNodeWithText("طريق النصر", substring = true).assertIsDisplayed()
     composeRule.onNodeWithTag("offline_chip").assertIsDisplayed()
     composeRule.onNodeWithText("بيانات الطرق غير متوفرة، جارٍ إعادة المحاولة").assertIsDisplayed()
   }
@@ -269,7 +272,7 @@ class StatusTextAndFastOverpassTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("中央通り").assertIsDisplayed()
+    composeRule.onNodeWithText("中央通り", substring = true).assertIsDisplayed()
     composeRule.onNodeWithText("Road data failed: MVT decode").assertIsDisplayed()
     composeRule.onNodeWithTag("panel_retry_button").assertIsDisplayed()
   }

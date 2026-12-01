@@ -572,7 +572,13 @@ class FixPass3Test {
         features = features,
         selectedFeatureIndex = 1,
         isDividedRoad = true,
-        settings = UserSettings(ladderOrder = LadderOrder.NEAREST_AT_TOP, ladderTextSize = LadderTextSize.LARGE),
+        settings =
+          UserSettings(
+            ladderOrder = LadderOrder.NEAREST_AT_TOP,
+            ladderTextSize = LadderTextSize.LARGE,
+            // Fix Pass 4: the ladder panel shows only in Ladder/Both mode (Map labels is the default)
+            streetDisplayMode = com.example.data.model.StreetDisplayMode.LADDER,
+          ),
       )
 
     var listBottom = 0f
@@ -603,7 +609,7 @@ class FixPass3Test {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("road_ladder_section").assertIsDisplayed()
     composeRule.onNodeWithTag("ladder_you_here").assertIsDisplayed()
-    composeRule.onNodeWithTag("ladder_whole_road_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("hud_pull_handle").assertIsDisplayed()
     assertEquals("Divided road chip must be removed in compact mode", 0, composeRule.onAllNodes(hasTestTag("ladder_divided_road_banner")).fetchSemanticsNodes().size)
     assertEquals("Zero ellipsis allowed", 0, composeRule.onAllNodesWithText("…", substring = true).fetchSemanticsNodes().size)
 
@@ -622,10 +628,11 @@ class FixPass3Test {
         }
       }
     }
-    assertTrue("Expected >= 4 whole rows visible in portrait compact panel (got $wholeVisibleRows)", wholeVisibleRows >= 4)
+    // Fix Pass 4 / F: compact ladder shows 2 rows by default (full list in the pull-down sheet)
+    assertTrue("Expected >= 2 whole rows visible in portrait compact panel (got $wholeVisibleRows)", wholeVisibleRows >= 2)
 
-    // Verify no 24-char street name splits any word mid-word across lines
-    for (streetName in names24.take(4)) {
+    // Verify no 24-char street name splits any word mid-word across lines (rows shown "EN · AR"/EN)
+    for (streetName in names24.take(2)) {
       val textNodes = composeRule.onAllNodesWithText(streetName, substring = false).fetchSemanticsNodes()
       assertTrue("Expected street '$streetName' rendered", textNodes.isNotEmpty())
       val node = textNodes.first()

@@ -123,6 +123,8 @@ class ReliableDataAndSimTest {
         isGpsSearching = false,
         location = LocationSnapshot(GeoPoint(30.0444, 31.2357), 0.0, 10.0, 4f, true, 1000L),
         isUsingBasicTileData = true,
+        // data-source chips are debug-only and opt-in
+        settings = com.example.data.local.UserSettings(showDataSourceChips = true),
       )
     composeRule.setContent {
       RoadAwarenessTheme(themePreference = ThemePreference.LIGHT) {

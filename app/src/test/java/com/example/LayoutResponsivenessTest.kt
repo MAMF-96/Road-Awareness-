@@ -240,7 +240,10 @@ class LayoutResponsivenessTest {
 
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("illustration_panel").assertIsDisplayed()
-    composeRule.onNodeWithTag("schematic_canvas").assertIsDisplayed()
+    // Fix Pass 4: thin HUD with NEXT card; schematic is off by default in portrait
+    composeRule.onNodeWithTag("compact_hud").assertIsDisplayed()
+    composeRule.onNodeWithTag("hud_next_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("hud_schematic_strip").assertDoesNotExist()
     composeRule.onNodeWithTag("map_area_root").assertIsDisplayed()
     composeRule.onNodeWithTag("status_bar_scrim").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_action_pill").assertIsDisplayed()
@@ -256,7 +259,8 @@ class LayoutResponsivenessTest {
     val rootHeight = mapAreaNode.boundsInRoot.height
 
     assertTrue("Edge-to-edge map ($mapHeight) must fill full root ($rootHeight)", abs(mapHeight - rootHeight) <= 2f)
-    assertTrue("Floating top card ($panelBottom) must stay <= 40% of screen ($rootHeight)", panelBottom <= rootHeight * 0.405f)
+    // Map dominates: thin HUD (budget ~18% + status-bar inset slack)
+    assertTrue("Floating top card ($panelBottom) must stay <= 25% of screen ($rootHeight)", panelBottom <= rootHeight * 0.25f)
     assertTrue("Camera top padding ($topPadRecorded) must clear floating card ($panelBottom)", topPadRecorded >= panelBottom)
     composeRule.onNodeWithTag("bad_gps_chip").assertDoesNotExist()
     composeRule.onNodeWithTag("offline_chip").assertDoesNotExist()
@@ -334,30 +338,31 @@ class LayoutResponsivenessTest {
     composeRule.waitForIdle()
     assertTrue("Map content must receive isLandscape=true", landscapeFlagRecorded)
     composeRule.onNodeWithTag("illustration_panel").assertIsDisplayed()
-    composeRule.onNodeWithTag("schematic_canvas").assertIsDisplayed()
+    // Fix Pass 4: thin HUD (road name + NEXT card) instead of the old schematic + branch list
+    composeRule.onNodeWithTag("compact_hud").assertIsDisplayed()
+    composeRule.onNodeWithTag("hud_next_card").assertIsDisplayed()
     composeRule.onNodeWithTag("landscape_free_map_area").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_action_pill").assertIsDisplayed()
     composeRule.onNodeWithTag("pill_search_button").assertIsDisplayed()
     composeRule.onNodeWithTag("pill_recenter_button").assertIsDisplayed()
     composeRule.onNodeWithTag("pill_settings_button").assertIsDisplayed()
-    composeRule.onNodeWithTag("panel_chevron_toggle").assertIsDisplayed()
 
     val rootBounds = composeRule.onNodeWithTag("map_area_root").fetchSemanticsNode().boundsInRoot
     val panelBounds = composeRule.onNodeWithTag("illustration_panel").fetchSemanticsNode().boundsInRoot
     val freeBounds = composeRule.onNodeWithTag("landscape_free_map_area").fetchSemanticsNode().boundsInRoot
-    val schematicBounds = composeRule.onNodeWithTag("schematic_canvas").fetchSemanticsNode().boundsInRoot
     val pillBounds = composeRule.onNodeWithTag("bottom_action_pill").fetchSemanticsNode().boundsInRoot
     val drivingBounds = composeRule.onNodeWithTag("mode_driving_button").fetchSemanticsNode().boundsInRoot
+    val nextBounds = composeRule.onNodeWithTag("hud_next_card").fetchSemanticsNode().boundsInRoot
 
     // 1. Edge-to-edge map
     assertTrue("Edge-to-edge map must fill root ($mapWidth x $mapHeight vs ${rootBounds.width} x ${rootBounds.height})",
       abs(mapHeight - rootBounds.height) <= 2f && abs(mapWidth - rootBounds.width) <= 2f)
 
-    // 2. Side panel dimensions: clamp(45%, 320dp, 560dp), full height minus 8dp margins
-    val expectedWidth = (rootBounds.width * 0.45f).coerceIn(320f, 560f)
+    // 2. Side panel <= 28% width in the default Map-labels mode (clamped 200..520dp); never taller than the screen
+    val expectedWidth = (rootBounds.width * 0.28f).coerceIn(200f, 520f)
     assertTrue("Side panel width (${panelBounds.width}) expected ~$expectedWidth", abs(panelBounds.width - expectedWidth) <= 3f)
-    assertTrue("Side panel height (${panelBounds.height}) expected ~${rootBounds.height - 16f}",
-      abs(panelBounds.height - (rootBounds.height - 16f)) <= 4f)
+    assertTrue("Side panel must fit on screen (${panelBounds.bottom} <= ${rootBounds.height})", panelBounds.bottom <= rootBounds.height + 1f)
+    assertTrue("NEXT card must sit inside the panel", nextBounds.bottom <= panelBounds.bottom + 1f)
 
     // 3. Panel side & camera padding
     if (expectLeftSide) {
@@ -374,43 +379,13 @@ class LayoutResponsivenessTest {
     assertTrue("Top camera padding ($topPadRecorded) must be positive", topPadRecorded > 0f)
     assertTrue("Bottom camera padding ($botPadRecorded) must be positive", botPadRecorded > 0f)
 
-    // 4. Schematic keeps 1:1 ratio and 30-40% of panel height (min 84dp)
-    assertTrue("Schematic keeps 1:1 ratio (${schematicBounds.width} x ${schematicBounds.height})",
-      abs(schematicBounds.width - schematicBounds.height) <= 4f)
-    assertTrue("Schematic height (${schematicBounds.height}) >= 84dp", schematicBounds.height >= 83f)
-    assertTrue("Schematic height (${schematicBounds.height}) <= 42% panel height (${panelBounds.height})",
-      schematicBounds.height <= panelBounds.height * 0.42f)
-
-    // 5. Pill centered horizontally in FREE map area
+    // 4. Pill centered horizontally in FREE map area; Driving/Walking at the top of the free area
     val freeCenterX = (freeBounds.left + freeBounds.right) / 2f
     val pillCenterX = (pillBounds.left + pillBounds.right) / 2f
     assertTrue("Bottom pill center ($pillCenterX) must match FREE map area center ($freeCenterX)",
       abs(pillCenterX - freeCenterX) <= 4f)
     assertTrue("Status strip mode capsule (${drivingBounds.top}) must be at top of free area",
       drivingBounds.top <= 60f)
-
-    // 6. Branch packing / tablet upcoming features
-    val branch1A = composeRule.onNodeWithTag("branch_row_1A").fetchSemanticsNode().boundsInRoot
-    val branch1B = composeRule.onNodeWithTag("branch_row_1B").fetchSemanticsNode().boundsInRoot
-    assertTrue("Branch 1A must not clip below panel", branch1A.bottom <= panelBounds.bottom)
-    assertTrue("Branch 1B must not clip below panel", branch1B.bottom <= panelBounds.bottom)
-
-    if (expectTablet) {
-      composeRule.onNodeWithTag("landscape_expanded_branches_list").performScrollToNode(hasTestTag("upcoming_features_panel"))
-      composeRule.onNodeWithTag("upcoming_features_panel").assertIsDisplayed()
-    } else {
-      val allFourFit =
-        composeRule.onAllNodes(hasTestTag("branch_row_1D")).fetchSemanticsNodes().isNotEmpty()
-      if (allFourFit) {
-        val branch1D = composeRule.onNodeWithTag("branch_row_1D").fetchSemanticsNode().boundsInRoot
-        assertTrue("Branch 1D must not clip below panel", branch1D.bottom <= panelBounds.bottom)
-        composeRule.onNodeWithTag("more_branches_chip").assertDoesNotExist()
-      } else {
-        composeRule.onNodeWithTag("more_branches_chip").assertIsDisplayed()
-        val moreBounds = composeRule.onNodeWithTag("more_branches_chip").fetchSemanticsNode().boundsInRoot
-        assertTrue("More chip must not clip below panel", moreBounds.bottom <= panelBounds.bottom)
-      }
-    }
 
     if (withPin) {
       composeRule.onNodeWithTag("floating_pins_button").assertIsDisplayed()
@@ -430,15 +405,8 @@ class LayoutResponsivenessTest {
   @Config(sdk = [36], qualifiers = "w360dp-h800dp")
   fun phonePortrait_360x800() {
     verifyPortraitViewport(themePreference = ThemePreference.LIGHT, reduceTransparency = false)
-    composeRule.onNodeWithTag("panel_drag_handle").performClick()
-    composeRule.waitForIdle()
-    val panelNode = composeRule.onNodeWithTag("illustration_panel").fetchSemanticsNode()
-    val mapArea = composeRule.onNodeWithTag("map_area_root").fetchSemanticsNode()
-    val totalH = mapArea.boundsInRoot.height
-    assertTrue(
-      "Expanded floating card (${panelNode.boundsInRoot.bottom}) must stay <= 40% of root ($totalH)",
-      panelNode.boundsInRoot.bottom <= totalH * 0.405f,
-    )
+    // Full street list opens from the slim pull handle
+    composeRule.onNodeWithTag("hud_pull_handle").assertIsDisplayed()
   }
 
   @Test
@@ -456,10 +424,8 @@ class LayoutResponsivenessTest {
       expectTablet = false,
       themePreference = ThemePreference.LIGHT,
     )
-    composeRule.onNodeWithTag("panel_chevron_toggle").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("landscape_expanded_branches_list").performScrollToNode(hasTestTag("branch_row_1D"))
-    composeRule.onNodeWithTag("branch_row_1D").assertIsDisplayed()
+    // Fix Pass 4: the full street list opens from the HUD pull handle (no chevron / expanded list)
+    composeRule.onNodeWithTag("hud_pull_handle").assertIsDisplayed()
   }
 
   @Test

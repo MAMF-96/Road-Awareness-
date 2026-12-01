@@ -236,6 +236,20 @@ fun IllustrationPanel(
         onOpenInspectorSpots = onOpenInspectorSpots,
         onModeSelected = onModeSelected,
         emptyContent = { PortraitEmptyOrErrorRow(uiState = uiState, onRetryRoadData = onRetryRoadData) },
+        offRoadControls =
+          if (uiState.offRoadState.isOffRoad && uiState.offRoadState.selectedCandidate != null) {
+            {
+              FeatureAndOffRoadChipsRow(
+                uiState = uiState,
+                selectedFeature = selectedFeature,
+                onSelectFeature = onSelectFeature,
+                onSelectOffRoadDirection = onSelectOffRoadDirection,
+                onClearOffRoadSelection = onClearOffRoadSelection,
+              )
+            }
+          } else {
+            null
+          },
       )
     } else if (isLandscape) {
       LandscapeSidePanelContent(
