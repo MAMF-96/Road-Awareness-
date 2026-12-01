@@ -149,6 +149,7 @@
     <string name="action_route">مسار</string>
     <string name="action_clear_route">إلغاء المسار</string>
     <string name="action_remove">إزالة</string>
+    <string name="floating_trips_desc">سجل الرحلات</string>
     <string name="floating_pins_desc">الدبابيس المحفوظة</string>
 
     <!-- Map Attribution -->

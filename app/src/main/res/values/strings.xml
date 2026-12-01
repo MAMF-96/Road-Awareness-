@@ -149,6 +149,7 @@
     <string name="action_route">Route</string>
     <string name="action_clear_route">Clear route</string>
     <string name="action_remove">Remove</string>
+    <string name="floating_trips_desc">Trip history</string>
     <string name="floating_pins_desc">Saved pins</string>
 
     <!-- Map Attribution -->

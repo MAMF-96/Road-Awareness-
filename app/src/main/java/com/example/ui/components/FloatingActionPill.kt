@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
@@ -97,16 +98,43 @@ fun FloatingActionPill(
   }
 }
 
-/**
- * Floating Pins button with count badge at map's edge (visible only when pinCount > 0).
- */
+/** Floating Pins button with count badge at map's edge (visible only when pinCount > 0). */
 @Composable
-fun FloatingPinsButton(
-  pinCount: Int,
+fun FloatingPinsButton(pinCount: Int, onClick: () -> Unit, modifier: Modifier = Modifier) =
+  FloatingCountButton(
+    count = pinCount,
+    icon = Icons.Default.Place,
+    description = stringResource(R.string.floating_pins_desc),
+    color = RoadColors.PinPurple,
+    tag = "floating_pins",
+    onClick = onClick,
+    modifier = modifier,
+  )
+
+/** Floating Trip history button with trip-count badge (visible only when tripCount > 0). */
+@Composable
+fun FloatingTripsButton(tripCount: Int, onClick: () -> Unit, modifier: Modifier = Modifier) =
+  FloatingCountButton(
+    count = tripCount,
+    icon = Icons.Default.History,
+    description = stringResource(R.string.floating_trips_desc),
+    color = RoadColors.Primary,
+    tag = "floating_trips",
+    onClick = onClick,
+    modifier = modifier,
+  )
+
+@Composable
+private fun FloatingCountButton(
+  count: Int,
+  icon: ImageVector,
+  description: String,
+  color: Color,
+  tag: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  if (pinCount <= 0) return
+  if (count <= 0) return
   val glass = LocalGlassConfig.current
   val interactionSource = rememberPressHapticInteractionSource()
   val isPressed by interactionSource.collectIsPressedAsState()
@@ -120,14 +148,14 @@ fun FloatingPinsButton(
   Box(modifier = modifier) {
     Button(
       onClick = {
-        TouchTelemetry.recordControlHandled("floating_pins_button")
+        TouchTelemetry.recordControlHandled("${tag}_button")
         onClick()
       },
       shape = CircleShape,
       interactionSource = interactionSource,
       colors = ButtonDefaults.buttonColors(
         containerColor = Color.Transparent,
-        contentColor = RoadColors.PinPurple,
+        contentColor = color,
       ),
       elevation = null,
       contentPadding = PaddingValues(0.dp),
@@ -135,7 +163,7 @@ fun FloatingPinsButton(
         Modifier
           .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
           .size(48.dp)
-          .testTag("floating_pins_button"),
+          .testTag("${tag}_button"),
     ) {
       GlassSurface(
         shape = CircleShape,
@@ -147,9 +175,9 @@ fun FloatingPinsButton(
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = Icons.Default.Place,
-            contentDescription = stringResource(R.string.floating_pins_desc),
-            tint = RoadColors.PinPurple,
+            imageVector = icon,
+            contentDescription = description,
+            tint = color,
             modifier = Modifier.size(24.dp),
           )
         }
@@ -162,14 +190,14 @@ fun FloatingPinsButton(
           .align(Alignment.TopEnd)
           .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
           .clip(CircleShape)
-          .background(RoadColors.PinPurple)
+          .background(color)
           .border(1.5.dp, Color.White, CircleShape)
           .padding(horizontal = 5.dp, vertical = 1.dp)
-          .testTag("floating_pins_badge"),
+          .testTag("${tag}_badge"),
       contentAlignment = Alignment.Center,
     ) {
       Text(
-        text = "$pinCount",
+        text = "$count",
         color = Color.White,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,

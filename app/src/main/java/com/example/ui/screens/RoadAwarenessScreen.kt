@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -112,6 +114,7 @@ import com.example.ui.RoadHudUiState
 import com.example.ui.components.CompactModeSegmentedControl
 import com.example.ui.components.DebugTouchRingsOverlay
 import com.example.ui.components.FloatingActionPill
+import com.example.ui.components.FloatingTripsButton
 import com.example.ui.components.FloatingPinsButton
 import com.example.ui.components.FloatingStatusChipsStrip
 import com.example.ui.components.FoundRoadCalloutCard
@@ -1009,6 +1012,20 @@ fun RoadAwarenessScreenContent(
                     )
                   }
 
+                  // Trip history button: same free edge as Pins, stacked just above it.
+                  if (uiState.trips.isNotEmpty() && !(uiState.isSearchOpen || uiState.isPinsSheetOpen || uiState.isSettingsOpen || uiState.isTripHistoryOpen || uiState.viewedTrip != null)) {
+                    FloatingTripsButton(
+                      tripCount = uiState.trips.size,
+                      onClick = { onOpenTripHistory(true) },
+                      modifier =
+                        Modifier
+                          .align(if (panelOnLeft) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft)
+                          .padding(horizontal = 8.dp)
+                          .offset(y = if (uiState.savedPins.isNotEmpty()) (-58).dp else 0.dp)
+                          .graphicsLayer { alpha = pillAlpha },
+                    )
+                  }
+
                   // Attribution: tiny "i" icon at bottom-start of FREE area (Fix Pass 4)
                   Box(
                     modifier =
@@ -1265,24 +1282,17 @@ fun RoadAwarenessScreenContent(
         }
 
         // 6 + 7. (Fix Pass 4 / B) ONE bottom row: tiny "i" attribution + status chips + controls (<= 56dp + inset).
-        Row(
+        // Status chips (own line, only when any) above ONE bottom row: "i" | pill | spacer. Equal weights keep the pill exactly centered.
+        Column(
           modifier =
             Modifier
               .align(Alignment.BottomCenter)
               .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
               .padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
-              .fillMaxWidth()
-              .heightIn(max = 56.dp)
-              .onGloballyPositioned { coords ->
-                pillTopPx = coords.boundsInRoot().top
-              }
-              .testTag("bottom_status_controls_row"),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+              .fillMaxWidth(),
         ) {
-          AttributionInfoIcon(onClick = { showAttributionDialog = true })
           Row(
-            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
@@ -1291,28 +1301,47 @@ fun RoadAwarenessScreenContent(
               onGrantLocationClick = onGrantLocationClick,
             )
           }
-          FloatingActionPill(
-            showLabels = isTablet,
-            isFollowingUser = uiState.isFollowingUser,
-            onSearchClick = { onOpenSearch(true) },
-            onRecenterClick = onRecenter,
-            onSettingsClick = { onOpenSettings(true) },
-            modifier = Modifier.graphicsLayer { alpha = pillAlpha },
-          )
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .heightIn(max = 56.dp)
+                .onGloballyPositioned { coords ->
+                  pillTopPx = coords.boundsInRoot().top
+                }
+                .testTag("bottom_status_controls_row"),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+              AttributionInfoIcon(onClick = { showAttributionDialog = true })
+            }
+            FloatingActionPill(
+              showLabels = isTablet,
+              isFollowingUser = uiState.isFollowingUser,
+              onSearchClick = { onOpenSearch(true) },
+              onRecenterClick = onRecenter,
+              onSettingsClick = { onOpenSettings(true) },
+              modifier = Modifier.graphicsLayer { alpha = pillAlpha },
+            )
+            Spacer(modifier = Modifier.weight(1f))
+          }
         }
 
         // 7b. Portrait / Tablet floating Pins button + count badge at right edge above bottom pill
+        val anySheetOpen =
+          uiState.isSearchOpen || uiState.isPinsSheetOpen || uiState.isSettingsOpen ||
+            uiState.isTripHistoryOpen || uiState.viewedTrip != null
+        val pillClearanceDp =
+          with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
+            .coerceAtLeast(safePadding.calculateBottomPadding() + 62.dp)
+        val inspectorTopClearanceDp =
+          if (BuildConfig.DEBUG && uiState.isInspectorOpen && sheetTopPx < totalHeightPx) {
+            with(density) { (totalHeightPx - sheetTopPx).coerceAtLeast(0f).toDp() }
+          } else {
+            0.dp
+          }
+        val pinsBottomDp = maxOf(pillClearanceDp, inspectorTopClearanceDp) + 10.dp
         if (uiState.savedPins.isNotEmpty()) {
-          val pillClearanceDp =
-            with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
-              .coerceAtLeast(safePadding.calculateBottomPadding() + 62.dp)
-          val inspectorTopClearanceDp =
-            if (BuildConfig.DEBUG && uiState.isInspectorOpen && sheetTopPx < totalHeightPx) {
-              with(density) { (totalHeightPx - sheetTopPx).coerceAtLeast(0f).toDp() }
-            } else {
-              0.dp
-            }
-          val pinsBottomDp = maxOf(pillClearanceDp, inspectorTopClearanceDp) + 10.dp
           FloatingPinsButton(
             pinCount = uiState.savedPins.size,
             onClick = { onOpenPins(true) },
@@ -1321,6 +1350,19 @@ fun RoadAwarenessScreenContent(
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Right))
                 .padding(end = 12.dp, bottom = pinsBottomDp)
+                .graphicsLayer { alpha = pillAlpha },
+          )
+        }
+        // Trip history button: same style, stacked above the Pins button (or in its place when no pins).
+        if (uiState.trips.isNotEmpty() && !anySheetOpen) {
+          FloatingTripsButton(
+            tripCount = uiState.trips.size,
+            onClick = { onOpenTripHistory(true) },
+            modifier =
+              Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Right))
+                .padding(end = 12.dp, bottom = pinsBottomDp + if (uiState.savedPins.isNotEmpty()) 58.dp else 0.dp)
                 .graphicsLayer { alpha = pillAlpha },
           )
         }

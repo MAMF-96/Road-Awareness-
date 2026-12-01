@@ -251,6 +251,13 @@ class LayoutResponsivenessTest {
     composeRule.onNodeWithTag("pill_search_button").assertIsDisplayed()
     composeRule.onNodeWithTag("pill_recenter_button").assertIsDisplayed()
     composeRule.onNodeWithTag("pill_settings_button").assertIsDisplayed()
+    // Portrait: pill exactly centered horizontally
+    val portraitRoot = composeRule.onNodeWithTag("map_area_root").fetchSemanticsNode().boundsInRoot
+    val portraitPill = composeRule.onNodeWithTag("bottom_action_pill").fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Portrait pill center (${portraitPill.center.x}) must match root center (${portraitRoot.center.x})",
+      abs(portraitPill.center.x - portraitRoot.center.x) <= 2f,
+    )
     composeRule.onNodeWithTag("pill_debug_button").assertDoesNotExist()
     composeRule.onNodeWithTag("landscape_free_map_area").assertDoesNotExist()
 
