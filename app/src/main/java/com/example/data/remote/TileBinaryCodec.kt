@@ -242,16 +242,25 @@ class TileBinaryCodec(
     return res.getOrNull()
   }
 
-  fun write(artifact: DecodedTileArtifact, mode: TravelMode) {
+  /** Serializes pinned-file writes against [deletePinned] / [sweepOrphanPinned] (no orphan resurrection). */
+  private val pinnedLock = Any()
+
+  /** [rawBytes]: the tile's raw MVT, refreshes the pinned `.pbf` too (else `.pbf` would stay older than `.bin`). */
+  fun write(artifact: DecodedTileArtifact, mode: TravelMode, rawBytes: ByteArray? = null) {
     runCatching {
       cacheDir.mkdirs()
       writeTo(fileFor(artifact.tileKey, mode), artifact)
       evictOverBudgetLocked()
     }
     // Online refreshes keep an offline-area copy fresh at no extra network cost.
-    runCatching {
-      val pinned = File(pinnedDir, "${artifact.tileKey}.bin")
-      if (pinned.exists()) writeTo(pinned, artifact)
+    refreshPinnedIfPresent(artifact, rawBytes)
+  }
+
+  /** Rewrites the pinned copy only while the tile is still pinned; under the lock so a concurrent delete wins. */
+  fun refreshPinnedIfPresent(artifact: DecodedTileArtifact, rawBytes: ByteArray?) {
+    synchronized(pinnedLock) {
+      val key = artifact.tileKey
+      if (File(pinnedDir, "$key.bin").exists() || File(pinnedDir, "$key.pbf").exists()) writePinnedLocked(artifact, rawBytes)
     }
   }
 
@@ -260,6 +269,10 @@ class TileBinaryCodec(
    * or an `.empty` marker for an empty tile. Marker / `.pbf` mtime = [DecodedTileArtifact.fetchedAtMs].
    */
   fun writePinned(artifact: DecodedTileArtifact, rawBytes: ByteArray?) {
+    synchronized(pinnedLock) { writePinnedLocked(artifact, rawBytes) }
+  }
+
+  private fun writePinnedLocked(artifact: DecodedTileArtifact, rawBytes: ByteArray?) {
     runCatching {
       pinnedDir.mkdirs()
       val key = artifact.tileKey
@@ -298,12 +311,27 @@ class TileBinaryCodec(
 
   fun deletePinned(tileKeys: Collection<String>) {
     sweepStaleTmp(pinnedDir)
-    for (key in tileKeys) {
-      for (ext in PINNED_EXTENSIONS) {
-        runCatching { File(pinnedDir, "$key$ext").delete() }
+    synchronized(pinnedLock) {
+      for (key in tileKeys) {
+        for (ext in PINNED_EXTENSIONS) {
+          runCatching { File(pinnedDir, "$key$ext").delete() }
+        }
       }
     }
   }
+
+  /** Deletes pinned `.bin`/`.pbf`/`.empty` files whose tile key is not in [ownedKeys] (leftovers of a lost delete race). Returns the count. */
+  fun sweepOrphanPinned(ownedKeys: Set<String>): Int =
+    synchronized(pinnedLock) {
+      var n = 0
+      runCatching {
+        pinnedDir.listFiles { f -> f.isFile && PINNED_EXTENSIONS.any { f.name.endsWith(it) } }?.forEach { f ->
+          val key = f.name.substringBefore('.')
+          if (key !in ownedKeys && f.delete()) n++
+        }
+      }
+      n
+    }
 
   fun pinnedBytes(tileKeys: Collection<String>): Long {
     var total = 0L

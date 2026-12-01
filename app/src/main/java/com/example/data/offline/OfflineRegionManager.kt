@@ -65,7 +65,13 @@ class OfflineRegionManager internal constructor(
 
   private val initJob: Job =
     scope.launch {
-      publish(safeStore { store.markInterruptedAsPaused() })
+      val regions = safeStore { store.markInterruptedAsPaused() }
+      publish(regions)
+      // Before any download can start (they join initJob): files no area owns are leftovers of a lost delete race.
+      if (regions != null) {
+        runCatching { tileSource.sweepOrphanPinned(regions.flatMapTo(HashSet()) { it.tileKeys }) }
+          .onFailure { logW("orphan pinned sweep failed", it) }
+      }
     }
 
   // Areas downloaded before the name index existed (or whose build never finished a first chunk): index them once.

@@ -8,16 +8,20 @@ import com.example.data.model.SearchPlaceResult
 import com.example.domain.GeoMath
 import com.example.domain.LocalRoadSearchIndex
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Offline place search over the names of downloaded areas ([OfflineSearchDatabase]). No network. */
-class OfflineNameSearch(private val dao: OfflineNameDao) {
+class OfflineNameSearch(private val dao: OfflineNameDao, private val timeoutMs: Long = SEARCH_TIMEOUT_MS) {
 
   /** Returns [] when the index is empty, the query normalizes to nothing, or the database fails. Never throws (except cancellation). */
   suspend fun search(query: String, near: GeoPoint?, limit: Int = 8): List<SearchPlaceResult> {
     val match = buildMatch(query) ?: return emptyList()
     val rows =
       try {
-        if (near != null) dao.matchNear(match, near.lat, near.lon, CANDIDATE_LIMIT) else dao.match(match, CANDIDATE_LIMIT)
+        // Bounded: a spinner must never wait on a huge prefix match or a busy index database.
+        withTimeoutOrNull(timeoutMs) {
+          if (near != null) dao.matchNear(match, near.lat, near.lon, CANDIDATE_LIMIT) else dao.match(match, CANDIDATE_LIMIT)
+        } ?: return emptyList()
       } catch (ce: CancellationException) {
         throw ce
       } catch (t: Throwable) {
@@ -39,6 +43,9 @@ class OfflineNameSearch(private val dao: OfflineNameDao) {
   companion object {
     /** FTS candidates fetched before the Kotlin re-rank. */
     const val CANDIDATE_LIMIT = 200
+
+    /** Max wait for the offline index; empty result after that. */
+    const val SEARCH_TIMEOUT_MS = 4_000L
 
     private const val MAX_TOKENS = 6
     private val FTS_KEYWORDS = setOf("OR", "AND", "NOT", "NEAR")

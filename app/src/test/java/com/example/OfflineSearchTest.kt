@@ -257,4 +257,25 @@ class OfflineSearchTest {
       db.close()
     }
   }
+
+  @Test
+  fun search_hungDaoTimesOutToEmpty() = runBlocking {
+    val hung =
+      object : OfflineNameDao {
+        override suspend fun insertAll(rows: List<OfflineNameEntity>) = Unit
+
+        override suspend fun deleteRegion(regionId: String) = Unit
+
+        override suspend fun match(match: String, limit: Int): List<OfflineNameEntity> = kotlinx.coroutines.awaitCancellation()
+
+        override suspend fun matchNear(match: String, lat: Double, lon: Double, limit: Int): List<OfflineNameEntity> =
+          kotlinx.coroutines.awaitCancellation()
+
+        override suspend fun countRegion(regionId: String): Int = 0
+
+        override suspend fun count(): Int = 0
+      }
+    assertTrue(OfflineNameSearch(hung, timeoutMs = 50L).search("cairo", GeoPoint(30.0, 31.0)).isEmpty())
+    assertTrue(OfflineNameSearch(hung, timeoutMs = 50L).search("cairo", null).isEmpty())
+  }
 }

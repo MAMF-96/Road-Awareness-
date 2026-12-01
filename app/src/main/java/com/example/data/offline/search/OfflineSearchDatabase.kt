@@ -23,6 +23,8 @@ abstract class OfflineSearchDatabase : RoomDatabase() {
         ?: synchronized(this) {
           instance
             ?: Room.databaseBuilder(context.applicationContext, OfflineSearchDatabase::class.java, FILE_NAME)
+              // WAL: searches read while an index build writes (the default falls back to TRUNCATE on low-RAM devices).
+              .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
               .fallbackToDestructiveMigration(dropAllTables = true)
               .build()
               .also { instance = it }

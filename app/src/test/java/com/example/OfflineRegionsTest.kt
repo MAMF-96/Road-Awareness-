@@ -669,4 +669,38 @@ class OfflineRegionsTest {
     composeRule.onNodeWithTag("offline_delete_a").assertExists()
     composeRule.onNodeWithTag("offline_resume_b").assertExists()
   }
+
+  @Test
+  fun codec_refreshWithRawBytesUpdatesPbf() {
+    val codec = TileBinaryCodec(tempDir("codec_pbf"))
+    codec.writePinned(artifact("14_6_6", 1L), byteArrayOf(1))
+    codec.write(artifact("14_6_6", 2L), TravelMode.DRIVING, byteArrayOf(5, 6))
+    assertEquals(2, codec.readPinnedRaw("14_6_6")?.size)
+    assertEquals(2L, codec.pinnedFetchedAtMs("14_6_6"))
+  }
+
+  @Test
+  fun codec_refreshNeverResurrectsDeletedPinned() {
+    val dir = tempDir("codec_resurrect")
+    val codec = TileBinaryCodec(dir)
+    codec.writePinned(artifact("14_7_7", 1L), byteArrayOf(1))
+    codec.deletePinned(listOf("14_7_7"))
+    codec.write(artifact("14_7_7", 2L), TravelMode.DRIVING, byteArrayOf(5))
+    codec.refreshPinnedIfPresent(artifact("14_7_7", 3L), byteArrayOf(5))
+    assertFalse(codec.hasPinned("14_7_7"))
+    assertNull(codec.readPinnedRaw("14_7_7"))
+  }
+
+  @Test
+  fun codec_sweepOrphanPinnedKeepsOwned() {
+    val codec = TileBinaryCodec(tempDir("codec_orphan"))
+    codec.writePinned(artifact("14_8_1", 1L), byteArrayOf(1))
+    codec.writePinned(artifact("14_8_2", 1L), byteArrayOf(1))
+    codec.writePinned(artifact("14_8_3", 1L, empty = true), null)
+    assertEquals(4, codec.sweepOrphanPinned(setOf("14_8_1")))
+    assertTrue(codec.hasPinned("14_8_1"))
+    assertNotNull(codec.readPinnedRaw("14_8_1"))
+    assertFalse(codec.hasPinned("14_8_2"))
+    assertFalse(codec.hasPinned("14_8_3"))
+  }
 }

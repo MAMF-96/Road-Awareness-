@@ -494,7 +494,7 @@ class TileRoadGraphSource(
                 val res = decodeEntityToArtifact(row, mode, fromCache = true, clockMs)
                 if (res.isSuccess) {
                   val art = res.getOrThrow()
-                  binaryCodec.write(art, mode)
+                  binaryCodec.write(art, mode, row.rawBytes)
                   publishArtifact(
                     artifact = art,
                     isFromNet = false,
@@ -654,7 +654,7 @@ class TileRoadGraphSource(
                     val decRes = decodeEntityToArtifact(entity, mode, fromCache = false, clockMs)
                     if (decRes.isSuccess) {
                       val art = decRes.getOrThrow()
-                      binaryCodec.write(art, mode)
+                      binaryCodec.write(art, mode, entity.rawBytes)
                       val doneNow = netOkCount.incrementAndGet()
                       val isLastNet = doneNow >= missingTiles.size
                       publishArtifact(
@@ -813,7 +813,7 @@ class TileRoadGraphSource(
           val dec = decodeEntityToArtifact(row, mode, fromCache = true, clockMs)
           if (dec.isSuccess) {
             val art = dec.getOrThrow()
-            binaryCodec.write(art, mode)
+            binaryCodec.write(art, mode, row.rawBytes)
             out += art
             continue
           }
@@ -833,7 +833,10 @@ class TileRoadGraphSource(
         runCatching {
           val req = buildTileRequest(vecSrc, tile)
           client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@use
+            if (!resp.isSuccessful) {
+              android.util.Log.w("TileRoadGraphSource", "Tile ${tile.z}/${tile.x}/${tile.y} fetch failed: HTTP ${resp.code}")
+              return@use
+            }
             val bytes = resp.body?.bytes()
             val nowTs = clockMs()
             if (bytes != null && bytes.isNotEmpty()) {
@@ -842,7 +845,7 @@ class TileRoadGraphSource(
               val dec = decodeEntityToArtifact(entity, mode, fromCache = false, clockMs)
               if (dec.isSuccess) {
                 val art = dec.getOrThrow()
-                binaryCodec.write(art, mode)
+                binaryCodec.write(art, mode, entity.rawBytes)
                 out += art
               }
             } else {
@@ -908,6 +911,9 @@ class TileRoadGraphSource(
   fun pinnedBytesFor(keys: Collection<String>): Long = binaryCodec.pinnedBytes(keys)
 
   fun deletePinnedTiles(keys: Collection<String>) = binaryCodec.deletePinned(keys)
+
+  /** Removes pinned files no area owns (leftovers of a delete/refresh race). */
+  fun sweepOrphanPinned(ownedKeys: Set<String>): Int = binaryCodec.sweepOrphanPinned(ownedKeys)
 
   /** Raw MVT bytes of a pinned tile (offline name index), or null. */
   fun readPinnedRaw(tileKey: String): ByteArray? = binaryCodec.readPinnedRaw(tileKey)
@@ -1107,7 +1113,7 @@ class TileRoadGraphSource(
     val fetchedAt = binaryCodec.pinnedFetchedAtMs(tile.key) ?: clockMs()
     val entity = TileCacheEntity(tile.key, tile.z, tile.x, tile.y, raw, fetchedAt)
     val art = decodeEntityToArtifact(entity, mode, fromCache = true, clockMs).getOrNull() ?: return null
-    binaryCodec.writePinned(art, raw)
+    binaryCodec.refreshPinnedIfPresent(art, raw)
     return art
   }
 
