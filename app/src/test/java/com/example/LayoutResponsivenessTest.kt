@@ -198,6 +198,7 @@ class LayoutResponsivenessTest {
           UserSettings(
             themePreference = themePreference,
             reduceTransparencyEnabled = reduceTransparency,
+            showSchematicOverride = false, // thin-HUD layout checks
           ),
       )
 
@@ -290,6 +291,7 @@ class LayoutResponsivenessTest {
           UserSettings(
             themePreference = themePreference,
             landscapePanelSide = panelSideSetting,
+            showSchematicOverride = false, // thin-HUD layout checks
           ),
       )
 

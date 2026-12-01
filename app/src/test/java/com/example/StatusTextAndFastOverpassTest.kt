@@ -194,7 +194,7 @@ class StatusTextAndFastOverpassTest {
         isDataStaleOver10s = true,
         showSlowDataChipAfter5s = true,
         // the slow/basic data chips are debug-only and opt-in
-        settings = UserSettings(showDataSourceChips = true),
+        settings = UserSettings(showDataSourceChips = true, showSchematicOverride = false),
         tileFallbackRoad = TileRoadHint(BilingualName(null, "Corniche El-Nil", null), "primary"),
         roadNameSource = "tiles",
       )

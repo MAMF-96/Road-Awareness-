@@ -103,7 +103,6 @@ private const val SRC_FOUND_PIN = "src_found_pin"
 private const val SRC_JUNCTION_DOT = "src_junction_dot"
 private const val SRC_PINS = "src_feature_pins"
 private const val SRC_STREET_LABELS = "src_street_labels"
-private const val LYR_STREET_LABEL_DOT = "lyr_street_label_dot"
 private const val LYR_STREET_LABELS = "lyr_street_labels"
 private const val SRC_LANDMARKS = "src_landmarks_ahead"
 
@@ -411,7 +410,6 @@ private fun MapLibreHudViewInternal(
             ?: map.queryRenderedFeatures(
               android.graphics.RectF(screenPt.x - 24f, screenPt.y - 24f, screenPt.x + 24f, screenPt.y + 24f),
               LYR_STREET_LABELS,
-              LYR_STREET_LABEL_DOT,
             ).firstOrNull { it.hasProperty("featureIndex") }
         val offRoadWayId = tappedFeaturePin?.getNumberProperty("offroadWayId")?.toLong()
         val clickedIdx = tappedFeaturePin?.getNumberProperty("featureIndex")?.toInt()
@@ -491,6 +489,7 @@ private fun MapLibreHudViewInternal(
         if (clearErrorOnSuccess) {
           currentOnStyleErrorChange(null)
         }
+        if (!darkTheme) applyLightRoadContrast(style)
         setupHudLayers(style)
         loadedStyle = style
         syncHudLayers(
@@ -1015,6 +1014,22 @@ private fun MapLibreHudViewInternal(
   }
 }
 
+/**
+ * Light map: roads are white on a near-white background. Darken the road casings (outlines) of
+ * the vector style so streets stand out; road fills stay white.
+ */
+private fun applyLightRoadContrast(style: Style) {
+  runCatching {
+    style.layers.filterIsInstance<LineLayer>().forEach { layer ->
+      if (layer.sourceLayer != "transportation") return@forEach
+      val id = layer.id.lowercase()
+      if ("casing" in id && "rail" !in id && "path" !in id) {
+        layer.setProperties(PropertyFactory.lineColor("#8E9AA8"))
+      }
+    }
+  }
+}
+
 private fun setupHudLayers(style: Style) {
   fun ensureSource(id: String) {
     if (style.getSource(id) == null) {
@@ -1296,41 +1311,18 @@ private fun setupHudLayers(style: Style) {
   // Street names drawn by MapLibre itself (replace 1A/2 pins): placed on the render thread,
   // glued to the map, with built-in collision fade. No Compose overlay, no per-frame projection.
   if (style.getSource(SRC_STREET_LABELS) == null) style.addSource(GeoJsonSource(SRC_STREET_LABELS))
-  if (style.getLayer(LYR_STREET_LABEL_DOT) == null) {
-    style.addLayer(
-      CircleLayer(LYR_STREET_LABEL_DOT, SRC_STREET_LABELS).withProperties(
-        PropertyFactory.circleRadius(5f),
-        PropertyFactory.circleColor(Expression.get("color")),
-        PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
-        PropertyFactory.circleStrokeWidth(2f),
-        PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
-      ),
-    )
-  }
   if (style.getLayer(LYR_STREET_LABELS) == null) {
+    // Street-name badges (bitmap, like the landmark pins): Android shapes Arabic correctly and the
+    // badge reads on both light and dark maps. MapLibre still does collision with fade.
     style.addLayer(
       SymbolLayer(LYR_STREET_LABELS, SRC_STREET_LABELS).withProperties(
-        PropertyFactory.textField(Expression.get("label")),
-        PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-        PropertyFactory.textSize(Expression.get("size")),
-        PropertyFactory.textColor(android.graphics.Color.WHITE),
-        PropertyFactory.textHaloColor(android.graphics.Color.rgb(11, 18, 32)),
-        PropertyFactory.textHaloWidth(2.6f),
-        PropertyFactory.textHaloBlur(0.4f),
-        PropertyFactory.textMaxWidth(9f),
-        PropertyFactory.textAnchor(Expression.get("anchor")),
-        PropertyFactory.textOffset(
-          Expression.switchCase(
-            Expression.eq(Expression.get("anchor"), Expression.literal("right")), Expression.literal(arrayOf(-0.7f, 0f)),
-            Expression.eq(Expression.get("anchor"), Expression.literal("left")), Expression.literal(arrayOf(0.7f, 0f)),
-            Expression.literal(arrayOf(0f, -0.7f)),
-          ),
-        ),
-        PropertyFactory.textPitchAlignment(Property.TEXT_PITCH_ALIGNMENT_VIEWPORT),
-        PropertyFactory.textRotationAlignment(Property.TEXT_ROTATION_ALIGNMENT_VIEWPORT),
-        PropertyFactory.textAllowOverlap(false),
-        PropertyFactory.textIgnorePlacement(false),
-        PropertyFactory.textPadding(4f),
+        PropertyFactory.iconImage(Expression.get("iconId")),
+        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+        PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
+        PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
+        PropertyFactory.iconAllowOverlap(false),
+        PropertyFactory.iconIgnorePlacement(false),
+        PropertyFactory.iconPadding(2f),
         PropertyFactory.symbolSortKey(Expression.get("sort")),
       ),
     )
@@ -1637,25 +1629,20 @@ private fun syncHudLayers(
           name == null && side == RelativeDirection.LEFT -> "\u2039"
           name == null && side == RelativeDirection.RIGHT -> "\u203A"
           name == null -> ""
-          side == RelativeDirection.LEFT -> "\u2039 $name"
-          side == RelativeDirection.RIGHT -> "$name \u203A"
+          // LRM first: the paragraph stays LTR so the arrow keeps its side next to Arabic names.
+          side == RelativeDirection.LEFT -> "\u200E\u2039 $name"
+          side == RelativeDirection.RIGHT -> "\u200E$name \u203A"
           else -> name
         }
       val colorInt =
         if (spec.featureIndex != null) RoadColors.pinColorForIndex(spec.featureIndex).toArgb()
         else if (isMapDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
+      val iconId = "sl_${text.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_$themeKey"
+      if (style.getImage(iconId) == null) {
+        style.addImage(iconId, createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0))
+      }
       val f = Feature.fromGeometry(Point.fromLngLat(spec.anchor.lon, spec.anchor.lat))
-      f.addStringProperty("label", text)
-      f.addStringProperty(
-        "anchor",
-        when (side) {
-          RelativeDirection.LEFT -> "right"
-          RelativeDirection.RIGHT -> "left"
-          else -> "bottom"
-        },
-      )
-      f.addStringProperty("color", String.format("#%06X", 0xFFFFFF and colorInt))
-      f.addNumberProperty("size", if (rank == 0) 15f else 13.5f)
+      f.addStringProperty("iconId", iconId)
       f.addNumberProperty("sort", rank)
       spec.featureIndex?.let { f.addNumberProperty("featureIndex", it) }
       streetLabelFeatures += f
@@ -2057,6 +2044,71 @@ private fun createMockLockBadgeBitmap(context: Context): Bitmap {
   canvas.drawArc(shackleRect, 180f, 180f, false, shacklePaint)
   val bodyRect = RectF(cx - 3.2f * density, cy - 0.6f * density, cx + 3.2f * density, cy + 3.4f * density)
   canvas.drawRoundRect(bodyRect, 1f * density, 1f * density, bodyPaint)
+  return bmp
+}
+
+/** Street-name badge like the landmark pin: rounded card, accent border, tail dot on the junction. */
+private fun createStreetNameBadgeBitmap(
+  context: Context,
+  label: String,
+  accentArgb: Int,
+  isDark: Boolean,
+  emphasized: Boolean,
+): Bitmap {
+  val density = context.resources.displayMetrics.density
+  val scaledDensity = density * context.resources.configuration.fontScale
+  val maxWidthPx = (170f * density).toInt()
+  val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = if (isDark) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#0B1220")
+    textSize = (if (emphasized) 13.5f else 12.5f) * scaledDensity
+    typeface = Typeface.DEFAULT_BOLD
+  }
+  val text = label.ifBlank { "\u2022" }
+  val layout =
+    StaticLayout.Builder.obtain(text, 0, text.length, textPaint, maxWidthPx)
+      .setAlignment(Layout.Alignment.ALIGN_CENTER)
+      .setMaxLines(2)
+      .setEllipsize(TextUtils.TruncateAt.END)
+      .setIncludePad(false)
+      .build()
+  var lineW = 0f
+  for (i in 0 until layout.lineCount) lineW = maxOf(lineW, layout.getLineWidth(i))
+  val hPad = 8f * density
+  val vPad = 4f * density
+  val tail = 7f * density
+  val w = (lineW + hPad * 2f).toInt().coerceAtLeast((26f * density).toInt())
+  val cardH = layout.height + vPad * 2f
+  val h = (cardH + tail + 2f * density).toInt()
+  val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+  val canvas = Canvas(bmp)
+  val rect = RectF(1f, 1f, w - 1f, cardH)
+  val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(50, 0, 0, 0) }
+  canvas.drawRoundRect(RectF(rect.left, rect.top + 1.5f * density, rect.right, rect.bottom + 1.5f * density), 8f * density, 8f * density, shadow)
+  val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = if (isDark) android.graphics.Color.argb(235, 22, 32, 48) else android.graphics.Color.argb(248, 255, 255, 255)
+  }
+  val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = accentArgb
+    style = Paint.Style.STROKE
+    strokeWidth = (if (emphasized) 2.2f else 1.6f) * density
+  }
+  canvas.drawRoundRect(rect, 8f * density, 8f * density, bg)
+  canvas.drawRoundRect(rect, 8f * density, 8f * density, border)
+  canvas.save()
+  canvas.translate((w - layout.width) / 2f, rect.top + vPad)
+  layout.draw(canvas)
+  canvas.restore()
+  val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentArgb; strokeWidth = 2f * density }
+  canvas.drawLine(w / 2f, cardH, w / 2f, h - 4f * density, linePaint)
+  canvas.drawCircle(w / 2f, h - 3.5f * density, 3f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentArgb })
+  canvas.drawCircle(
+    w / 2f, h - 3.5f * density, 3f * density,
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = if (isDark) android.graphics.Color.argb(200, 11, 18, 32) else android.graphics.Color.WHITE
+      style = Paint.Style.STROKE
+      strokeWidth = 1.2f * density
+    },
+  )
   return bmp
 }
 

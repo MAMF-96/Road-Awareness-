@@ -79,7 +79,7 @@ data class UserSettings(
   /** Opt-in: record street names driven (device only, no GPS trail). */
   val tripHistoryEnabled: Boolean = false,
 ) {
-  fun showSchematic(isLandscape: Boolean): Boolean = showSchematicOverride ?: isLandscape
+  fun showSchematic(@Suppress("UNUSED_PARAMETER") isLandscape: Boolean): Boolean = showSchematicOverride ?: true
 }
 
 /**
