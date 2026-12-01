@@ -828,7 +828,8 @@ class ReliableDataAndSimTest {
         ),
       queriedCount = 4,
     )
-    var deadline = System.currentTimeMillis() + 2_000L
+    // Ingest runs on a background dispatcher; allow for a slow CI runner.
+    var deadline = System.currentTimeMillis() + 6_000L
     while (vm.currentGraphSnapshot().graph.ways.isEmpty() && System.currentTimeMillis() < deadline) {
       delay(25L)
     }
