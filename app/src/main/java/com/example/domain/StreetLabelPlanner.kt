@@ -34,6 +34,30 @@ object StreetLabelPlanner {
     val featureIndex: Int?,
   )
 
+  private val UNNAMED_PLACEHOLDERS = setOf("unnamed street", "شارع بلا اسم")
+  private val BIDI_CONTROLS = Regex("[\u2066-\u2069\u200E\u200F\u202A-\u202E]")
+
+  /**
+   * One short line for a map label in the chosen language (no bidi control characters: MapLibre
+   * shapes Arabic itself). Null for unnamed streets so the map shows only a side arrow.
+   */
+  fun mapLabelName(name: BilingualName?, nameOrder: com.example.data.model.NameOrder): String? {
+    if (name == null) return null
+    fun clean(v: String?): String? =
+      v?.replace(BIDI_CONTROLS, "")?.trim()?.takeIf { it.isNotEmpty() && it.lowercase() !in UNNAMED_PLACEHOLDERS }
+    val ar = clean(name.arabic)
+    val en = clean(name.english)
+    val ref = clean(name.ref)
+    val picked =
+      when (nameOrder) {
+        com.example.data.model.NameOrder.ARABIC_FIRST -> ar ?: en
+        com.example.data.model.NameOrder.ENGLISH_FIRST -> en ?: ar
+        com.example.data.model.NameOrder.AUTO ->
+          if (java.util.Locale.getDefault().language == "ar") ar ?: en else en ?: ar
+      }
+    return picked ?: ref
+  }
+
   private fun normName(name: BilingualName?): String =
     (name?.english ?: name?.arabic ?: name?.ref ?: "").lowercase().trim()
 

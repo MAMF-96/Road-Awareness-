@@ -47,6 +47,7 @@ import com.example.data.remote.DarkMapStyleGenerator
 import com.example.data.remote.DebugNetworkSimulator
 import com.example.domain.GeoMath
 import com.example.domain.StreetLabelPlanner
+import com.example.domain.StreetLabelTelemetry
 import com.example.domain.AheadGraphAnalyzer
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
@@ -101,6 +102,9 @@ private const val SRC_FOUND_ROAD = "src_found_road"
 private const val SRC_FOUND_PIN = "src_found_pin"
 private const val SRC_JUNCTION_DOT = "src_junction_dot"
 private const val SRC_PINS = "src_feature_pins"
+private const val SRC_STREET_LABELS = "src_street_labels"
+private const val LYR_STREET_LABEL_DOT = "lyr_street_label_dot"
+private const val LYR_STREET_LABELS = "lyr_street_labels"
 private const val SRC_LANDMARKS = "src_landmarks_ahead"
 
 private const val LYR_DEBUG_EDGES = "lyr_debug_edges"
@@ -257,7 +261,6 @@ private fun MapLibreHudViewInternal(
   var hasStarted by remember { mutableStateOf(false) }
   var hasResumed by remember { mutableStateOf(false) }
   var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
-  var cameraMoveTick by remember { mutableIntStateOf(0) }
   var cameraIdleTick by remember { mutableIntStateOf(0) }
   val chaseSmoother = remember { ChaseCameraSmoother() }
   var lastChasePose by remember { mutableStateOf<ChaseCameraPose?>(null) }
@@ -399,15 +402,17 @@ private fun MapLibreHudViewInternal(
         cameraIdleTick++
         currentOnScreenProjectorChanged?.invoke(projectorFn, ++projTick)
       }
-      // Fix Pass 4 / D: map-anchored street labels follow every camera frame.
-      map.addOnCameraMoveListener {
-        cameraMoveTick++
-      }
 
       map.addOnMapClickListener { latLng ->
         val screenPt = map.projection.toScreenLocation(latLng)
         // 1) Feature pins & off-road R1..R3 pins always have top click priority
-        val tappedFeaturePin = map.queryRenderedFeatures(screenPt, LYR_PINS).firstOrNull()
+        val tappedFeaturePin =
+          map.queryRenderedFeatures(screenPt, LYR_PINS).firstOrNull()
+            ?: map.queryRenderedFeatures(
+              android.graphics.RectF(screenPt.x - 24f, screenPt.y - 24f, screenPt.x + 24f, screenPt.y + 24f),
+              LYR_STREET_LABELS,
+              LYR_STREET_LABEL_DOT,
+            ).firstOrNull { it.hasProperty("featureIndex") }
         val offRoadWayId = tappedFeaturePin?.getNumberProperty("offroadWayId")?.toLong()
         val clickedIdx = tappedFeaturePin?.getNumberProperty("featureIndex")?.toInt()
         when {
@@ -605,6 +610,8 @@ private fun MapLibreHudViewInternal(
     uiState.displayHeadingDeg,
     uiState.isMockModeActive,
     uiState.features,
+    uiState.timelineEntries,
+    uiState.settings.streetDisplayMode,
     uiState.landmarksAhead,
     uiState.isOverviewMode,
     isPanelExpanded,
@@ -999,40 +1006,12 @@ private fun MapLibreHudViewInternal(
     currentOnFoundTargetOffScreenChange(offScreen)
   }
 
-  // Fix #5: display range follows speed (rounded to 50 m so it does not change every fix).
-  val displayRange =
-    (AheadGraphAnalyzer.computeDisplayRangeMeters(uiState.travelMode, uiState.location?.speedMps ?: 0.0) / 50.0)
-      .roundToInt() * 50.0
-  val labelSpecs =
-    remember(uiState.features, uiState.timelineEntries, displayRange) {
-      StreetLabelPlanner.collect(
-        features = uiState.features,
-        timelineEntries = uiState.timelineEntries,
-        maxMeters = displayRange,
-      )
-    }
   Box(modifier = modifier.onSizeChanged { mapSizePx = it }) {
     AndroidView(
       factory = { mapView },
       modifier = Modifier.fillMaxSize(),
       onRelease = { mv -> destroyMapViewSafely(mv) },
     )
-    val labelMap = mapInstance
-    if (labelMap != null && uiState.settings.streetDisplayMode.showsMapLabels && !uiState.isOverviewMode) {
-      StreetLabelsOverlay(
-        map = labelMap,
-        cameraTick = cameraMoveTick,
-        specs = labelSpecs,
-        mapSize = mapSizePx,
-        padTopPx = cameraPaddingTopPx,
-        padBottomPx = cameraPaddingBottomPx,
-        padLeftPx = cameraPaddingLeftPx,
-        padRightPx = cameraPaddingRightPx,
-        unitSystem = uiState.effectiveUnitSystem,
-        nameOrder = uiState.settings.nameOrder,
-        onSelectFeature = { idx -> currentOnFeaturePinClick(idx) },
-      )
-    }
   }
 }
 
@@ -1313,6 +1292,49 @@ private fun setupHudLayers(style: Style) {
       ),
     )
   }
+
+  // Street names drawn by MapLibre itself (replace 1A/2 pins): placed on the render thread,
+  // glued to the map, with built-in collision fade. No Compose overlay, no per-frame projection.
+  if (style.getSource(SRC_STREET_LABELS) == null) style.addSource(GeoJsonSource(SRC_STREET_LABELS))
+  if (style.getLayer(LYR_STREET_LABEL_DOT) == null) {
+    style.addLayer(
+      CircleLayer(LYR_STREET_LABEL_DOT, SRC_STREET_LABELS).withProperties(
+        PropertyFactory.circleRadius(5f),
+        PropertyFactory.circleColor(Expression.get("color")),
+        PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
+        PropertyFactory.circleStrokeWidth(2f),
+        PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
+      ),
+    )
+  }
+  if (style.getLayer(LYR_STREET_LABELS) == null) {
+    style.addLayer(
+      SymbolLayer(LYR_STREET_LABELS, SRC_STREET_LABELS).withProperties(
+        PropertyFactory.textField(Expression.get("label")),
+        PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+        PropertyFactory.textSize(Expression.get("size")),
+        PropertyFactory.textColor(android.graphics.Color.WHITE),
+        PropertyFactory.textHaloColor(android.graphics.Color.rgb(11, 18, 32)),
+        PropertyFactory.textHaloWidth(2.6f),
+        PropertyFactory.textHaloBlur(0.4f),
+        PropertyFactory.textMaxWidth(9f),
+        PropertyFactory.textAnchor(Expression.get("anchor")),
+        PropertyFactory.textOffset(
+          Expression.switchCase(
+            Expression.eq(Expression.get("anchor"), Expression.literal("right")), Expression.literal(arrayOf(-0.7f, 0f)),
+            Expression.eq(Expression.get("anchor"), Expression.literal("left")), Expression.literal(arrayOf(0.7f, 0f)),
+            Expression.literal(arrayOf(0f, -0.7f)),
+          ),
+        ),
+        PropertyFactory.textPitchAlignment(Property.TEXT_PITCH_ALIGNMENT_VIEWPORT),
+        PropertyFactory.textRotationAlignment(Property.TEXT_ROTATION_ALIGNMENT_VIEWPORT),
+        PropertyFactory.textAllowOverlap(false),
+        PropertyFactory.textIgnorePlacement(false),
+        PropertyFactory.textPadding(4f),
+        PropertyFactory.symbolSortKey(Expression.get("sort")),
+      ),
+    )
+  }
 }
 
 private fun syncHudLayers(
@@ -1412,6 +1434,8 @@ private fun syncHudLayers(
   val pinFeatures = mutableListOf<Feature>()
 
   val themeKey = if (isMapDark) "d" else "l"
+  // Street names on the map replace the numbered pins (Settings > Street display: not "Ladder").
+  val labelsMode = uiState.settings.streetDisplayMode.showsMapLabels && !uiState.isOverviewMode
   val maxPinDistanceMeters =
     if (chaseActive && !uiState.isOverviewMode && renderPoint != null) {
       chasePose?.pinMaxDistanceMeters ?: ChaseCameraSmoother.CHASE_PIN_MAX_DIST_METERS
@@ -1497,6 +1521,7 @@ private fun syncHudLayers(
     }
 
     uiState.features.forEach { feat ->
+      if (labelsMode) return@forEach
       val featWithinHorizon =
         maxPinDistanceMeters == null ||
           renderPoint == null ||
@@ -1563,7 +1588,7 @@ private fun syncHudLayers(
 
   // Ladder rows that come only from the timeline (pass-by side streets, slow roads) have no
   // RoadFeature, so they had no pin. Mark them with a small neutral side pin (same distance cap).
-  if (!(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
+  if (!labelsMode && !(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
     val neutralColor = if (isMapDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
     uiState.timelineEntries.forEach { e ->
       if (e.featureIndex != null || e.isLandmark) return@forEach
@@ -1588,6 +1613,55 @@ private fun syncHudLayers(
       pinFeatures += f
     }
   }
+  val streetLabelFeatures = mutableListOf<Feature>()
+  if (labelsMode && !(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
+    val displayRange =
+      (AheadGraphAnalyzer.computeDisplayRangeMeters(uiState.travelMode, uiState.location?.speedMps ?: 0.0) / 50.0)
+        .roundToInt() * 50.0
+    val maxM = maxPinDistanceMeters?.let { minOf(it, displayRange) } ?: displayRange
+    val specs =
+      StreetLabelPlanner.collect(
+        features = uiState.features,
+        timelineEntries = uiState.timelineEntries,
+        maxMeters = maxM,
+        maxLabels = 4,
+      )
+    StreetLabelTelemetry.shown = specs.size
+    StreetLabelTelemetry.hidden = 0
+    StreetLabelTelemetry.collisions = 0
+    specs.forEachIndexed { rank, spec ->
+      val name = StreetLabelPlanner.mapLabelName(spec.name, uiState.settings.nameOrder)
+      val side = spec.side
+      val text =
+        when {
+          name == null && side == RelativeDirection.LEFT -> "\u2039"
+          name == null && side == RelativeDirection.RIGHT -> "\u203A"
+          name == null -> ""
+          side == RelativeDirection.LEFT -> "\u2039 $name"
+          side == RelativeDirection.RIGHT -> "$name \u203A"
+          else -> name
+        }
+      val colorInt =
+        if (spec.featureIndex != null) RoadColors.pinColorForIndex(spec.featureIndex).toArgb()
+        else if (isMapDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
+      val f = Feature.fromGeometry(Point.fromLngLat(spec.anchor.lon, spec.anchor.lat))
+      f.addStringProperty("label", text)
+      f.addStringProperty(
+        "anchor",
+        when (side) {
+          RelativeDirection.LEFT -> "right"
+          RelativeDirection.RIGHT -> "left"
+          else -> "bottom"
+        },
+      )
+      f.addStringProperty("color", String.format("#%06X", 0xFFFFFF and colorInt))
+      f.addNumberProperty("size", if (rank == 0) 15f else 13.5f)
+      f.addNumberProperty("sort", rank)
+      spec.featureIndex?.let { f.addNumberProperty("featureIndex", it) }
+      streetLabelFeatures += f
+    }
+  }
+  style.getSourceAs<GeoJsonSource>(SRC_STREET_LABELS)?.setGeoJson(FeatureCollection.fromFeatures(streetLabelFeatures))
   style.getSourceAs<GeoJsonSource>(SRC_STUBS)?.setGeoJson(FeatureCollection.fromFeatures(stubFeatures))
   style.getSourceAs<GeoJsonSource>(SRC_JUNCTION_DOT)?.setGeoJson(FeatureCollection.fromFeatures(junctionDotFeatures))
   style.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))

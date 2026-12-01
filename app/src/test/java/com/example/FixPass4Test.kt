@@ -279,4 +279,15 @@ class FixPass4Test {
     assertEquals(StreetLabelPlanner.MAX_LABELS, specs.size)
     assertEquals(60.0, specs.first().distanceMeters, 0.01)
   }
+
+  @Test
+  fun mapLabelName_picksLanguage_stripsBidi_andHidesUnnamed() {
+    val dokki = BilingualName(arabic = "\u2066شارع الدقي\u2069", english = "Al Dokki Street", ref = null)
+    assertEquals("شارع الدقي", StreetLabelPlanner.mapLabelName(dokki, com.example.data.model.NameOrder.ARABIC_FIRST))
+    assertEquals("Al Dokki Street", StreetLabelPlanner.mapLabelName(dokki, com.example.data.model.NameOrder.ENGLISH_FIRST))
+    val unnamed = BilingualName(arabic = "شارع بلا اسم", english = "Unnamed street", ref = null)
+    assertEquals(null, StreetLabelPlanner.mapLabelName(unnamed, com.example.data.model.NameOrder.ENGLISH_FIRST))
+    val refOnly = BilingualName(arabic = null, english = null, ref = "R1")
+    assertEquals("R1", StreetLabelPlanner.mapLabelName(refOnly, com.example.data.model.NameOrder.AUTO))
+  }
 }
