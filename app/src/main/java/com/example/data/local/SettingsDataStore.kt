@@ -2,6 +2,7 @@ package com.example.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -25,9 +26,14 @@ import com.example.data.model.ThemePreference
 import com.example.data.model.TravelMode
 import com.example.data.model.UnitPreference
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 private val Context.settingsDataStore by preferencesDataStore(name = "road_awareness_prefs")
 
@@ -86,8 +92,15 @@ data class UserSettings(
  * App settings. The DataStore is injectable so tests can use a fresh store per test; the
  * process-wide [settingsDataStore] delegate can hang across Robolectric test applications.
  */
-class SettingsRepository internal constructor(private val store: DataStore<Preferences>) {
-  constructor(context: Context) : this(context.applicationContext.settingsDataStore)
+class SettingsRepository internal constructor(
+  private val store: DataStore<Preferences>,
+  /** Last live/mock position. Production: file under noBackupFilesDir, so it never reaches cloud backup. */
+  private val positionStore: DataStore<Preferences> = store,
+) {
+  constructor(context: Context) : this(
+    context.applicationContext.settingsDataStore,
+    positionDataStore(context.applicationContext),
+  )
 
   private val keyTheme = stringPreferencesKey("theme_preference")
   private val keyPanelStyle = stringPreferencesKey("panel_style")
@@ -134,8 +147,21 @@ class SettingsRepository internal constructor(private val store: DataStore<Prefe
   private val keyShowSchematic = booleanPreferencesKey("show_schematic")
   private val keyTripHistory = booleanPreferencesKey("trip_history_enabled")
 
+  /** One-time move of position keys out of the backed-up store; no-op when both stores are the same. */
+  private suspend fun migrateLegacyPosition() {
+    if (positionStore === store) return
+    val old = store.data.first()
+    val legacy = listOf(keyLastMockLat, keyLastMockLon, keyLastLiveLat, keyLastLiveLon)
+    if (legacy.none { it in old }) return
+    positionStore.edit { new -> for (k in legacy) if (k !in new) old[k]?.let { new[k] = it } }
+    store.edit { for (k in legacy) it.remove(k) }
+  }
+
   val settingsFlow: Flow<UserSettings> =
-    store.data.map { prefs ->
+    flow {
+      migrateLegacyPosition()
+      emitAll(combine(store.data, positionStore.data) { prefs, pos -> prefs to pos })
+    }.map { (prefs, pos) ->
       val theme =
         runCatching { ThemePreference.valueOf(prefs[keyTheme] ?: ThemePreference.AUTO.name) }
           .getOrDefault(ThemePreference.AUTO)
@@ -176,11 +202,11 @@ class SettingsRepository internal constructor(private val store: DataStore<Prefe
         // Both options were removed from Settings; ignore any value saved by older builds.
         experimentalBlurEnabled = false,
         reduceTransparencyEnabled = false,
-        lastMockLat = prefs[keyLastMockLat],
-        lastMockLon = prefs[keyLastMockLon],
+        lastMockLat = pos[keyLastMockLat],
+        lastMockLon = pos[keyLastMockLon],
         lastMockHeadingDeg = ((prefs[keyLastMockHeading] ?: AppConfig.DEFAULT_FALLBACK_HEADING_DEG) % 360.0 + 360.0) % 360.0,
-        lastLiveLat = prefs[keyLastLiveLat],
-        lastLiveLon = prefs[keyLastLiveLon],
+        lastLiveLat = pos[keyLastLiveLat],
+        lastLiveLon = pos[keyLastLiveLon],
         mockSpeedKmh = (prefs[keyMockSpeedKmh] ?: 30.0).coerceIn(0.0, 120.0),
         mockAccuracyMeters = (prefs[keyMockAccuracyMeters] ?: 3.0f).coerceIn(3.0f, 50.0f),
         mockJitterEnabled = if (BuildConfig.DEBUG) (prefs[keyMockJitterEnabled] ?: false) else false,
@@ -268,16 +294,15 @@ class SettingsRepository internal constructor(private val store: DataStore<Prefe
   }
 
   suspend fun setLastMockPoint(lat: Double, lon: Double) {
-    store.edit {
+    positionStore.edit {
       it[keyLastMockLat] = lat
       it[keyLastMockLon] = lon
     }
   }
 
   suspend fun setLastMockState(lat: Double, lon: Double, headingDeg: Double) {
+    setLastMockPoint(lat, lon)
     store.edit {
-      it[keyLastMockLat] = lat
-      it[keyLastMockLon] = lon
       it[keyLastMockHeading] = ((headingDeg % 360.0) + 360.0) % 360.0
     }
   }
@@ -289,7 +314,7 @@ class SettingsRepository internal constructor(private val store: DataStore<Prefe
   }
 
   suspend fun setLastLivePoint(lat: Double, lon: Double) {
-    store.edit {
+    positionStore.edit {
       it[keyLastLiveLat] = lat
       it[keyLastLiveLon] = lon
     }
@@ -441,6 +466,18 @@ class SettingsRepository internal constructor(private val store: DataStore<Prefe
   }
 
   companion object {
+    private const val POSITION_FILE = "last_position.preferences_pb"
+
+    @Volatile private var positionStoreSingleton: DataStore<Preferences>? = null
+
+    // One DataStore instance per file per process, or DataStore throws.
+    private fun positionDataStore(context: Context): DataStore<Preferences> =
+      positionStoreSingleton ?: synchronized(this) {
+        positionStoreSingleton ?: PreferenceDataStoreFactory.create {
+          File(context.noBackupFilesDir, POSITION_FILE)
+        }.also { positionStoreSingleton = it }
+      }
+
     internal fun encodeSpots(spots: List<TestSpot>): String {
       val arr = JSONArray()
       for (spot in spots) {
