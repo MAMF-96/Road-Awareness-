@@ -100,6 +100,13 @@ private const val SRC_STUBS = "src_selected_stubs"
 private const val SRC_UNCERTAIN = "src_uncertain_road"
 private const val SRC_ROUTE = "src_explicit_route"
 private const val SRC_FOUND_ROAD = "src_found_road"
+private const val SRC_TRIP = "src_trip_history"
+private const val SRC_TRIP_ENDS = "src_trip_history_ends"
+private const val LYR_TRIP_CASING = "lyr_trip_history_casing"
+private const val LYR_TRIP = "lyr_trip_history"
+private const val LYR_TRIP_ENDS = "lyr_trip_history_ends"
+private const val TRIP_LINE_COLOR = "#FF375F"
+private const val TRIP_START_COLOR = "#30D158"
 private const val SRC_FOUND_PIN = "src_found_pin"
 private const val SRC_JUNCTION_DOT = "src_junction_dot"
 private const val SRC_PINS = "src_feature_pins"
@@ -633,6 +640,7 @@ private fun MapLibreHudViewInternal(
     uiState.isRoutingToFoundRoad,
     uiState.activeRoutePinId,
     uiState.explicitRoute,
+    uiState.viewedTrip,
     uiState.debugGraphEdges,
     uiState.settings.showGraphEdges,
     uiState.settings.landmarksAheadEnabled,
@@ -926,6 +934,29 @@ private fun MapLibreHudViewInternal(
     map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 350)
   }
 
+  // Fit the camera to an opened trip trail (follow mode is paused by the VM while it is open).
+  LaunchedEffect(mapInstance, uiState.tripFocusSignal) {
+    if (isMapDestroyed || mapView.isDestroyed) return@LaunchedEffect
+    val map = mapInstance ?: return@LaunchedEffect
+    if (uiState.tripFocusSignal <= 0) return@LaunchedEffect
+    val trip = uiState.viewedTrip ?: return@LaunchedEffect
+    val distinct = trip.points.filter { it.lat.isFinite() && it.lon.isFinite() }.distinctBy { "${it.lat}_${it.lon}" }
+    if (distinct.size < 2) return@LaunchedEffect
+    val bounds = LatLngBounds.Builder().includes(distinct.map { LatLng(it.lat, it.lon) }).build()
+    // The detail panel covers the lower ~42% of the screen.
+    val bottomPad = maxOf(cameraPaddingBottomPx, mapSizePx.height * 0.45f).toInt().coerceAtLeast(64)
+    map.animateCamera(
+      CameraUpdateFactory.newLatLngBounds(
+        bounds,
+        cameraPaddingLeftPx.toInt().coerceAtLeast(32),
+        cameraPaddingTopPx.toInt().coerceAtLeast(64),
+        cameraPaddingRightPx.toInt().coerceAtLeast(32),
+        bottomPad,
+      ),
+      400,
+    )
+  }
+
   // Overview camera bounds for the loaded 1-5 km corridor and/or Find-on-my-road target (never draws a route polyline)
   LaunchedEffect(
     mapInstance,
@@ -1055,6 +1086,8 @@ private fun setupHudLayers(style: Style) {
   ensureSource(SRC_SAVED_STREETS)
   ensureSource(SRC_SAVED_PINS)
   ensureSource(SRC_FOUND_ROAD)
+  ensureSource(SRC_TRIP)
+  ensureSource(SRC_TRIP_ENDS)
   ensureSource(SRC_FOUND_PIN)
   ensureSource(SRC_CONE)
   ensureSource(SRC_USER)
@@ -1116,6 +1149,39 @@ private fun setupHudLayers(style: Style) {
         PropertyFactory.textHaloWidth(2.0f),
         PropertyFactory.textAllowOverlap(false),
         PropertyFactory.textIgnorePlacement(false),
+      ),
+    )
+  }
+
+  // Opened trip-history trail: above saved streets, below found road / route / pins / badges.
+  if (style.getLayer(LYR_TRIP_CASING) == null) {
+    style.addLayer(
+      LineLayer(LYR_TRIP_CASING, SRC_TRIP).withProperties(
+        PropertyFactory.lineColor(android.graphics.Color.WHITE),
+        PropertyFactory.lineWidth(9.0f),
+        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+      ),
+    )
+  }
+  if (style.getLayer(LYR_TRIP) == null) {
+    style.addLayer(
+      LineLayer(LYR_TRIP, SRC_TRIP).withProperties(
+        PropertyFactory.lineColor(TRIP_LINE_COLOR),
+        PropertyFactory.lineWidth(5.0f),
+        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+      ),
+    )
+  }
+  if (style.getLayer(LYR_TRIP_ENDS) == null) {
+    style.addLayer(
+      CircleLayer(LYR_TRIP_ENDS, SRC_TRIP_ENDS).withProperties(
+        PropertyFactory.circleRadius(7.0f),
+        PropertyFactory.circleColor(Expression.get("color")),
+        PropertyFactory.circleStrokeWidth(2.5f),
+        PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
+        PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
       ),
     )
   }
@@ -1387,6 +1453,7 @@ private class HudSyncCache {
   var lastFoundRoadKey: Any? = null
   var lastFoundPinKey: Any? = null
   var lastRouteKey: Any? = null
+  var lastTripKey: Any? = null
   var lastDebugEdgesKey: Any? = null
   var lastLandmarksKey: Any? = null
   val registeredStreetBadges = LinkedHashSet<String>()
@@ -1434,6 +1501,10 @@ private fun syncHudLayers(
     style.getLayer(LYR_ROUTE_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
     style.getLayer(LYR_SAVED_STREETS_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
     style.getLayer(LYR_FOUND_ROAD_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
+    // Trip trail casing stays on in both themes (dark outline on the dark map).
+    style.getLayer(LYR_TRIP_CASING)?.setProperties(
+      PropertyFactory.lineColor(if (isMapDark) android.graphics.Color.rgb(16, 20, 24) else android.graphics.Color.WHITE),
+    )
     style.getLayer(LYR_USER_HALO)?.setProperties(
       PropertyFactory.circleRadius(if (isMapDark) 12f else 10.5f),
       PropertyFactory.circleStrokeWidth(if (isMapDark) 0f else 1.0f),
@@ -2069,6 +2140,23 @@ private fun syncHudLayers(
       style.getSourceAs<GeoJsonSource>(SRC_FOUND_PIN)?.setGeoJson(FeatureCollection.fromFeatures(listOf(pf)))
     } else {
       style.getSourceAs<GeoJsonSource>(SRC_FOUND_PIN)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+    }
+  }
+
+  // 4c) Opened trip-history trail with start/end markers (cleared when the trip is closed)
+  val viewedTrip = uiState.viewedTrip
+  val tripKey = viewedTrip?.let { listOf(it.id, it.points.size) }
+  if (cache.lastTripKey != tripKey) {
+    cache.lastTripKey = tripKey
+    val tripPts = viewedTrip?.points?.let(::safeLinePoints)
+    if (tripPts != null) {
+      style.getSourceAs<GeoJsonSource>(SRC_TRIP)?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(tripPts)))
+      val start = Feature.fromGeometry(tripPts.first()).apply { addStringProperty("color", TRIP_START_COLOR) }
+      val end = Feature.fromGeometry(tripPts.last()).apply { addStringProperty("color", TRIP_LINE_COLOR) }
+      style.getSourceAs<GeoJsonSource>(SRC_TRIP_ENDS)?.setGeoJson(FeatureCollection.fromFeatures(listOf(start, end)))
+    } else {
+      style.getSourceAs<GeoJsonSource>(SRC_TRIP)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+      style.getSourceAs<GeoJsonSource>(SRC_TRIP_ENDS)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
     }
   }
 

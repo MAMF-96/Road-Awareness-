@@ -119,6 +119,8 @@ import com.example.ui.components.GraphInspectorBottomSheet
 import com.example.ui.components.IllustrationPanel
 import com.example.ui.components.LocalNameOrder
 import com.example.ui.components.MapLibreHudView
+import com.example.ui.components.TripDetailPanel
+import com.example.ui.components.TripHistorySheet
 import com.example.ui.components.PinCalloutCard
 import com.example.ui.components.PinsBottomSheet
 import com.example.ui.components.SearchBottomSheet
@@ -211,6 +213,8 @@ fun RoadAwarenessScreen(
         uiState.isSearchOpen ||
         uiState.isPinsSheetOpen ||
         uiState.isSettingsOpen ||
+        uiState.isTripHistoryOpen ||
+        uiState.viewedTrip != null ||
         uiState.isInspectorOpen ||
         uiState.selectedPinId != null ||
         uiState.activeFoundRoad != null ||
@@ -222,6 +226,8 @@ fun RoadAwarenessScreen(
       uiState.isSearchOpen -> viewModel.openSearch(false)
       uiState.isPinsSheetOpen -> viewModel.openPinsSheet(false)
       uiState.isSettingsOpen -> viewModel.openSettings(false)
+      uiState.viewedTrip != null -> viewModel.closeTripView(backToList = true)
+      uiState.isTripHistoryOpen -> viewModel.openTripHistory(false)
       uiState.isInspectorOpen -> {
         when (uiState.inspectorDetent) {
           InspectorSheetDetent.FULL -> viewModel.setInspectorDetent(InspectorSheetDetent.HALF)
@@ -399,6 +405,10 @@ fun RoadAwarenessScreen(
     onSetShowSchematic = { viewModel.setShowSchematic(it) },
     onToggleTripHistory = { viewModel.setTripHistoryEnabled(it) },
     onClearTripHistory = { viewModel.clearTripHistory() },
+    onOpenTripHistory = { viewModel.openTripHistory(it) },
+    onViewTrip = { viewModel.viewTrip(it) },
+    onCloseTripView = { viewModel.closeTripView(it) },
+    onDeleteTrip = { viewModel.deleteTrip(it) },
     onToggleChaseCamera = { viewModel.setChaseCameraEnabled(it) },
     onSelectChaseCameraDistance = { viewModel.setChaseCameraDistance(it) },
     onOpenTuneCamera = { viewModel.openTuneCamera(true) },
@@ -559,6 +569,11 @@ fun RoadAwarenessScreenContent(
   onSetShowSchematic: (Boolean) -> Unit = {},
   onToggleTripHistory: (Boolean) -> Unit = {},
   onClearTripHistory: () -> Unit = {},
+  onOpenTripHistory: (Boolean) -> Unit = {},
+  onViewTrip: (com.example.data.local.TripRecord) -> Unit = {},
+  /** true = back to the trip list, false = close (map follows again). */
+  onCloseTripView: (Boolean) -> Unit = {},
+  onDeleteTrip: (Long) -> Unit = {},
   onToggleChaseCamera: (Boolean) -> Unit = {},
   onSelectChaseCameraDistance: (ChaseCameraDistance) -> Unit = {},
   onOpenTuneCamera: () -> Unit = {},
@@ -600,6 +615,7 @@ fun RoadAwarenessScreenContent(
     uiState.isSearchOpen,
     uiState.isPinsSheetOpen,
     uiState.isSettingsOpen,
+    uiState.isTripHistoryOpen,
     uiState.isInspectorOpen,
   ) {
     controlsVisible = true
@@ -608,6 +624,7 @@ fun RoadAwarenessScreenContent(
       !uiState.isSearchOpen &&
       !uiState.isPinsSheetOpen &&
       !uiState.isSettingsOpen &&
+      !uiState.isTripHistoryOpen &&
       !uiState.isInspectorOpen
     ) {
       delay(5_000L)
@@ -1465,6 +1482,7 @@ fun RoadAwarenessScreenContent(
           onSetShowSchematic = onSetShowSchematic,
           onToggleTripHistory = onToggleTripHistory,
           onClearTripHistory = onClearTripHistory,
+          onOpenTripHistory = { onOpenTripHistory(true) },
           onToggleChaseCamera = onToggleChaseCamera,
           onSelectChaseCameraDistance = onSelectChaseCameraDistance,
           onOpenTuneCamera = {
@@ -1482,6 +1500,40 @@ fun RoadAwarenessScreenContent(
           onResetDebugOverrides = onResetDebugOverrides,
           onClearCache = onClearCache,
           onDismiss = { onOpenSettings(false) },
+        )
+      }
+
+      // Trip history screen (list), then one trip drawn on the map with its detail panel.
+      if (uiState.isTripHistoryOpen) {
+        TripHistorySheet(
+          trips = uiState.trips,
+          unitSystem = uiState.effectiveUnitSystem,
+          isLandscape = isLandscape,
+          maxSheetHeight = (totalHeight * 0.85f).coerceAtLeast(200.dp),
+          onOpenTrip = onViewTrip,
+          onClearAll = onClearTripHistory,
+          onDismiss = { onOpenTripHistory(false) },
+          modifier =
+            Modifier
+              .align(Alignment.BottomCenter)
+              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+              .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+        )
+      }
+      uiState.viewedTrip?.let { trip ->
+        TripDetailPanel(
+          trip = trip,
+          unitSystem = uiState.effectiveUnitSystem,
+          maxHeight = totalHeight * 0.42f,
+          onBack = { onCloseTripView(true) },
+          onDelete = { onDeleteTrip(trip.id) },
+          onClose = { onCloseTripView(false) },
+          modifier =
+            Modifier
+              .align(Alignment.BottomCenter)
+              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+              .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+              .widthIn(max = 600.dp),
         )
       }
 

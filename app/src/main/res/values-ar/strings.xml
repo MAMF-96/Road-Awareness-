@@ -249,7 +249,7 @@
     <!-- Phase 5 & 6: Horizon, Timeline, Landmarks & Find on my road -->
     <string name="settings_horizon">مدى الطريق أمامك</string>
     <string name="settings_show_minor_junctions">إظهار التفرعات الفرعية</string>
-    <string name="settings_show_minor_junctions_sub">تضمين الشوارع الجانبية السكنية وغير المسماة على الطرق الرئيسية</string>
+    <string name="settings_show_minor_junctions_sub">تضمين طرق الخدمة غير المسماة ومداخل المباني وممرات الانتظار على الطريق</string>
     <string name="settings_landmarks_ahead">المعالم البارزة أمامك</string>
     <string name="settings_landmarks_ahead_sub">عرض المحطات والمستشفيات والمعالم البارزة على طول الطريق</string>
     <string name="timeline_title">خط سير الطريق أمامك</string>
@@ -370,11 +370,19 @@
     <string name="ladder_no_exit_loaded_range">لا يوجد مخرج في الجزء المحمّل</string>
     <string name="ladder_curve_angle">منحنى %1$d°</string>
     <string name="trip_history_title">سجل الرحلات</string>
-    <string name="trip_history_sub">حفظ أسماء الشوارع اللي سقت فيها على الموبايل ده بس (من غير مسار GPS)</string>
-    <string name="trip_history_empty">مفيش رحلات متسجلة</string>
+    <string name="trip_history_sub">تسجيل رحلاتك (الشوارع ومسار GPS) على الموبايل ده بس</string>
+    <string name="trip_history_empty">مفيش رحلات متسجلة. مشاويرك هتظهر هنا</string>
     <string name="trip_history_clear">مسح السجل</string>
-    <string name="trip_history_show">عرض السجل</string>
-    <string name="trip_history_hide">إخفاء السجل</string>
+    <string name="trip_history_open">فتح سجل الرحلات</string>
+    <string name="trip_history_clear_confirm">تمسح كل الرحلات المتسجلة من الموبايل ده؟</string>
+    <string name="trip_delete">حذف الرحلة</string>
+    <string name="trip_back">رجوع للرحلات</string>
+    <string name="trip_from_to">من %1$s إلى %2$s</string>
+    <string name="trip_unnamed_road">شارع من غير اسم</string>
+    <string name="trip_duration_min">%1$d دقيقة</string>
+    <string name="trip_duration_h_min">%1$d س %2$d د</string>
+    <string name="trip_streets_title">الشوارع اللي سقت فيها</string>
+    <string name="trip_no_streets">مفيش أسماء شوارع متسجلة للرحلة دي</string>
     <string name="feature_speed_bump">مطب</string>
     <string name="side_ordinal_left">يسار %1$d</string>
     <string name="side_ordinal_right">يمين %1$d</string>

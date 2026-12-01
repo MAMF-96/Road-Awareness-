@@ -171,8 +171,13 @@ data class RoadHudUiState(
   val lookaheadMeters: Double = AppConfig.DRIVING_MIN_LOOKAHEAD_M,
   /** True only while ahead tiles are actually being fetched (Fix Pass 4 / H-c). */
   val isLoadingAhead: Boolean = false,
-  /** Opt-in trip history (newest first). */
-  val tripHistory: List<com.example.data.local.TripHistoryEntry> = emptyList(),
+  /** Opt-in trip history: recorded trips, newest first. */
+  val trips: List<com.example.data.local.TripRecord> = emptyList(),
+  val isTripHistoryOpen: Boolean = false,
+  /** Trip drawn on the map with its detail panel; null when none is open. */
+  val viewedTrip: com.example.data.local.TripRecord? = null,
+  /** Bumped to fit the camera to [viewedTrip]. */
+  val tripFocusSignal: Int = 0,
   /** "2nd on the right": per-side street numbers (from the car, or from [countAnchorLabel]). */
   val sideOrdinals: List<com.example.domain.SideOrdinal> = emptyList(),
   /** Counting starts after this point (bridge, square, landmark); null = from the car. */
@@ -240,7 +245,7 @@ data class RoadHudUiState(
   // Pipeline diagnostics, failure stage, worldwide units & debug graph overlay
   val roadDataFailedStage: String? = null,
   val pipelineDiagnostics: PipelineDiagnostics = PipelineDiagnostics(),
-  val effectiveUnitSystem: UnitSystem = GeoMath.resolveEffectiveUnitSystem(UnitPreference.AUTO),
+  val effectiveUnitSystem: UnitSystem = UnitSystem.METRIC,
   val debugGraphEdges: List<DebugGraphEdge> = emptyList(),
   val currentActiveOverpassAgeMs: Long? = null,
   // Debug-only UI chip & network simulation flags
@@ -431,14 +436,24 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       java.io.File(application.filesDir, com.example.data.local.TripHistoryStore.FILE_NAME),
     )
 
+  private val tripRecorder = com.example.domain.TripRecorder()
+  private val tripCheckpointMs = 60_000L
+
+  /** One file, one writer: serial so a checkpoint never lands after a clear/delete. */
+  private val tripIo = Dispatchers.IO.limitedParallelism(1)
+  @Volatile private var lastTripCheckpointMs = 0L
+  /** Bumped by clear / delete / recording off: a save queued before that must not bring a trail back. */
+  @Volatile private var tripGen = 0
+  private var followBeforeTripView = true
+
   init {
     viewModelScope.launch(Dispatchers.IO) {
       val summary = CrashDiagnostics.readLastExitSummary(getApplication())
       _uiState.update { it.copy(lastExitSummary = summary) }
     }
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(tripIo) {
       val history = tripHistoryStore.load()
-      _uiState.update { it.copy(tripHistory = history) }
+      _uiState.update { it.copy(trips = history) }
     }
     viewModelScope.launch {
       TrackingForegroundService.stopRequests.collect {
@@ -1568,27 +1583,92 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   fun setTripHistoryEnabled(enabled: Boolean) {
     _uiState.update { it.copy(settings = it.settings.copy(tripHistoryEnabled = enabled)) }
     viewModelScope.launch { settingsRepo.setTripHistoryEnabled(enabled) }
+    // Stop means stop: the part already checkpointed stays in the list, the rest is not kept.
+    if (!enabled) {
+      tripGen++
+      tripRecorder.discard()
+    }
   }
 
   fun clearTripHistory() {
-    _uiState.update { it.copy(tripHistory = emptyList()) }
-    viewModelScope.launch(Dispatchers.IO) { tripHistoryStore.clear() }
+    tripGen++
+    tripRecorder.discard()
+    closeTripView(backToList = false)
+    _uiState.update { it.copy(trips = emptyList()) }
+    viewModelScope.launch(tripIo) { tripHistoryStore.clear() }
   }
 
-  /** Records the matched road when it changes (only when the user enabled trip history). */
-  private fun recordTripRoad(name: com.example.data.model.BilingualName?) {
-    if (name == null || !name.hasAny || !_uiState.value.settings.tripHistoryEnabled) return
-    val last = _uiState.value.tripHistory.firstOrNull()
-    if (last != null && last.nameEn == name.english && last.nameAr == name.arabic) return
-    val entry =
-      com.example.data.local.TripHistoryEntry(
-        nameEn = name.english ?: name.primaryText,
-        nameAr = name.arabic,
-        startedAtMs = System.currentTimeMillis(),
+  fun deleteTrip(id: Long) {
+    tripGen++
+    if (tripRecorder.liveTripId == id) tripRecorder.discard()
+    if (_uiState.value.viewedTrip?.id == id) closeTripView(backToList = true)
+    _uiState.update { st -> st.copy(trips = st.trips.filter { it.id != id }) }
+    viewModelScope.launch(tripIo) {
+      val updated = tripHistoryStore.delete(id)
+      _uiState.update { it.copy(trips = updated) }
+    }
+  }
+
+  fun openTripHistory(open: Boolean) {
+    _uiState.update {
+      it.copy(isTripHistoryOpen = open, isSettingsOpen = if (open) false else it.isSettingsOpen)
+    }
+  }
+
+  /** Shows one trip on the map: pauses follow mode and fits the camera to the trail. */
+  fun viewTrip(trip: com.example.data.local.TripRecord) {
+    val st = _uiState.value
+    if (st.viewedTrip == null) followBeforeTripView = st.isFollowingUser
+    _uiState.update {
+      it.copy(
+        viewedTrip = trip,
+        isTripHistoryOpen = false,
+        isFollowingUser = false,
+        isOverviewMode = false,
+        tripFocusSignal = it.tripFocusSignal + 1,
       )
-    viewModelScope.launch(Dispatchers.IO) {
-      val updated = tripHistoryStore.append(entry)
-      _uiState.update { it.copy(tripHistory = updated) }
+    }
+    syncTrackingForegroundService()
+  }
+
+  /** Removes the trip from the map; restores follow mode if it was on before. */
+  fun closeTripView(backToList: Boolean) {
+    if (_uiState.value.viewedTrip == null) {
+      if (backToList) openTripHistory(true)
+      return
+    }
+    _uiState.update { it.copy(viewedTrip = null, isTripHistoryOpen = backToList) }
+    if (followBeforeTripView) recenter()
+  }
+
+  /**
+   * Feeds the trip recorder (only when the user enabled trip history). [matched] gives the snapped
+   * point and street name; null means no road match (raw GPS point, street unchanged).
+   */
+  private fun recordTripSample(snapshot: LocationSnapshot, matched: com.example.data.model.RoadCandidate?) {
+    if (!_uiState.value.settings.tripHistoryEnabled) return
+    val gen = tripGen
+    val name = matched?.name
+    val ar = name?.arabic
+    val ended =
+      tripRecorder.onSample(
+        nowMs = snapshot.timestampMs,
+        point = matched?.snappedPoint ?: snapshot.point,
+        speedMps = snapshot.speedMps,
+        nameEn = name?.english ?: name?.localPrimary?.takeIf { it != ar } ?: name?.ref,
+        nameAr = ar,
+      )
+    val toSave =
+      ended ?: run {
+        if (snapshot.timestampMs - lastTripCheckpointMs < tripCheckpointMs) return@run null
+        tripRecorder.snapshot()
+      }
+    if (toSave == null) return
+    lastTripCheckpointMs = snapshot.timestampMs
+    viewModelScope.launch(tripIo) {
+      if (gen != tripGen) return@launch
+      val updated = tripHistoryStore.upsert(toSave)
+      _uiState.update { it.copy(trips = updated) }
     }
   }
 
@@ -2479,6 +2559,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       runAnalysis(curSnap, snapshot, mode)
     } else {
       refreshPipelineDiagnostics(curSnap)
+      recordTripSample(snapshot, null)
     }
 
     if (rawSavedPins.isNotEmpty()) {
@@ -3288,7 +3369,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         refreshPipelineDiagnostics(snap)
         rebuildDebugEdges(snap)
         scheduleLazyCensus(snap)
-        recordTripRoad(match.primary?.name)
+        recordTripSample(snapshot, match.primary)
 
         if (_uiState.value.settings.arabicTtsEnabled && features.isNotEmpty()) {
           val first = features.first()
@@ -3775,6 +3856,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     overpassDataSource.cancelAllActiveRequests()
     locationTracker.shutdown()
     ttsAnnouncer.shutdown()
+    // viewModelScope is cancelled here: save the trip in progress on a standalone IO scope.
+    tripRecorder.finish()?.let { trip ->
+      kotlinx.coroutines.CoroutineScope(tripIo).launch { tripHistoryStore.upsert(trip) }
+    }
     // Nothing collects location once the VM is gone: stop the foreground service too.
     TrackingForegroundService.sync(getApplication(), false, false, false)
   }

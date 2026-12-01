@@ -4,6 +4,9 @@
 <full-backup-content>
     <exclude domain="file" path="map_styles/" />
         <exclude domain="file" path="trip_history.json" />
+        <exclude domain="file" path="trips.json" />
+        <exclude domain="file" path="trips.json.tmp" />
+        <exclude domain="file" path="trips.json.corrupt" />
         <exclude domain="file" path="offline_regions.json" />
         <exclude domain="database" path="offline_search.db" />
         <exclude domain="file" path="mbgl-offline.db" />
