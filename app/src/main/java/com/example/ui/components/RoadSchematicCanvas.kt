@@ -2,14 +2,20 @@ package com.example.ui.components
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -17,8 +23,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.BranchStatus
@@ -28,10 +37,12 @@ import com.example.data.model.OffRoadState
 import com.example.data.model.RelativeDirection
 import com.example.data.model.RoadFeature
 import com.example.data.model.TravelMode
+import com.example.domain.StreetLabelPlanner
 import com.example.ui.theme.LocalRoadColors
 import com.example.ui.theme.RoadColors
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -39,8 +50,8 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Heading-up geometric schematic built strictly from the real connected OSM road geometry
- * around the selected upcoming feature, OR centered off-road surrounding stubs (R1..R3).
+ * Heading-up map-like schematic of the selected upcoming feature, drawn from its real OSM geometry
+ * (user at bottom centre, road ahead up, one uniform scale), OR centered off-road stubs (R1..R3).
  */
 @Composable
 fun RoadSchematicCanvas(
@@ -53,6 +64,8 @@ fun RoadSchematicCanvas(
   val roadColors = LocalRoadColors.current
   val nameOrder = LocalNameOrder.current
   val pinColor = feature?.let { RoadColors.pinColorForIndex(it.index) } ?: RoadColors.Primary
+  val density = LocalDensity.current
+  val text = remember(density) { SchematicTextCache(density) }
 
   Box(
     modifier =
@@ -61,11 +74,16 @@ fun RoadSchematicCanvas(
         .testTag("schematic_canvas"),
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+      val pad = 16.dp.toPx()
+      // Layout pass / collapsed panel: nothing sensible fits and coerceIn ranges would invert.
+      if (size.width < pad * 3f || size.height < pad * 3f) return@Canvas
+
       if (offRoadState != null && offRoadState.isOffRoad && offRoadState.selectedCandidate == null) {
         drawOffRoadSchematic(
           offRoadState = offRoadState,
           roadFill = roadColors.schematicRoadFill,
           roadCasing = roadColors.schematicRoadCasing,
+          badgePaint = text.badgePaint,
         )
         return@Canvas
       }
@@ -91,47 +109,44 @@ fun RoadSchematicCanvas(
           feature.isInterchangeGroup() ->
             feature.branches.filter { (it.distanceMeters - feature.distanceMeters) <= 250.0 }
           else -> feature.branches
-        }
+        }.filter { it.localPoints.size >= 2 }
       val outgoingForScale =
         if (feature.isInterchangeGroup()) {
           feature.outgoingMainLocalPoints.filter { it.yMeters <= 250.0 }.ifEmpty { feature.outgoingMainLocalPoints.take(2) }
         } else {
           feature.outgoingMainLocalPoints
         }
+      // Main road = incoming + outgoing as ONE line through the junction (shared (0,0) point once).
+      val mainLocal =
+        buildList<LocalPoint> {
+          addAll(feature.incomingLocalPoints)
+          outgoingForScale.forEach { if (lastOrNull() != it) add(it) }
+        }
 
-      // Compute uniform isotropic scale tightly fitted to geometry bounding box
-      val allPts = buildList {
-        addAll(feature.incomingLocalPoints)
-        addAll(outgoingForScale)
+      // Frame: x centred on the user's approach, the approach start on the bottom margin, one
+      // uniform px/m fitted to the visible extent (capped so long ramps run off the edge, not shrink).
+      val allPts = buildList<LocalPoint> {
+        addAll(mainLocal)
         if (!isCurveFeature) {
           addAll(feature.crossingLocalPoints)
           schematicBranches.forEach { addAll(it.localPoints) }
         }
       }
+      val originX = mainLocal.firstOrNull()?.xMeters ?: 0.0
+      val bottomY = (allPts.minOfOrNull { it.yMeters } ?: -30.0).coerceIn(-MAX_BEHIND_M, -10.0)
+      val topY = (allPts.maxOfOrNull { it.yMeters } ?: 30.0).coerceIn(bottomY + 40.0, bottomY + MAX_SPAN_Y_M)
+      val halfX = (allPts.maxOfOrNull { abs(it.xMeters - originX) } ?: 20.0).coerceIn(20.0, MAX_HALF_X_M)
+      val availW = size.width - pad * 2f
+      val availH = size.height - pad * 2f
+      val pxPerMeter = min(availW / (2.0 * halfX).toFloat(), availH / (topY - bottomY).toFloat())
+      val centerX = size.width * 0.5f
+      val bottomPx = size.height - pad
 
-      val minX = (allPts.minOfOrNull { it.xMeters } ?: -18.0).coerceAtMost(-12.0)
-      val maxX = (allPts.maxOfOrNull { it.xMeters } ?: 18.0).coerceAtLeast(12.0)
-      val minY = (allPts.minOfOrNull { it.yMeters } ?: -22.0).coerceAtMost(-14.0)
-      val maxY = (allPts.maxOfOrNull { it.yMeters } ?: 24.0).coerceAtLeast(16.0)
-
-      val spanX = (maxX - minX).coerceAtLeast(24.0)
-      val spanY = (maxY - minY).coerceAtLeast(28.0)
-      val pad = 16.dp.toPx()
-      val availW = (size.width - pad * 2f).coerceAtLeast(16f)
-      val availH = (size.height - pad * 2f).coerceAtLeast(16f)
-      val pxPerMeter = min(availW / spanX.toFloat(), availH / spanY.toFloat())
-
-      val midX = (minX + maxX) * 0.5
-      val midY = (minY + maxY) * 0.5
-      val canvasCenterX = size.width * 0.5f
-      val canvasCenterY = size.height * 0.5f
-
-      fun toCanvas(pt: LocalPoint): Offset {
-        return Offset(
-          x = canvasCenterX + ((pt.xMeters - midX).toFloat() * pxPerMeter),
-          y = canvasCenterY - ((pt.yMeters - midY).toFloat() * pxPerMeter),
+      fun toCanvas(pt: LocalPoint): Offset =
+        Offset(
+          x = centerX + ((pt.xMeters - originX).toFloat() * pxPerMeter),
+          y = bottomPx - ((pt.yMeters - bottomY).toFloat() * pxPerMeter),
         )
-      }
 
       val anchorOffset = toCanvas(LocalPoint(0.0, 0.0))
       val isFootwayStyle =
@@ -140,9 +155,11 @@ fun RoadSchematicCanvas(
             displayType == FeatureType.CROSSWALK ||
             displayType == FeatureType.FOOTBRIDGE)
       val roadWidth =
-        if (isFootwayStyle) (size.minDimension * 0.12f).coerceIn(10f, 20f)
-        else (size.minDimension * 0.17f).coerceIn(14f, 28f)
-      val casingWidth = roadWidth + 5.dp.toPx()
+        if (isFootwayStyle) (size.minDimension * 0.08f).coerceIn(7.dp.toPx(), 11.dp.toPx())
+        else (size.minDimension * 0.11f).coerceIn(10.dp.toPx(), 16.dp.toPx())
+      val casingWidth = roadWidth + 4.dp.toPx()
+      val branchWidth = roadWidth * 0.68f
+      val branchCasingWidth = branchWidth + 3.dp.toPx()
       val dashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
 
       val crossPts: List<Offset> =
@@ -155,6 +172,12 @@ fun RoadSchematicCanvas(
             Offset(anchorOffset.x + span, anchorOffset.y),
           )
         }
+
+      // User marker = start of the approach; with no approach geometry, straight up to the anchor.
+      val mainCanvasPts =
+        if (mainLocal.size >= 2) mainLocal.map(::toCanvas)
+        else listOf(Offset(anchorOffset.x, bottomPx), anchorOffset)
+      val userStart = mainCanvasPts.first()
 
       // 0) UNDERPASS_BELOW: draw crossing road BELOW (dashed) before user's solid road
       if (displayType == FeatureType.UNDERPASS_BELOW) {
@@ -175,115 +198,30 @@ fun RoadSchematicCanvas(
           null
         }
       if (dualShiftPx != null) {
-        val partnerShiftPts =
-          if (feature.incomingLocalPoints.size >= 2 || feature.outgoingMainLocalPoints.size >= 2) {
-            (feature.incomingLocalPoints + feature.outgoingMainLocalPoints.drop(1))
-              .distinct()
-              .map { pt -> toCanvas(pt).let { Offset((it.x + dualShiftPx).coerceIn(6f, size.width - 6f), it.y) } }
-          } else {
-            listOf(
-              Offset((anchorOffset.x + dualShiftPx).coerceIn(6f, size.width - 6f), size.height - 10.dp.toPx()),
-              Offset((anchorOffset.x + dualShiftPx).coerceIn(6f, size.width - 6f), 10.dp.toPx()),
-            )
+        val partnerShiftPts = mainCanvasPts.map { Offset((it.x + dualShiftPx).coerceIn(6f, size.width - 6f), it.y) }
+        drawPolyline(partnerShiftPts, roadColors.schematicRoadCasing, casingWidth * 0.86f)
+        drawPolyline(partnerShiftPts, roadColors.schematicRoadFill, roadWidth * 0.82f)
+        drawPolyline(partnerShiftPts, Color.White.copy(alpha = 0.78f), 1.8.dp.toPx(), dashEffect)
+        // Median divider line between the carriageways
+        val medianPts = partnerShiftPts.map { Offset(it.x - dualShiftPx * 0.5f, it.y) }
+        drawPolyline(medianPts, Color(0xFFF59E0B).copy(alpha = 0.85f), 2.2.dp.toPx(), dashEffect)
+      }
+
+      // 1) Roads like the map: every casing first, then fills, so joins read as one network.
+      val branchCanvasPts = schematicBranches.map { b -> b to b.localPoints.map(::toCanvas) }
+      branchCanvasPts.forEach { (_, pts) -> drawPolyline(pts, roadColors.schematicRoadCasing, branchCasingWidth) }
+      drawPolyline(mainCanvasPts, roadColors.schematicRoadCasing, casingWidth)
+      branchCanvasPts.forEach { (b, pts) ->
+        val fill =
+          when (b.status) {
+            BranchStatus.OPEN -> roadColors.schematicRoadFill
+            BranchStatus.UNVERIFIED -> lerp(roadColors.schematicRoadFill, roadColors.unverifiedText, 0.55f)
+            BranchStatus.BLOCKED -> lerp(roadColors.schematicRoadFill, roadColors.blockedText, 0.6f)
           }
-        if (partnerShiftPts.size >= 2) {
-          drawPolyline(partnerShiftPts, roadColors.schematicRoadCasing, casingWidth * 0.86f)
-          drawPolyline(partnerShiftPts, roadColors.schematicRoadFill, roadWidth * 0.82f)
-          drawPolyline(partnerShiftPts, Color.White.copy(alpha = 0.78f), 1.8.dp.toPx(), dashEffect)
-          // Median divider line between the carriageways
-          val medianPts =
-            partnerShiftPts.map { Offset(it.x - dualShiftPx * 0.5f, it.y) }
-          drawPolyline(medianPts, Color(0xFFF59E0B).copy(alpha = 0.85f), 2.2.dp.toPx(), dashEffect)
-        }
+        drawPolyline(pts, fill, branchWidth)
       }
-
-      // Compute user marker position at bottom and ensure incoming road reaches it seamlessly
-      val mappedIncoming = feature.incomingLocalPoints.map(::toCanvas)
-      val userStart =
-        if (mappedIncoming.isNotEmpty()) {
-          mappedIncoming.first().let {
-            Offset(
-              x = it.x.coerceIn(size.width * 0.25f, size.width * 0.75f),
-              y = max(it.y, size.height - 14.dp.toPx()).coerceAtMost(size.height - 10.dp.toPx()),
-            )
-          }
-        } else {
-          Offset(anchorOffset.x, size.height - 12.dp.toPx())
-        }
-      val incomingCanvasPts =
-        if (mappedIncoming.size >= 2) {
-          val firstPt = mappedIncoming.first()
-          if (userStart.y > firstPt.y + 1f) listOf(userStart) + mappedIncoming else mappedIncoming
-        } else {
-          mappedIncoming
-        }
-
-      // 1) Draw user road & branch casings first
-      if (incomingCanvasPts.size >= 2) {
-        drawPolyline(incomingCanvasPts, roadColors.schematicRoadCasing, casingWidth)
-      } else {
-        drawLine(
-          color = roadColors.schematicRoadCasing,
-          start = userStart,
-          end = anchorOffset,
-          strokeWidth = casingWidth,
-          cap = StrokeCap.Round,
-        )
-      }
-
-      schematicBranches.forEach { branch ->
-        if (branch.localPoints.size >= 2) {
-          drawPolyline(branch.localPoints.map(::toCanvas), roadColors.schematicRoadCasing, casingWidth * 0.92f)
-        }
-      }
-
-      val drawOutgoingMain =
-        (isCurveFeature ||
-          schematicBranches.isEmpty() ||
-          displayType == FeatureType.OVERPASS_ABOVE ||
-          displayType == FeatureType.UNDERPASS_BELOW ||
-          displayType == FeatureType.TOLL_PLAZA ||
-          displayType == FeatureType.CHECKPOINT ||
-          displayType == FeatureType.BARRIER ||
-          displayType == FeatureType.STAGGERED_JUNCTION ||
-          displayType == FeatureType.MEDIAN_OPENING ||
-          displayType == FeatureType.FRONTAGE_ROAD ||
-          feature.isInterchangeGroup()) &&
-          outgoingForScale.size >= 2
-      if (drawOutgoingMain) {
-        drawPolyline(outgoingForScale.map(::toCanvas), roadColors.schematicRoadCasing, casingWidth)
-      }
-
-      // 2) Draw thick road fills
-      if (incomingCanvasPts.size >= 2) {
-        drawPolyline(incomingCanvasPts, roadColors.schematicRoadFill, roadWidth)
-      } else {
-        drawLine(
-          color = roadColors.schematicRoadFill,
-          start = userStart,
-          end = anchorOffset,
-          strokeWidth = roadWidth,
-          cap = StrokeCap.Round,
-        )
-      }
-
-      schematicBranches.forEach { branch ->
-        if (branch.localPoints.size >= 2) {
-          drawPolyline(branch.localPoints.map(::toCanvas), roadColors.schematicRoadFill, roadWidth * 0.90f)
-        }
-      }
-
-      if (drawOutgoingMain) {
-        drawPolyline(outgoingForScale.map(::toCanvas), roadColors.schematicRoadFill, roadWidth)
-      }
-
-      // Centerline dashes on incoming + outgoing main
-      if (incomingCanvasPts.size >= 2) {
-        drawPolyline(incomingCanvasPts, Color.White.copy(alpha = 0.85f), 2.dp.toPx(), dashEffect)
-      }
-      if (drawOutgoingMain) {
-        drawPolyline(outgoingForScale.map(::toCanvas), Color.White.copy(alpha = 0.85f), 2.dp.toPx(), dashEffect)
-      }
+      drawPolyline(mainCanvasPts, roadColors.schematicRoadFill, roadWidth)
+      drawPolyline(mainCanvasPts, Color.White.copy(alpha = 0.85f), 2.dp.toPx(), dashEffect)
 
       // 3) Per-FeatureType schematic templates
       when (displayType) {
@@ -578,31 +516,20 @@ fun RoadSchematicCanvas(
               else -> null
             }
           if (curveLabel != null) {
-            drawContext.canvas.nativeCanvas.apply {
-              val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
-                textAlign = Paint.Align.CENTER
-                textSize = 9.5.dp.toPx()
-                typeface = Typeface.DEFAULT_BOLD
-              }
-              val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.argb(185, 15, 23, 42)
-              }
-              val tw = textPaint.measureText(curveLabel)
-              val padH = 6.dp.toPx()
-              val cx = size.width * 0.5f
-              val cy = 14.dp.toPx()
-              drawRoundRect(
-                cx - tw * 0.5f - padH,
-                cy - 9.dp.toPx(),
-                cx + tw * 0.5f + padH,
-                cy + 5.dp.toPx(),
-                7.dp.toPx(),
-                7.dp.toPx(),
-                bgPaint,
-              )
-              drawText(curveLabel, cx, cy, textPaint)
-            }
+            val textPaint = text.badgePaint
+            val tw = textPaint.measureText(curveLabel)
+            val padH = 6.dp.toPx()
+            val padV = 3.dp.toPx()
+            val textH = textPaint.descent() - textPaint.ascent()
+            val cx = size.width * 0.5f
+            val top = 4.dp.toPx()
+            drawRoundRect(
+              color = Color(0xB90F172A),
+              topLeft = Offset(cx - tw * 0.5f - padH, top),
+              size = Size(tw + padH * 2f, textH + padV * 2f),
+              cornerRadius = CornerRadius(7.dp.toPx()),
+            )
+            drawContext.canvas.nativeCanvas.drawText(curveLabel, cx, top + padV - textPaint.ascent(), textPaint)
           }
         }
 
@@ -650,57 +577,284 @@ fun RoadSchematicCanvas(
           style = Stroke(width = 3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
         )
       }
-
-      val placedBadgeCenters = mutableListOf<Offset>()
-      val minBadgeDistPx = 18.dp.toPx()
-      val badgeMargin = 14.dp.toPx()
-      schematicBranches.forEach { branch ->
-        if (branch.localPoints.size >= 2) {
-          val pts = branch.localPoints.map(::toCanvas)
-          drawPolyline(pts, Color.White.copy(alpha = 0.8f), 1.8.dp.toPx(), dashEffect)
-          val accent =
-            when (branch.status) {
-              BranchStatus.OPEN -> pinColor
-              BranchStatus.UNVERIFIED -> roadColors.unverifiedText
-              BranchStatus.BLOCKED -> roadColors.blockedText
-            }
-          drawPolyline(pts.take(2), accent, 3.8.dp.toPx())
-
-          val tip = pts.last()
-          var badgePos =
-            Offset(
-              x = tip.x.coerceIn(badgeMargin, size.width - badgeMargin),
-              y = tip.y.coerceIn(badgeMargin, size.height - badgeMargin),
-            )
-          var attempts = 0
-          while (attempts < 8 && placedBadgeCenters.any { hypot(it.x - badgePos.x, it.y - badgePos.y) < minBadgeDistPx }) {
-            val stepAngle = attempts * 0.85
-            val stepR = minBadgeDistPx * (1f + attempts / 4)
-            badgePos =
-              Offset(
-                x = (badgePos.x + stepR * cos(stepAngle).toFloat()).coerceIn(badgeMargin, size.width - badgeMargin),
-                y = (badgePos.y + stepR * sin(stepAngle).toFloat()).coerceIn(badgeMargin, size.height - badgeMargin),
-              )
-            attempts++
+      // 4) Labels: one chip per distinct street, placed by the pure resolver, drawn exactly where placed.
+      val chipPadH = 6.dp.toPx()
+      val chipPadV = 3.dp.toPx()
+      val wrapPx = min(size.width * 0.66f, 200.dp.toPx()).toInt().coerceAtLeast(1)
+      val badgeR = text.badgeRadius(feature.index.toString(), this)
+      fun pts(list: List<Offset>) = list.map { SchematicLabelLayout.Pt(it.x, it.y) }
+      val named =
+        branchCanvasPts.mapNotNull { (b, cpts) ->
+          val name = StreetLabelPlanner.mapLabelName(b.name, nameOrder) ?: return@mapNotNull null
+          val layout = text.chipLayout(name, wrapPx)
+          var lineW = 0f
+          for (i in 0 until layout.lineCount) lineW = max(lineW, layout.getLineWidth(i))
+          ChipSpec(
+            SchematicLabelLayout.Request(b.badgeId, "n:" + name.trim().lowercase(), lineW + chipPadH * 2f, layout.height + chipPadV * 2f, pts(cpts)),
+            name,
+            layout,
+            lineW,
+            b.status,
+          )
+        }
+      // shortcut: unnamed branches get "1A" badges only when no street on this feature has a name.
+      val specs =
+        named.ifEmpty {
+          branchCanvasPts.map { (b, cpts) ->
+            val r = text.badgeRadius(b.badgeId, this)
+            ChipSpec(SchematicLabelLayout.Request(b.badgeId, "w:${b.wayId}", r * 2f, r * 2f, pts(cpts)), b.badgeId, null, 0f, b.status)
           }
-          placedBadgeCenters += badgePos
-          // Street name like the map badges; the "1A" pin only for streets with no name.
-          val name = com.example.domain.StreetLabelPlanner.mapLabelName(branch.name, nameOrder)
-          if (name != null) drawNameChip(badgePos, name, accent) else drawBadge(badgePos, branch.badgeId, accent)
+        }.ifEmpty {
+          // Plain feature (bridge, barrier, ...): its ladder number, kept off the main road.
+          listOf(
+            ChipSpec(
+              SchematicLabelLayout.Request("#", "#", badgeR * 2f, badgeR * 2f, pts(listOf(anchorOffset))),
+              feature.index.toString(),
+              null,
+              0f,
+              null,
+            ),
+          )
+        }
+      val markerR = 14.dp.toPx()
+      val placed =
+        SchematicLabelLayout.resolve(
+          requests = specs.map { it.request },
+          width = size.width,
+          height = size.height,
+          centerline = pts(mainCanvasPts),
+          centerlineClearance = casingWidth * 0.5f,
+          obstacles = listOf(SchematicLabelLayout.LabelRect(userStart.x - markerR, userStart.y - markerR, userStart.x + markerR, userStart.y + markerR)),
+          gap = 3.dp.toPx(),
+        ).placed
+      val specById = specs.associateBy { it.request.id }
+      placed.forEach { (req, box) ->
+        val spec = specById[req.id] ?: return@forEach
+        val accent =
+          when (spec.status) {
+            BranchStatus.UNVERIFIED -> roadColors.unverifiedText
+            BranchStatus.BLOCKED -> roadColors.blockedText
+            BranchStatus.OPEN -> Color.White.copy(alpha = 0.55f)
+            null -> pinColor
+          }
+        val layout = spec.layout
+        if (layout != null) {
+          drawNameChip(box, layout, spec.lineWidth, chipPadH, chipPadV, accent)
+        } else {
+          drawBadge(
+            Offset((box.l + box.r) * 0.5f, (box.t + box.b) * 0.5f),
+            spec.text,
+            when (spec.status) {
+              null -> pinColor
+              BranchStatus.OPEN -> Color(0xFF475569)
+              else -> accent
+            },
+            text.badgePaint,
+          )
         }
       }
 
-      if (schematicBranches.isEmpty()) {
-        drawBadge(
-          Offset(anchorOffset.x, anchorOffset.y.coerceIn(16.dp.toPx(), size.height - 20.dp.toPx())),
-          "${feature.index}",
-          pinColor,
-        )
-      }
-
-      // 4) Draw user marker at bottom of incoming road
+      // 5) Draw user marker at bottom of incoming road
       drawUserMarker(userStart)
     }
+  }
+}
+
+private const val MAX_BEHIND_M = 70.0
+private const val MAX_SPAN_Y_M = 160.0
+private const val MAX_HALF_X_M = 80.0
+
+private class ChipSpec(
+  val request: SchematicLabelLayout.Request,
+  val text: String,
+  /** Null = round badge. */
+  val layout: StaticLayout?,
+  val lineWidth: Float,
+  /** Null = feature number badge. */
+  val status: BranchStatus?,
+)
+
+/** Paints + wrapped layouts built once per text (not per frame); recreated when density/font scale change. */
+private class SchematicTextCache(density: Density) {
+  val chipPaint =
+    TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = android.graphics.Color.WHITE
+      textSize = with(density) { 16.sp.toPx() }
+      typeface = Typeface.DEFAULT_BOLD
+    }
+  val badgePaint =
+    TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = android.graphics.Color.WHITE
+      textAlign = Paint.Align.CENTER
+      textSize = with(density) { 13.sp.toPx() }
+      typeface = Typeface.DEFAULT_BOLD
+    }
+  private val layouts = HashMap<String, StaticLayout>()
+
+  fun chipLayout(text: String, wrapPx: Int): StaticLayout {
+    val key = "$wrapPx|$text"
+    layouts[key]?.let { return it }
+    if (layouts.size >= 48) layouts.clear()
+    return StaticLayout.Builder.obtain(text, 0, text.length, chipPaint, wrapPx)
+      .setAlignment(Layout.Alignment.ALIGN_CENTER)
+      .setIncludePad(false)
+      .build()
+      .also { layouts[key] = it }
+  }
+
+  fun badgeRadius(text: String, d: Density): Float =
+    max(with(d) { 12.dp.toPx() }, badgePaint.measureText(text) * 0.5f + with(d) { 5.dp.toPx() })
+}
+
+/**
+ * Pure label placement for the schematic (no Android types, unit-tested): dedupe by street,
+ * then place each chip near its branch's far end, trying positions along the branch, either side
+ * of it and shifted outward; a chip that still collides is dropped (the ladder lists it).
+ */
+internal object SchematicLabelLayout {
+  data class Pt(val x: Float, val y: Float)
+
+  data class LabelRect(val l: Float, val t: Float, val r: Float, val b: Float) {
+    fun intersects(o: LabelRect): Boolean = l < o.r && o.l < r && t < o.b && o.t < b
+
+    fun inflate(d: Float): LabelRect = LabelRect(l - d, t - d, r + d, b + d)
+  }
+
+  /** [key] = dedupe identity (normalised name, or way id when unnamed); [path] from the junction outward, in px. */
+  data class Request(val id: String, val key: String, val w: Float, val h: Float, val path: List<Pt>)
+
+  data class Result(val placed: List<Pair<Request, LabelRect>>, val dropped: List<String>)
+
+  private const val SAMPLE_STEP_PX = 4f
+  private val ALONG = floatArrayOf(0.85f, 0.7f, 0.55f, 0.4f, 0.25f)
+
+  /** Dense samples of the path's first stretch inside the canvas (the part the user sees). */
+  fun visibleSamples(path: List<Pt>, width: Float, height: Float): List<Pt> {
+    fun inside(p: Pt) = p.x in 0f..width && p.y in 0f..height
+    val out = ArrayList<Pt>()
+    for (i in 0 until path.size - 1) {
+      val a = path[i]
+      val b = path[i + 1]
+      val n = max(1, ceil(hypot(b.x - a.x, b.y - a.y) / SAMPLE_STEP_PX).toInt())
+      for (k in 0 until n) {
+        val t = k.toFloat() / n
+        val p = Pt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+        if (inside(p)) out += p else if (out.isNotEmpty()) return out
+      }
+    }
+    path.lastOrNull()?.let { if (inside(it)) out += it }
+    return out
+  }
+
+  fun visibleLength(path: List<Pt>, width: Float, height: Float): Float {
+    val s = visibleSamples(path, width, height)
+    var len = 0f
+    for (i in 1 until s.size) len += hypot(s[i].x - s[i - 1].x, s[i].y - s[i - 1].y)
+    return len
+  }
+
+  /** One request per key: the side with the longer visible part (ties: smaller id). Sorted by that length desc, then id. */
+  fun dedupe(requests: List<Request>, width: Float, height: Float): List<Request> {
+    val lengths = requests.associateWith { visibleLength(it.path, width, height) }
+    val order = compareByDescending<Request> { lengths.getValue(it) }.thenBy { it.id }
+    return requests.groupBy { it.key }.values.map { g -> g.sortedWith(order).first() }.sortedWith(order)
+  }
+
+  fun resolve(
+    requests: List<Request>,
+    width: Float,
+    height: Float,
+    centerline: List<Pt>,
+    centerlineClearance: Float,
+    obstacles: List<LabelRect>,
+    gap: Float,
+  ): Result {
+    val placed = ArrayList<Pair<Request, LabelRect>>()
+    val dropped = ArrayList<String>()
+    for (req in dedupe(requests, width, height)) {
+      val box = if (req.w <= width && req.h <= height) firstFit(req, width, height, centerline, centerlineClearance, obstacles, placed, gap) else null
+      if (box != null) placed += req to box else dropped += req.id
+    }
+    return Result(placed, dropped)
+  }
+
+  private fun firstFit(
+    req: Request,
+    width: Float,
+    height: Float,
+    centerline: List<Pt>,
+    clearance: Float,
+    obstacles: List<LabelRect>,
+    placed: List<Pair<Request, LabelRect>>,
+    gap: Float,
+  ): LabelRect? {
+    val s = visibleSamples(req.path, width, height).ifEmpty { req.path.take(1) }
+    if (s.isEmpty()) return null
+    val tried = HashSet<LabelRect>()
+    for (frac in ALONG) {
+      val i = ((s.size - 1) * frac).toInt()
+      val a = s[max(0, i - 1)]
+      val b = s[min(s.size - 1, i + 1)]
+      val len = hypot(b.x - a.x, b.y - a.y)
+      // Normal of the branch here; a single-point path gets left/right offsets.
+      val nx = if (len > 0f) -(b.y - a.y) / len else 1f
+      val ny = if (len > 0f) (b.x - a.x) / len else 0f
+      // Beside the street, clear of a road as wide as the main road's casing.
+      val side = (abs(nx) * req.w + abs(ny) * req.h) * 0.5f + gap + clearance
+      val outward = if (s[i].x >= width * 0.5f) 1f else -1f
+      val offsets =
+        listOf(
+          Pt(nx * side, ny * side),
+          Pt(-nx * side, -ny * side),
+          Pt(0f, 0f),
+          Pt(outward * (req.w * 0.5f + gap + clearance), 0f),
+          Pt(outward * (req.w * 0.5f + gap + clearance), -(req.h * 0.5f + gap)),
+          Pt(outward * (req.w * 0.5f + gap + clearance), req.h * 0.5f + gap),
+        )
+      for (o in offsets) {
+        val cx = (s[i].x + o.x).coerceIn(req.w * 0.5f, width - req.w * 0.5f)
+        val cy = (s[i].y + o.y).coerceIn(req.h * 0.5f, height - req.h * 0.5f)
+        val box = LabelRect(cx - req.w * 0.5f, cy - req.h * 0.5f, cx + req.w * 0.5f, cy + req.h * 0.5f)
+        if (!tried.add(box)) continue
+        val padded = box.inflate(gap * 0.5f)
+        if (placed.any { it.second.intersects(padded) }) continue
+        if (obstacles.any { it.intersects(box) }) continue
+        if (hitsPolyline(centerline, box.inflate(clearance))) continue
+        return box
+      }
+    }
+    return null
+  }
+
+  fun hitsPolyline(line: List<Pt>, box: LabelRect): Boolean {
+    if (line.size == 1) return line[0].x in box.l..box.r && line[0].y in box.t..box.b
+    for (i in 0 until line.size - 1) if (segmentHitsBox(line[i], line[i + 1], box)) return true
+    return false
+  }
+
+  /** Liang-Barsky: true when segment a-b touches the box. */
+  fun segmentHitsBox(a: Pt, b: Pt, r: LabelRect): Boolean {
+    var t0 = 0f
+    var t1 = 1f
+    val dx = b.x - a.x
+    val dy = b.y - a.y
+    val p = floatArrayOf(-dx, dx, -dy, dy)
+    val q = floatArrayOf(a.x - r.l, r.r - a.x, a.y - r.t, r.b - a.y)
+    for (k in 0..3) {
+      if (p[k] == 0f) {
+        if (q[k] < 0f) return false
+      } else {
+        val t = q[k] / p[k]
+        if (p[k] < 0f) {
+          if (t > t1) return false
+          if (t > t0) t0 = t
+        } else {
+          if (t < t0) return false
+          if (t < t1) t1 = t
+        }
+      }
+    }
+    return true
   }
 }
 
@@ -708,6 +862,7 @@ private fun DrawScope.drawOffRoadSchematic(
   offRoadState: OffRoadState,
   roadFill: Color,
   roadCasing: Color,
+  badgePaint: TextPaint,
 ) {
   val center = Offset(size.width * 0.5f, size.height * 0.5f)
   val candidates = offRoadState.candidates
@@ -755,7 +910,7 @@ private fun DrawScope.drawOffRoadSchematic(
           x = mid.x.coerceIn(14.dp.toPx(), size.width - 14.dp.toPx()),
           y = mid.y.coerceIn(14.dp.toPx(), size.height - 14.dp.toPx()),
         )
-      drawBadge(clamped, cand.badgeId, RoadColors.pinColorForIndex(idx + 1))
+      drawBadge(clamped, cand.badgeId, RoadColors.pinColorForIndex(idx + 1), badgePaint)
     }
   }
 
@@ -854,49 +1009,32 @@ private fun DrawScope.drawPolyline(
   )
 }
 
-private fun DrawScope.drawBadge(center: Offset, text: String, bgColor: Color) {
-  val r = 10.5.dp.toPx()
+/** Round "1A" badge; radius grows with the text so 13sp labels always fit. */
+private fun DrawScope.drawBadge(center: Offset, text: String, bgColor: Color, paint: TextPaint) {
+  val r = max(12.dp.toPx(), paint.measureText(text) * 0.5f + 5.dp.toPx())
   drawCircle(color = Color.White, radius = r + 1.5.dp.toPx(), center = center)
   drawCircle(color = bgColor, radius = r, center = center)
-  drawContext.canvas.nativeCanvas.apply {
-    val paint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = 9.5.dp.toPx()
-        typeface = Typeface.DEFAULT_BOLD
-      }
-    val yOffset = -(paint.descent() + paint.ascent()) / 2f
-    drawText(text, center.x, center.y + yOffset, paint)
-  }
+  val yOffset = -(paint.descent() + paint.ascent()) / 2f
+  drawContext.canvas.nativeCanvas.drawText(text, center.x, center.y + yOffset, paint)
 }
 
-/** Street-name chip: names >= 16sp, wrapped (no ellipsis), kept inside the canvas. */
-private fun DrawScope.drawNameChip(center: Offset, text: String, bgColor: Color) {
-  val paint =
-    android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = android.graphics.Color.WHITE
-      textSize = 16.sp.toPx()
-      typeface = Typeface.DEFAULT_BOLD
-    }
-  val maxW = (size.width * 0.46f).toInt().coerceAtLeast(1)
-  val layout =
-    android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, maxW)
-      .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-      .setIncludePad(false)
-      .build()
-  var lineW = 0f
-  for (i in 0 until layout.lineCount) lineW = max(lineW, layout.getLineWidth(i))
-  val padH = 6.dp.toPx()
-  val padV = 3.dp.toPx()
-  val w = lineW + padH * 2f
-  val h = layout.height + padV * 2f
-  val left = (center.x - w / 2f).coerceIn(0f, max(0f, size.width - w))
-  val top = (center.y - h / 2f).coerceIn(0f, max(0f, size.height - h))
-  drawRoundRect(color = bgColor, topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
+/** Street-name chip (16sp bold, wrapped, no ellipsis) drawn exactly in the rect the resolver placed. */
+private fun DrawScope.drawNameChip(
+  box: SchematicLabelLayout.LabelRect,
+  layout: StaticLayout,
+  lineW: Float,
+  padH: Float,
+  padV: Float,
+  accent: Color,
+) {
+  val topLeft = Offset(box.l, box.t)
+  val chipSize = Size(box.r - box.l, box.b - box.t)
+  val corner = CornerRadius(6.dp.toPx())
+  drawRoundRect(color = Color(0xE60F172A), topLeft = topLeft, size = chipSize, cornerRadius = corner)
+  drawRoundRect(color = accent, topLeft = topLeft, size = chipSize, cornerRadius = corner, style = Stroke(width = 1.5.dp.toPx()))
   drawContext.canvas.nativeCanvas.apply {
     save()
-    translate(left + padH + (lineW - layout.width) / 2f, top + padV)
+    translate(box.l + padH + (lineW - layout.width) / 2f, box.t + padV)
     layout.draw(this)
     restore()
   }
