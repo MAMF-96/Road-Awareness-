@@ -112,6 +112,7 @@ class ReliableDataAndSimTest {
     override suspend fun countTiles(): Int = map.size
     override suspend fun getOldestFetchedAtMs(): Long? = map.values.minOfOrNull { it.fetchedAtMs }
     override suspend fun clearAll() { map.clear() }
+    override suspend fun deleteOlderThan(cutoffMs: Long): Int { val old = map.filterValues { it.fetchedAtMs < cutoffMs }.keys; old.forEach { map.remove(it) }; return old.size }
   }
 
   @Test

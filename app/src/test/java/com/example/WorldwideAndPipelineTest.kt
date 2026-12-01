@@ -133,6 +133,7 @@ class WorldwideAndPipelineTest {
     override suspend fun clearAll() {
       map.clear()
     }
+    override suspend fun deleteOlderThan(cutoffMs: Long): Int { val old = map.filterValues { it.fetchedAtMs < cutoffMs }.keys; old.forEach { map.remove(it) }; return old.size }
   }
 
   @Test
