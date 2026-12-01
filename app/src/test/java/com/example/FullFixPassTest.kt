@@ -376,9 +376,9 @@ class FullFixPassTest {
         isMatchedToRoad = true,
         corridorWorldPoints = emptyList(),
       )
-    assertEquals(17.2, veryClose.zoom, 0.01)
-    assertEquals(60.0, veryClose.tiltDeg, 0.01)
-    assertEquals(0.44, veryClose.topRatio, 0.01) // 2 * 0.72 - 1
+    assertEquals(19.0, veryClose.zoom, 0.01)
+    assertEquals(68.0, veryClose.tiltDeg, 0.01)
+    assertEquals(0.72, veryClose.topRatio, 0.01) // 2 * 0.86 - 1
 
     // Custom overrides: zoomTrim = -1.0, tilt = 72°, vehiclePos = 0.70, curveLean = 0%
     val p30 = GeoMath.offsetPoint(pt, 0.0, 30.0)
