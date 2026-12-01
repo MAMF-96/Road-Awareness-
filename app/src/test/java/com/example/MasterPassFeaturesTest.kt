@@ -276,8 +276,7 @@ class MasterPassFeaturesTest {
     assertTrue("Expected minor residential branch within first 600m to remain visible", hiddenMinorRes.features.any { f -> f.branches.any { it.wayId == 5L } })
     // Current rule (Fix Pass 4 / H-b): all streets on both sides along the whole road are kept in
     // driving mode, so a residential side street beyond 600 m is no longer hidden by default.
-    println("CHECK6 features=" + hiddenMinorRes.features.map { f -> "${f.type}@${f.distanceMeters.toInt()}:" + f.branches.map { it.wayId } } + " hidden=" + hiddenMinorRes.hiddenMinorCount + " timeline=" + hiddenMinorRes.timelineEntries.map { "${it.distanceMeters.toInt()}" })
-    assertTrue("Residential side street beyond 600 m must stay visible", hiddenMinorRes.features.any { f -> f.branches.any { it.wayId == 2L } })
+    assertTrue("Residential side street beyond 600 m must stay visible; "+"CHECK6 features=" + hiddenMinorRes.features.map { f -> "${f.type}@${f.distanceMeters.toInt()}:" + f.branches.map { it.wayId } } + " hidden=" + hiddenMinorRes.hiddenMinorCount + " timeline=" + hiddenMinorRes.timelineEntries.map { "${it.distanceMeters.toInt()}" }, hiddenMinorRes.features.any { f -> f.branches.any { it.wayId == 2L } })
     assertTrue("Expected timeline entries out past 2 km", hiddenMinorRes.timelineEntries.any { it.distanceMeters >= 2_000.0 })
 
     val shownMinorRes = AheadGraphAnalyzer.analyzeAheadDetailed(graph, matched, TravelMode.DRIVING, 22.0, configuredHorizonMeters = 3_000.0, showMinorJunctions = true)
