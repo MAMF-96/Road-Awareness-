@@ -418,8 +418,9 @@ class LocationTracker(context: Context) {
   private fun emitLiveSnapshot() {
     if (mockEnabledAtomic.get()) return
     val pt = lastLivePoint ?: return
-    val useGpsCourse = lastLiveSpeed >= AppConfig.STATIONARY_SPEED_THRESHOLD_MPS && lastLiveBearing != null
-    val heading = if (useGpsCourse) lastLiveBearing!! else compassHeadingDeg
+    val bearing = lastLiveBearing // read once: written from two threads
+    val useGpsCourse = lastLiveSpeed >= AppConfig.STATIONARY_SPEED_THRESHOLD_MPS && bearing != null
+    val heading = if (useGpsCourse && bearing != null) bearing else compassHeadingDeg
     val reliableHeading = useGpsCourse || hasCompassFix
     _locationFlow.value =
       LocationSnapshot(

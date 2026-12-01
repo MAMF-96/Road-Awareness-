@@ -111,7 +111,8 @@ class TrackingForegroundService : Service() {
         }.onFailure {
           stopSelf()
         }
-        return START_STICKY
+        // Not sticky: a restart after process death has no VM/tracker and would be a zombie notification.
+        return START_NOT_STICKY
       }
     }
   }

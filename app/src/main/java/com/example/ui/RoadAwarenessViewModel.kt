@@ -630,9 +630,14 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   fun onAppResumed() {
-    if (_uiState.value.hasLocationPermission) {
-      locationTracker.startTracking()
-    }
+    // Re-check: the user may have granted or revoked location in system Settings while away.
+    val app = getApplication<Application>()
+    val granted =
+      listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION).any {
+        androidx.core.content.ContextCompat.checkSelfPermission(app, it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      }
+    if (granted != _uiState.value.hasLocationPermission) _uiState.update { it.copy(hasLocationPermission = granted) }
+    if (granted) locationTracker.startTracking() else locationTracker.stopTracking()
     syncTrackingForegroundService()
   }
 
@@ -3720,5 +3725,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     overpassDataSource.cancelAllActiveRequests()
     locationTracker.shutdown()
     ttsAnnouncer.shutdown()
+    // Nothing collects location once the VM is gone: stop the foreground service too.
+    TrackingForegroundService.sync(getApplication(), false, false, false)
   }
 }
