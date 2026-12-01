@@ -897,6 +897,7 @@ object PassByStreetDetector {
           passBySide = hit.side,
           passByRelation = relation,
           passByLateralMeters = hit.lateralMeters,
+          streetPoints = hit.way.points,
         )
       emittedMap[bucketKey] = EmittedCandidate(hit.approachDistMeters, entry, bucketKey, hit.lateralMeters, hit.way.id)
       diagnostics +=

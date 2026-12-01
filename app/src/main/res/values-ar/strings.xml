@@ -137,6 +137,7 @@
     <string name="search_hint">ابحث عن شوارع أو أماكن أو متاجر…</string>
     <string name="search_empty">أدخل اسم شارع أو مكان لحساب المسافة عبر الطريق.</string>
     <string name="search_no_results">لا توجد نتائج مطابقة</string>
+    <string name="search_failed">البحث فشل — تأكد من الاتصال</string>
     <string name="distance_label_road">مسافة الطريق</string>
     <string name="distance_label_fastest">مسافة أسرع مسار</string>
     <string name="distance_label_unavailable">غير متاح</string>

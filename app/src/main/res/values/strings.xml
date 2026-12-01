@@ -137,6 +137,7 @@
     <string name="search_hint">Search streets, places, shops…</string>
     <string name="search_empty">Enter a street or place name to check road distance.</string>
     <string name="search_no_results">No matching places</string>
+    <string name="search_failed">Search failed — check the connection</string>
     <string name="distance_label_road">road distance</string>
     <string name="distance_label_fastest">fastest-route distance</string>
     <string name="distance_label_unavailable">unavailable</string>

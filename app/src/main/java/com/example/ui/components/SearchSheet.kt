@@ -354,8 +354,11 @@ private fun SearchSheetContent(
     } else if (!showLocalHits && !showRemoteHits) {
       Text(
         text =
-          if (uiState.searchQuery.isBlank()) stringResource(R.string.search_empty)
-          else stringResource(R.string.search_no_results),
+          when {
+            uiState.searchQuery.isBlank() -> stringResource(R.string.search_empty)
+            uiState.searchFailed && uiState.searchScope == SearchScope.EVERYWHERE -> stringResource(R.string.search_failed)
+            else -> stringResource(R.string.search_no_results)
+          },
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(vertical = 12.dp),

@@ -36,6 +36,8 @@ object StreetLabelPlanner {
     val status: com.example.data.model.BranchStatus? = null,
     /** How it is reached: across the median, via the slow lane, not connected... */
     val relation: com.example.data.model.PassByRelation? = null,
+    /** Street geometry near the junction, drawn in the badge colour. */
+    val streetPoints: List<GeoPoint> = emptyList(),
   )
 
   private val UNNAMED_PLACEHOLDERS = setOf("unnamed street", "شارع بلا اسم", "slow road", "طريق بطيء")
@@ -81,6 +83,8 @@ object StreetLabelPlanner {
     minMeters: Double = MIN_SHOW_M,
     maxMeters: Double = MAX_SHOW_M,
     maxLabels: Int = MAX_LABELS,
+    /** Map badges: on one side, a street closer than this to a nearer badge is left to the ladder (badges would stack). */
+    minSameSideGapMeters: Double = 0.0,
   ): List<LabelSpec> {
     val raw = ArrayList<LabelSpec>()
     val seenWayIds = HashSet<Long>()
@@ -100,6 +104,7 @@ object StreetLabelPlanner {
             featureIndex = feat.index,
             status = br.status,
             relation = if (br.isAcrossMedian) com.example.data.model.PassByRelation.ACROSS_MEDIAN else null,
+            streetPoints = br.worldPoints,
           )
       }
     }
@@ -126,6 +131,7 @@ object StreetLabelPlanner {
           featureIndex = e.featureIndex,
           status = e.status,
           relation = e.passByRelation,
+          streetPoints = e.streetPoints,
         )
     }
     // One sign per street per junction: same name within 30 m merges; a street crossing on
@@ -142,9 +148,63 @@ object StreetLabelPlanner {
         continue
       }
       if (merged.any { it.id == spec.id }) continue
+      if (minSameSideGapMeters > 0.0 &&
+        merged.any { it.side == spec.side && abs(it.distanceMeters - spec.distanceMeters) < minSameSideGapMeters }
+      ) {
+        continue
+      }
       merged += spec
     }
     return merged.take(maxLabels)
+  }
+
+  /** How much of a labelled street is coloured on the map, each way from the junction. */
+  const val STREET_TINT_METERS = 120.0
+
+  /**
+   * The part of [points] within [radiusM] (along the line) of the point nearest [anchor]:
+   * the street right at the junction, so the coloured line sits where the badge points.
+   */
+  fun clipStreetNear(points: List<GeoPoint>, anchor: GeoPoint, radiusM: Double = STREET_TINT_METERS): List<GeoPoint> {
+    if (points.size < 2) return emptyList()
+    val snap = com.example.domain.GeoMath.snapToPolyline(anchor, points)
+    if (snap.distanceMeters > 80.0) return emptyList()
+    val i = snap.segmentIndex.coerceIn(0, points.size - 2)
+    val start = snap.snappedPoint
+    val forward = ArrayList<GeoPoint>()
+    var left = radiusM
+    var prev = start
+    var k = i + 1
+    while (k < points.size && left > 0.0) {
+      val d = com.example.domain.GeoMath.haversineMeters(prev, points[k])
+      if (d >= left) {
+        val t = left / d
+        forward += GeoPoint(prev.lat + (points[k].lat - prev.lat) * t, prev.lon + (points[k].lon - prev.lon) * t)
+        break
+      }
+      forward += points[k]
+      left -= d
+      prev = points[k]
+      k++
+    }
+    val backward = ArrayList<GeoPoint>()
+    left = radiusM
+    prev = start
+    k = i
+    while (k >= 0 && left > 0.0) {
+      val d = com.example.domain.GeoMath.haversineMeters(prev, points[k])
+      if (d >= left) {
+        val t = left / d
+        backward += GeoPoint(prev.lat + (points[k].lat - prev.lat) * t, prev.lon + (points[k].lon - prev.lon) * t)
+        break
+      }
+      if (d > 0.0) backward += points[k]
+      left -= d
+      prev = points[k]
+      k--
+    }
+    val out = backward.asReversed() + start + forward
+    return if (out.size >= 2) out else emptyList()
   }
 
   data class ScreenCandidate(

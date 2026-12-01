@@ -231,6 +231,7 @@ private fun MapLibreHudViewInternal(
   val isMapDark = resolveIsMapDark(uiState.settings.themePreference)
 
   val currentUiState by rememberUpdatedState(uiState)
+  val currentPanelTopPx by rememberUpdatedState(cameraPaddingTopPx)
   val currentOnFeaturePinClick by rememberUpdatedState(onFeaturePinClick)
   val currentOnOffRoadCandidateClick by rememberUpdatedState(onOffRoadCandidateClick)
   val currentOnSavedPinClick by rememberUpdatedState(onSavedPinClick)
@@ -506,6 +507,7 @@ private fun MapLibreHudViewInternal(
           uiState = currentUiState,
           isMapDark = darkTheme,
           chasePose = lastChasePose,
+          panelBottomPx = currentPanelTopPx,
         )
         if (liveCam.target != null) {
           map.moveCamera(CameraUpdateFactory.newCameraPosition(liveCam))
@@ -661,6 +663,7 @@ private fun MapLibreHudViewInternal(
       isMapDark = isMapDark,
       isPanelExpanded = isPanelExpanded,
       chasePose = lastChasePose,
+      panelBottomPx = cameraPaddingTopPx,
     )
     currentOnTileRoadHintChanged(null)
   }
@@ -1333,13 +1336,22 @@ private fun setupHudLayers(style: Style) {
         PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
         PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
         PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
-        PropertyFactory.iconAllowOverlap(false),
-        PropertyFactory.iconIgnorePlacement(false),
+        // No collision: with collision on, every camera move / data update re-ran placement and
+        // badges blinked out and back. Stacking is prevented in StreetLabelPlanner instead.
+        PropertyFactory.iconAllowOverlap(true),
+        PropertyFactory.iconIgnorePlacement(true),
         PropertyFactory.iconPadding(2f),
       ),
     )
   }
 }
+
+/** A badge keeps its anchor while the re-analysed junction stays this close. */
+private const val BADGE_ANCHOR_HOLD_M = 25.0
+/** One side of the road: badges closer than this along the road would stack; the nearer one wins. */
+private const val BADGE_SAME_SIDE_GAP_M = 35.0
+/** Room above the anchor that a badge needs (it hangs upward from the junction). */
+private const val BADGE_PANEL_CLEARANCE_DP = 44f
 
 private class HudSyncCache {
   var lastThemeLayerKey: Any? = null
@@ -1360,6 +1372,8 @@ private class HudSyncCache {
   var lastLandmarksKey: Any? = null
   val registeredStreetBadges = LinkedHashSet<String>()
   var previousStreetBadges: Set<String> = emptySet()
+  /** Last anchor per street badge (side|name): small re-analysis jitter must not move the badge. */
+  val streetBadgeAnchors = HashMap<String, GeoPoint>()
 }
 
 private val hudSyncCaches = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Style, HudSyncCache>())
@@ -1382,6 +1396,8 @@ private fun syncHudLayers(
   isMapDark: Boolean,
   isPanelExpanded: Boolean = false,
   chasePose: ChaseCameraPose? = null,
+  /** Screen pixels covered by the top HUD panel: no street badge is drawn under it. */
+  panelBottomPx: Float = 0f,
 ) {
   if (!style.isFullyLoaded) return
   val cache = synchronized(hudSyncCaches) { hudSyncCaches.getOrPut(style) { HudSyncCache() } }
@@ -1731,16 +1747,39 @@ private fun syncHudLayers(
         timelineEntries = uiState.timelineEntries,
         maxMeters = maxM,
         maxLabels = 4,
+        minSameSideGapMeters = BADGE_SAME_SIDE_GAP_M,
       )
     StreetLabelTelemetry.shown = specs.size
     StreetLabelTelemetry.hidden = 0
     StreetLabelTelemetry.collisions = 0
-    specs.forEachIndexed { rank, spec ->
-      val anchorPt = safePoint(spec.anchor) ?: return@forEachIndexed
+    val badgeTopLimitPx = if (panelBottomPx > 0f) panelBottomPx + BADGE_PANEL_CLEARANCE_DP * context.resources.displayMetrics.density else 0f
+    val seenAnchorKeys = HashSet<String>()
+    var rank = -1
+    specs.forEach { spec ->
       val name = StreetLabelPlanner.mapLabelName(spec.name, uiState.settings.nameOrder)
       // A slow road with no real name is not a street to look for: keep it off the map.
-      if (spec.isSlowLane && name == null) return@forEachIndexed
+      if (spec.isSlowLane && name == null) return@forEach
       val side = spec.side
+      // Keep the badge where it was unless the junction really moved (re-analysis jitter).
+      val anchorKey = "${side.name}|${name.orEmpty()}"
+      seenAnchorKeys += anchorKey
+      val prevAnchor = cache.streetBadgeAnchors[anchorKey]
+      val stableAnchor =
+        if (prevAnchor != null && GeoMath.haversineMeters(prevAnchor, spec.anchor) <= BADGE_ANCHOR_HOLD_M) {
+          prevAnchor
+        } else {
+          spec.anchor.also { cache.streetBadgeAnchors[anchorKey] = it }
+        }
+      val anchorPt = safePoint(stableAnchor) ?: return@forEach
+      // Under the glass HUD panel a badge shows through as clutter: leave it to the ladder there.
+      if (badgeTopLimitPx > 0f && map != null) {
+        val screenY =
+          runCatching {
+            map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(anchorPt.latitude(), anchorPt.longitude())).y
+          }.getOrNull()
+        if (screenY != null && screenY < badgeTopLimitPx) return@forEach
+      }
+      rank++
       // "R2" / "L1": counted per side like a friend's directions ("2nd street on the right").
       val ordinal =
         uiState.sideOrdinals.ordinalFor(side, spec.name, spec.distanceMeters)?.let { n ->
@@ -1805,7 +1844,19 @@ private fun syncHudLayers(
       spec.featureIndex?.let { f.addNumberProperty("featureIndex", it) }
       streetLabelFeatures += f
       java.util.Collections.addAll(streetLabelKeyItems, iconId, spec.featureIndex, anchorPt.latitude(), anchorPt.longitude())
+      // Colour the street itself (not only the badge), like the base map colours big roads.
+      val tint = safeLinePoints(StreetLabelPlanner.clipStreetNear(spec.streetPoints, spec.anchor))
+      if (tint != null) {
+        val hex = String.format("#%06X", 0xFFFFFF and colorInt)
+        val tf = Feature.fromGeometry(LineString.fromLngLats(tint))
+        tf.addStringProperty("color", hex)
+        tf.addNumberProperty("width", 6.0f)
+        tf.addNumberProperty("casingWidth", 9.5f)
+        stubFeatures += tf
+        java.util.Collections.addAll(stubKeyItems, hex, tint.first().latitude(), tint.first().longitude(), tint.last().latitude(), tint.size)
+      }
     }
+    cache.streetBadgeAnchors.keys.retainAll(seenAnchorKeys)
   }
   if (cache.lastStreetLabelsKey != streetLabelKeyItems) {
     cache.lastStreetLabelsKey = streetLabelKeyItems.toList()

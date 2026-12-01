@@ -209,6 +209,8 @@ data class RoadHudUiState(
   val searchQuery: String = "",
   val searchScope: SearchScope = SearchScope.ON_MY_ROAD,
   val isSearchingPlaces: Boolean = false,
+  /** Online search failed (network / HTTP): shown instead of "No matching places". */
+  val searchFailed: Boolean = false,
   val searchResults: List<SearchPlaceResult> = emptyList(),
   val localFoundResults: List<FoundRoadMatch> = emptyList(),
   val activeFoundRoad: FoundRoadMatch? = null,
@@ -273,6 +275,9 @@ data class RoadHudUiState(
         QualitySetting.AUTO -> autoLowQualityActive || settings.performanceModeEnabled
       }
 }
+
+/** Online search waits this long after the last keystroke (Nominatim: max 1 request/s). */
+private const val SEARCH_TYPING_DEBOUNCE_MS = 700L
 
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
@@ -1867,11 +1872,14 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val trimmed = query.trim()
     if (trimmed.isEmpty()) {
       searchJob?.cancel()
-      _uiState.update { it.copy(localFoundResults = emptyList(), searchResults = emptyList(), isSearchingPlaces = false) }
+      _uiState.update { it.copy(localFoundResults = emptyList(), searchResults = emptyList(), isSearchingPlaces = false, searchFailed = false) }
       return
     }
     if (_uiState.value.searchScope == SearchScope.ON_MY_ROAD) {
       runLocalSearchNow(trimmed)
+    } else {
+      // Everywhere: search while typing (debounced; Nominatim allows 1 request/s).
+      executeSearch(fromTyping = true)
     }
   }
 
@@ -1906,6 +1914,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val crumbs = trailingBreadcrumbs.toList()
 
     searchJob?.cancel()
+    // Spinner while the local index runs, so a slow search never shows "No matching places".
+    _uiState.update { it.copy(isSearchingPlaces = true, searchFailed = false) }
     searchJob =
       viewModelScope.launch {
         val localHits =
@@ -1926,10 +1936,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       }
   }
 
-  fun executeSearch() {
+  fun executeSearch(fromTyping: Boolean = false) {
     val query = _uiState.value.searchQuery.trim()
     if (query.isEmpty()) return
-    viewModelScope.launch { settingsRepo.addRecentSearch(query) }
+    if (!fromTyping) viewModelScope.launch { settingsRepo.addRecentSearch(query) }
 
     val stateSnapshot = _uiState.value
     val snap = roadGraphRepository.currentSnapshot()
@@ -1942,8 +1952,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val crumbs = trailingBreadcrumbs.toList()
 
     searchJob?.cancel()
+    _uiState.update { it.copy(isSearchingPlaces = true, searchFailed = false) }
     searchJob =
       viewModelScope.launch {
+        if (fromTyping) delay(SEARCH_TYPING_DEBOUNCE_MS)
         val localHits =
           withContext(Dispatchers.Default) {
             LocalRoadSearchIndex.searchLocal(
@@ -1967,7 +1979,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         _uiState.update { it.copy(isSearchingPlaces = true, searchResults = emptyList(), localFoundResults = localHits) }
         val result = searchService.searchPlaces(query, biasPoint, limit = 8)
         if (result.isFailure) {
-          _uiState.update { it.copy(isSearchingPlaces = false, searchResults = emptyList()) }
+          Log.w("SearchData", "Online search failed: ${result.exceptionOrNull()?.message}")
+          _uiState.update { it.copy(isSearchingPlaces = false, searchResults = emptyList(), searchFailed = true) }
           return@launch
         }
         val places = result.getOrThrow()

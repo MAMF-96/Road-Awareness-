@@ -675,6 +675,8 @@ data class AheadTimelineEntry(
   val forkMainName: BilingualName? = null,
   val isSlowRoadStretch: Boolean = false,
   val slowRoadEndDistMeters: Double? = null,
+  /** Geometry of the side street (OSM way points), used to colour the street itself on the map. */
+  val streetPoints: List<GeoPoint> = emptyList(),
 )
 
 @Immutable

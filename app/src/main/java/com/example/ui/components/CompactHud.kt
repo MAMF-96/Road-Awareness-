@@ -90,7 +90,11 @@ internal fun CompactHudContent(
         horizonStoppedAtUnloadedBorder = uiState.horizonStoppedAtUnloadedBorder,
       )
     }
-  val nextRow = ladder.rows.firstOrNull { !it.isLoadingContinues }
+  // NEXT = nearest real street. A slow-road stretch beside you is not a street to take, so it
+  // only shows when nothing else is ahead (otherwise it read as "you are on Slow road").
+  val nextRow =
+    ladder.rows.firstOrNull { !it.isLoadingContinues && !it.isSlowRoadStretch }
+      ?: ladder.rows.firstOrNull { !it.isLoadingContinues }
   // L/R counts cover the whole fixed horizon (~3 km), not a speed-based range (project brief).
   val lrRange = uiState.settings.horizonDistanceMeters
   val (leftNear, rightNear) =

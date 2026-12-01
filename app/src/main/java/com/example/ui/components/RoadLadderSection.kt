@@ -498,6 +498,10 @@ object RoadLadderBuilder {
         continue
       }
       val isMatchedRoad = r.continuesAsName != null && r.leftBranches.isEmpty() && r.rightBranches.isEmpty()
+      if (isMatchedRoad && r.distanceMeters < SIDE_MARK_MAX_METERS) {
+        // "Continues as X" at 0 m: you are already on X. The road you are on is never a row.
+        continue
+      }
       if (r.distanceMeters < SIDE_MARK_MAX_METERS && !isMatchedRoad) {
         sideMarks += r
         continue
@@ -506,7 +510,7 @@ object RoadLadderBuilder {
     }
 
     val sortedAsc =
-      kept.sortedWith(
+      dropContinuationDuplicates(kept).sortedWith(
         compareBy<RoadLadderRow> { it.distanceMeters }
           .thenBy { it.featureIndex ?: Int.MAX_VALUE }
           .thenBy { it.id },
@@ -524,6 +528,30 @@ object RoadLadderBuilder {
       sideMarks = sideMarks,
       droppedPassed = droppedPassed,
     )
+  }
+
+  /** A "continues as X" row this close to a side-street row named X is the same street twice. */
+  const val CONTINUATION_DUP_METERS = 60.0
+
+  private fun ladderNameKey(name: BilingualName?): String? =
+    (name?.english ?: name?.arabic ?: name?.ref)?.lowercase()?.trim()?.takeIf { it.isNotEmpty() }
+
+  /**
+   * One street, one row: when a side-street row (L/R) and a "continues as" row name the same
+   * street within [CONTINUATION_DUP_METERS], keep the side row (it says which side and if you can enter).
+   */
+  internal fun dropContinuationDuplicates(rows: List<RoadLadderRow>): List<RoadLadderRow> {
+    val sideRows = rows.filter { it.leftBranches.isNotEmpty() || it.rightBranches.isNotEmpty() }
+    if (sideRows.isEmpty()) return rows
+    return rows.filterNot { r ->
+      val isContinuation = r.continuesAsName != null && r.leftBranches.isEmpty() && r.rightBranches.isEmpty()
+      if (!isContinuation) return@filterNot false
+      val key = ladderNameKey(r.continuesAsName) ?: return@filterNot false
+      sideRows.any { s ->
+        abs(s.distanceMeters - r.distanceMeters) <= CONTINUATION_DUP_METERS &&
+          (s.leftBranches + s.rightBranches).any { ladderNameKey(it.name) == key }
+      }
+    }
   }
 
   fun healthLine(result: LadderBuildResult): String {
