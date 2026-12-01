@@ -40,7 +40,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "road_aware
 data class UserSettings(
   val themePreference: ThemePreference = ThemePreference.AUTO,
   val panelStyle: PanelStyle = PanelStyle.ALWAYS_DARK,
-  val unitPreference: UnitPreference = UnitPreference.AUTO,
+  val unitPreference: UnitPreference = UnitPreference.METRIC,
   val arabicTtsEnabled: Boolean = false,
   val travelMode: TravelMode = TravelMode.DRIVING,
   val showGraphInspector: Boolean = false,
@@ -61,7 +61,7 @@ data class UserSettings(
   val developerOrientation: DeveloperOrientation = DeveloperOrientation.AUTO,
   val landscapePanelSide: LandscapePanelSide? = null,
   val horizonDistanceMeters: Double = AppConfig.DRIVING_DEFAULT_HORIZON_M,
-  val showMinorJunctions: Boolean = false,
+  val showMinorJunctions: Boolean = true,
   val landmarksAheadEnabled: Boolean = true,
   val recentSearches: List<String> = emptyList(),
   val ladderOrder: LadderOrder = LadderOrder.NEAREST_AT_TOP,
@@ -72,7 +72,7 @@ data class UserSettings(
   val backgroundTrackingWhileDriving: Boolean = true,
   val ladderTextSize: LadderTextSize = LadderTextSize.LARGE,
   val ladderTextSizeCustomized: Boolean = false,
-  val nameOrder: NameOrder = NameOrder.AUTO,
+  val nameOrder: NameOrder = NameOrder.ARABIC_FIRST,
   val showDataSourceChips: Boolean = false,
   val qualitySetting: QualitySetting = QualitySetting.AUTO,
   val chaseZoomTrim: Double = 0.0,
@@ -169,8 +169,8 @@ class SettingsRepository internal constructor(
         runCatching { PanelStyle.valueOf(prefs[keyPanelStyle] ?: PanelStyle.ALWAYS_DARK.name) }
           .getOrDefault(PanelStyle.ALWAYS_DARK)
       val unitPref =
-        runCatching { UnitPreference.valueOf(prefs[keyUnitPref] ?: UnitPreference.AUTO.name) }
-          .getOrDefault(UnitPreference.AUTO)
+        runCatching { UnitPreference.valueOf(prefs[keyUnitPref] ?: UnitPreference.METRIC.name) }
+          .getOrDefault(UnitPreference.METRIC)
       val mode =
         runCatching { TravelMode.valueOf(prefs[keyTravelMode] ?: TravelMode.DRIVING.name) }
           .getOrDefault(TravelMode.DRIVING)
@@ -217,7 +217,7 @@ class SettingsRepository internal constructor(
         horizonDistanceMeters =
           (prefs[keyHorizonDistanceMeters] ?: AppConfig.DRIVING_DEFAULT_HORIZON_M)
             .coerceIn(AppConfig.DRIVING_MIN_LOOKAHEAD_M, AppConfig.DRIVING_MAX_LOOKAHEAD_M),
-        showMinorJunctions = prefs[keyShowMinorJunctions] ?: false,
+        showMinorJunctions = prefs[keyShowMinorJunctions] ?: true,
         landmarksAheadEnabled = prefs[keyLandmarksAheadEnabled] ?: true,
         recentSearches = decodeRecentSearches(prefs[keyRecentSearches]),
         ladderOrder =
@@ -235,8 +235,8 @@ class SettingsRepository internal constructor(
             .getOrDefault(LadderTextSize.LARGE),
         ladderTextSizeCustomized = prefs[keyLadderTextSizeCustomized] ?: false,
         nameOrder =
-          runCatching { NameOrder.valueOf(prefs[keyNameOrder] ?: NameOrder.AUTO.name) }
-            .getOrDefault(NameOrder.AUTO),
+          runCatching { NameOrder.valueOf(prefs[keyNameOrder] ?: NameOrder.ARABIC_FIRST.name) }
+            .getOrDefault(NameOrder.ARABIC_FIRST),
         showDataSourceChips = if (BuildConfig.DEBUG) (prefs[keyShowDataSourceChips] ?: false) else false,
         qualitySetting =
           runCatching { QualitySetting.valueOf(prefs[keyQualitySetting] ?: QualitySetting.AUTO.name) }
