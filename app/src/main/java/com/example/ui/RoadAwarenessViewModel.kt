@@ -2822,6 +2822,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                       (chunkRes.features.isNotEmpty() || chunkRes.timelineEntries.isNotEmpty())
                     ) {
                       _uiState.update { st ->
+                        // Early (unstabilized) chunks only fill an empty screen or a new road. Publishing
+                        // them every cycle made the ladder/HUD flip between chunk and tracked results.
+                        val sameRoad = st.matchResult?.primary?.way?.id == m.primary.way.id
+                        val hasShownData = st.features.isNotEmpty() || st.timelineEntries.isNotEmpty()
+                        if (sameRoad && hasShownData) return@update st
                         st.copy(
                           matchResult = m,
                           features = chunkRes.features,
