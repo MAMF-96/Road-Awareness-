@@ -1,6 +1,8 @@
 package com.example.data.local
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -80,7 +82,13 @@ data class UserSettings(
   fun showSchematic(isLandscape: Boolean): Boolean = showSchematicOverride ?: isLandscape
 }
 
-class SettingsRepository(private val context: Context) {
+/**
+ * App settings. The DataStore is injectable so tests can use a fresh store per test; the
+ * process-wide [settingsDataStore] delegate can hang across Robolectric test applications.
+ */
+class SettingsRepository internal constructor(private val store: DataStore<Preferences>) {
+  constructor(context: Context) : this(context.applicationContext.settingsDataStore)
+
   private val keyTheme = stringPreferencesKey("theme_preference")
   private val keyPanelStyle = stringPreferencesKey("panel_style")
   private val keyUnitPref = stringPreferencesKey("unit_preference")
@@ -127,7 +135,7 @@ class SettingsRepository(private val context: Context) {
   private val keyTripHistory = booleanPreferencesKey("trip_history_enabled")
 
   val settingsFlow: Flow<UserSettings> =
-    context.settingsDataStore.data.map { prefs ->
+    store.data.map { prefs ->
       val theme =
         runCatching { ThemePreference.valueOf(prefs[keyTheme] ?: ThemePreference.AUTO.name) }
           .getOrDefault(ThemePreference.AUTO)
@@ -219,54 +227,54 @@ class SettingsRepository(private val context: Context) {
     }
 
   suspend fun setTheme(theme: ThemePreference) {
-    context.settingsDataStore.edit { it[keyTheme] = theme.name }
+    store.edit { it[keyTheme] = theme.name }
   }
 
   suspend fun setPanelStyle(style: PanelStyle) {
-    context.settingsDataStore.edit { it[keyPanelStyle] = style.name }
+    store.edit { it[keyPanelStyle] = style.name }
   }
 
   suspend fun setUnitPreference(pref: UnitPreference) {
-    context.settingsDataStore.edit { it[keyUnitPref] = pref.name }
+    store.edit { it[keyUnitPref] = pref.name }
   }
 
   suspend fun setArabicTtsEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyArabicTts] = enabled }
+    store.edit { it[keyArabicTts] = enabled }
   }
 
   suspend fun setTravelMode(mode: TravelMode) {
-    context.settingsDataStore.edit { it[keyTravelMode] = mode.name }
+    store.edit { it[keyTravelMode] = mode.name }
   }
 
   suspend fun setShowGraphInspector(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyShowInspector] = enabled }
+    store.edit { it[keyShowInspector] = enabled }
   }
 
   suspend fun setShowGraphEdges(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyShowGraphEdges] = enabled }
+    store.edit { it[keyShowGraphEdges] = enabled }
   }
 
   suspend fun setMockLocationEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyMockLocation] = enabled }
+    store.edit { it[keyMockLocation] = enabled }
   }
 
   suspend fun setExperimentalBlurEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyExperimentalBlur] = enabled }
+    store.edit { it[keyExperimentalBlur] = enabled }
   }
 
   suspend fun setReduceTransparencyEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyReduceTransparency] = enabled }
+    store.edit { it[keyReduceTransparency] = enabled }
   }
 
   suspend fun setLastMockPoint(lat: Double, lon: Double) {
-    context.settingsDataStore.edit {
+    store.edit {
       it[keyLastMockLat] = lat
       it[keyLastMockLon] = lon
     }
   }
 
   suspend fun setLastMockState(lat: Double, lon: Double, headingDeg: Double) {
-    context.settingsDataStore.edit {
+    store.edit {
       it[keyLastMockLat] = lat
       it[keyLastMockLon] = lon
       it[keyLastMockHeading] = ((headingDeg % 360.0) + 360.0) % 360.0
@@ -274,42 +282,42 @@ class SettingsRepository(private val context: Context) {
   }
 
   suspend fun setLastMockHeading(headingDeg: Double) {
-    context.settingsDataStore.edit {
+    store.edit {
       it[keyLastMockHeading] = ((headingDeg % 360.0) + 360.0) % 360.0
     }
   }
 
   suspend fun setLastLivePoint(lat: Double, lon: Double) {
-    context.settingsDataStore.edit {
+    store.edit {
       it[keyLastLiveLat] = lat
       it[keyLastLiveLon] = lon
     }
   }
 
   suspend fun setMockSpeedKmh(speedKmh: Double) {
-    context.settingsDataStore.edit {
+    store.edit {
       it[keyMockSpeedKmh] = speedKmh.coerceIn(0.0, 120.0)
     }
   }
 
   suspend fun setMockAccuracyMeters(accuracyMeters: Float) {
-    context.settingsDataStore.edit {
+    store.edit {
       it[keyMockAccuracyMeters] = accuracyMeters.coerceIn(3.0f, 50.0f)
     }
   }
 
   suspend fun setMockJitterEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyMockJitterEnabled] = enabled }
+    store.edit { it[keyMockJitterEnabled] = enabled }
   }
 
   suspend fun setSavedTestSpots(spots: List<TestSpot>) {
     val json = encodeSpots(spots)
-    context.settingsDataStore.edit { it[keySavedTestSpots] = json }
+    store.edit { it[keySavedTestSpots] = json }
   }
 
   suspend fun seedTestSpotsOnceIfNeeded(seedSpots: List<TestSpot>) {
     if (!BuildConfig.DEBUG) return
-    context.settingsDataStore.edit { prefs ->
+    store.edit { prefs ->
       if (prefs[keyTestSpotsSeeded] == true) return@edit
       val existing = decodeSpots(prefs[keySavedTestSpots])
       val existingIds = existing.mapTo(HashSet()) { it.id }
@@ -320,79 +328,79 @@ class SettingsRepository(private val context: Context) {
   }
 
   suspend fun setDeveloperOrientation(orientation: DeveloperOrientation) {
-    context.settingsDataStore.edit { it[keyDeveloperOrientation] = orientation.name }
+    store.edit { it[keyDeveloperOrientation] = orientation.name }
   }
 
   suspend fun setLandscapePanelSide(side: LandscapePanelSide) {
-    context.settingsDataStore.edit { it[keyLandscapePanelSide] = side.name }
+    store.edit { it[keyLandscapePanelSide] = side.name }
   }
 
   suspend fun setHorizonDistanceMeters(meters: Double) {
     val clamped = meters.coerceIn(AppConfig.DRIVING_MIN_LOOKAHEAD_M, AppConfig.DRIVING_MAX_LOOKAHEAD_M)
-    context.settingsDataStore.edit { it[keyHorizonDistanceMeters] = clamped }
+    store.edit { it[keyHorizonDistanceMeters] = clamped }
   }
 
   suspend fun setShowMinorJunctions(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyShowMinorJunctions] = enabled }
+    store.edit { it[keyShowMinorJunctions] = enabled }
   }
 
   suspend fun setLandmarksAheadEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyLandmarksAheadEnabled] = enabled }
+    store.edit { it[keyLandmarksAheadEnabled] = enabled }
   }
 
   suspend fun setStreetDisplayMode(mode: StreetDisplayMode) {
-    context.settingsDataStore.edit { it[keyStreetDisplayMode] = mode.name }
+    store.edit { it[keyStreetDisplayMode] = mode.name }
   }
 
   suspend fun setTripHistoryEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyTripHistory] = enabled }
+    store.edit { it[keyTripHistory] = enabled }
   }
 
   suspend fun setShowSchematic(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyShowSchematic] = enabled }
+    store.edit { it[keyShowSchematic] = enabled }
   }
 
   suspend fun setLadderOrder(order: LadderOrder) {
-    context.settingsDataStore.edit { it[keyLadderOrder] = order.name }
+    store.edit { it[keyLadderOrder] = order.name }
   }
 
   suspend fun setChaseCameraEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyChaseCameraEnabled] = enabled }
+    store.edit { it[keyChaseCameraEnabled] = enabled }
   }
 
   suspend fun setChaseCameraDistance(distance: ChaseCameraDistance) {
-    context.settingsDataStore.edit { it[keyChaseCameraDistance] = distance.name }
+    store.edit { it[keyChaseCameraDistance] = distance.name }
   }
 
   suspend fun setPerformanceModeEnabled(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyPerformanceMode] = enabled }
+    store.edit { it[keyPerformanceMode] = enabled }
   }
 
   suspend fun setKeepScreenOn(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyKeepScreenOn] = enabled }
+    store.edit { it[keyKeepScreenOn] = enabled }
   }
 
   suspend fun setBackgroundTrackingWhileDriving(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyBackgroundTrackingWhileDriving] = enabled }
+    store.edit { it[keyBackgroundTrackingWhileDriving] = enabled }
   }
 
   suspend fun setLadderTextSize(size: LadderTextSize) {
-    context.settingsDataStore.edit {
+    store.edit {
       it[keyLadderTextSize] = size.name
       it[keyLadderTextSizeCustomized] = true
     }
   }
 
   suspend fun setNameOrder(order: NameOrder) {
-    context.settingsDataStore.edit { it[keyNameOrder] = order.name }
+    store.edit { it[keyNameOrder] = order.name }
   }
 
   suspend fun setShowDataSourceChips(enabled: Boolean) {
-    context.settingsDataStore.edit { it[keyShowDataSourceChips] = enabled }
+    store.edit { it[keyShowDataSourceChips] = enabled }
   }
 
   suspend fun setQualitySetting(quality: QualitySetting) {
-    context.settingsDataStore.edit { it[keyQualitySetting] = quality.name }
+    store.edit { it[keyQualitySetting] = quality.name }
   }
 
   suspend fun setChaseCameraTuning(
@@ -401,7 +409,7 @@ class SettingsRepository(private val context: Context) {
     vehiclePosFraction: Double?,
     curveLeanPercent: Int,
   ) {
-    context.settingsDataStore.edit { prefs ->
+    store.edit { prefs ->
       prefs[keyChaseZoomTrim] = zoomTrim.coerceIn(-2.0, 1.0)
       if (tiltOverrideDeg == null) prefs.remove(keyChaseTiltOverride)
       else prefs[keyChaseTiltOverride] = tiltOverrideDeg.coerceIn(40.0, 75.0)
@@ -412,7 +420,7 @@ class SettingsRepository(private val context: Context) {
   }
 
   suspend fun resetChaseCameraTuning() {
-    context.settingsDataStore.edit { prefs ->
+    store.edit { prefs ->
       prefs[keyChaseCameraDistance] = ChaseCameraDistance.CLOSE.name
       prefs[keyChaseZoomTrim] = 0.0
       prefs.remove(keyChaseTiltOverride)
@@ -424,7 +432,7 @@ class SettingsRepository(private val context: Context) {
   suspend fun addRecentSearch(query: String) {
     val clean = query.trim()
     if (clean.isEmpty()) return
-    context.settingsDataStore.edit { prefs ->
+    store.edit { prefs ->
       val existing = decodeRecentSearches(prefs[keyRecentSearches])
       val updated = (listOf(clean) + existing.filterNot { it.equals(clean, ignoreCase = true) }).take(10)
       prefs[keyRecentSearches] = JSONArray(updated).toString()

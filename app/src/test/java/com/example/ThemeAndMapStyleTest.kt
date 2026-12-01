@@ -103,8 +103,14 @@ class ThemeAndMapStyleTest {
 
   @Test
   fun settingsRepository_persistsPanelStyleAndTheme() = runBlocking {
-    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-    val repo = SettingsRepository(ctx)
+    // Fresh store per test: the app-wide preferencesDataStore delegate hangs across Robolectric apps.
+    val dir = java.nio.file.Files.createTempDirectory("settings_test").toFile()
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+    val store =
+      androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(scope = scope) {
+        java.io.File(dir, "test_prefs.preferences_pb")
+      }
+    val repo = SettingsRepository(store)
     assertEquals(PanelStyle.ALWAYS_DARK, repo.settingsFlow.first().panelStyle)
 
     repo.setTheme(ThemePreference.LIGHT)
@@ -115,6 +121,8 @@ class ThemeAndMapStyleTest {
 
     repo.setPanelStyle(PanelStyle.ALWAYS_DARK)
     assertEquals(PanelStyle.ALWAYS_DARK, repo.settingsFlow.first().panelStyle)
+    scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    dir.deleteRecursively()
   }
 
   @Test
