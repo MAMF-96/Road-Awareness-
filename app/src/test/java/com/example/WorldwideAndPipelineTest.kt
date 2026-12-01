@@ -880,7 +880,15 @@ class WorldwideAndPipelineTest {
     assertEquals(londonSeed.lat, updatedLoc!!.point.lat, 1e-6)
     assertEquals(londonSeed.lon, updatedLoc.point.lon, 1e-6)
     assertEquals(londonSeed.headingDeg, updatedLoc.headingDeg, 1e-3)
-    assertTrue("Picking a spot must trigger corridor pipeline fetch", vm.uiState.value.isLoadingGraph)
+    // The location event is handled on the pipeline dispatcher (background), so wait for the fetch to start.
+    var sawLoading = vm.uiState.value.isLoadingGraph
+    val deadline = System.currentTimeMillis() + 5_000L
+    while (!sawLoading && System.currentTimeMillis() < deadline) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      Thread.sleep(20L)
+      sawLoading = vm.uiState.value.isLoadingGraph
+    }
+    assertTrue("Picking a spot must trigger corridor pipeline fetch", sawLoading)
   }
 
   private fun jsonResponse(req: okhttp3.Request, code: Int, body: String): Response =
