@@ -39,6 +39,7 @@ import com.example.data.model.DebugEdgeCategory
 import com.example.data.model.FeatureType
 import com.example.data.model.GeoPoint
 import com.example.data.model.LiveMapVectorFeature
+import com.example.data.model.RelativeDirection
 import com.example.data.model.SavedPin
 import com.example.data.model.TileRoadHint
 import com.example.data.model.TravelMode
@@ -1560,6 +1561,33 @@ private fun syncHudLayers(
     }
   }
 
+  // Ladder rows that come only from the timeline (pass-by side streets, slow roads) have no
+  // RoadFeature, so they had no pin. Mark them with a small neutral side pin (same distance cap).
+  if (!(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
+    val neutralColor = if (isMapDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
+    uiState.timelineEntries.forEach { e ->
+      if (e.featureIndex != null || e.isLandmark) return@forEach
+      if (!e.isPassByStreet && !e.isSlowRoadStretch) return@forEach
+      val within =
+        maxPinDistanceMeters == null ||
+          renderPoint == null ||
+          GeoMath.haversineMeters(renderPoint, e.anchor) <= maxPinDistanceMeters
+      if (!within) return@forEach
+      val label =
+        when (e.passBySide) {
+          RelativeDirection.LEFT -> "\u2039"
+          RelativeDirection.RIGHT -> "\u203A"
+          else -> "\u2022"
+        }
+      val iconId = "pin_tl_${label.hashCode()}_${neutralColor}_$themeKey"
+      if (style.getImage(iconId) == null) {
+        style.addImage(iconId, createPinBitmap(context, label, neutralColor, isMapDark))
+      }
+      val f = Feature.fromGeometry(Point.fromLngLat(e.anchor.lon, e.anchor.lat))
+      f.addStringProperty("iconId", iconId)
+      pinFeatures += f
+    }
+  }
   style.getSourceAs<GeoJsonSource>(SRC_STUBS)?.setGeoJson(FeatureCollection.fromFeatures(stubFeatures))
   style.getSourceAs<GeoJsonSource>(SRC_JUNCTION_DOT)?.setGeoJson(FeatureCollection.fromFeatures(junctionDotFeatures))
   style.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))
