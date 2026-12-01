@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -168,6 +169,7 @@ fun MapLibreHudView(
   onLiveMapVectorFallback: (List<LiveMapVectorFeature>) -> Unit = {},
   onLiveMapVectorFallbackWithCount: ((List<LiveMapVectorFeature>, Int) -> Unit)? = null,
   onFoundTargetOffScreenChange: (Boolean) -> Unit = {},
+  onScreenProjectorChanged: ((((GeoPoint) -> Offset?)?, Long) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   MapLibreHudViewInternal(
@@ -190,6 +192,7 @@ fun MapLibreHudView(
     onLiveMapVectorFallback = onLiveMapVectorFallback,
     onLiveMapVectorFallbackWithCount = onLiveMapVectorFallbackWithCount,
     onFoundTargetOffScreenChange = onFoundTargetOffScreenChange,
+    onScreenProjectorChanged = onScreenProjectorChanged,
     modifier = modifier,
   )
 }
@@ -215,6 +218,7 @@ private fun MapLibreHudViewInternal(
   onLiveMapVectorFallback: (List<LiveMapVectorFeature>) -> Unit,
   onLiveMapVectorFallbackWithCount: ((List<LiveMapVectorFeature>, Int) -> Unit)?,
   onFoundTargetOffScreenChange: (Boolean) -> Unit,
+  onScreenProjectorChanged: ((((GeoPoint) -> Offset?)?, Long) -> Unit)?,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -233,6 +237,7 @@ private fun MapLibreHudViewInternal(
   val currentOnLiveMapVectorFallback by rememberUpdatedState(onLiveMapVectorFallback)
   val currentOnLiveMapVectorFallbackWithCount by rememberUpdatedState(onLiveMapVectorFallbackWithCount)
   val currentOnFoundTargetOffScreenChange by rememberUpdatedState(onFoundTargetOffScreenChange)
+  val currentOnScreenProjectorChanged by rememberUpdatedState(onScreenProjectorChanged)
 
   remember(context) {
     ensureMapLibreInitialized(context)
@@ -370,8 +375,28 @@ private fun MapLibreHudViewInternal(
         },
       )
 
+      var lastProjEmitMs = 0L
+      var projTick = 0L
+      val projectorFn: (GeoPoint) -> Offset? = { gp ->
+        if (isMapDestroyed || mapView.isDestroyed) null
+        else runCatching {
+          val sp = map.projection.toScreenLocation(LatLng(gp.lat, gp.lon))
+          Offset(sp.x, sp.y)
+        }.getOrNull()
+      }
+      currentOnScreenProjectorChanged?.invoke(projectorFn, ++projTick)
+
+      map.addOnCameraMoveListener {
+        val now = System.currentTimeMillis()
+        if (now - lastProjEmitMs >= 85L) { // >= 10 Hz during camera moves
+          lastProjEmitMs = now
+          currentOnScreenProjectorChanged?.invoke(projectorFn, ++projTick)
+        }
+      }
+
       map.addOnCameraIdleListener {
         cameraIdleTick++
+        currentOnScreenProjectorChanged?.invoke(projectorFn, ++projTick)
       }
       // Fix Pass 4 / D: map-anchored street labels follow every camera frame.
       map.addOnCameraMoveListener {
@@ -1355,7 +1380,7 @@ private fun syncHudLayers(
 
     val coneDist =
       chasePose?.headingConeMeters
-        ?: if (uiState.travelMode == TravelMode.DRIVING) 85.0 else 38.0
+        ?: ((if (uiState.travelMode == TravelMode.DRIVING) 85.0 else 38.0) * 0.6)
     val conePts = mutableListOf(pt)
     for (offset in -28..28 step 7) {
       val edge = GeoMath.offsetPoint(renderPoint, (renderHeading + offset + 360.0) % 360.0, coneDist)

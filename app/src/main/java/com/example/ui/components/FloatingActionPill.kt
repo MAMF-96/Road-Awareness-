@@ -62,7 +62,7 @@ fun FloatingActionPill(
     shape = CircleShape,
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
       horizontalArrangement = Arrangement.spacedBy(4.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -133,8 +133,8 @@ fun FloatingPinsButton(
       contentPadding = PaddingValues(0.dp),
       modifier =
         Modifier
-          .defaultMinSize(minWidth = 52.dp, minHeight = 52.dp)
-          .size(52.dp)
+          .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+          .size(48.dp)
           .testTag("floating_pins_button"),
     ) {
       GlassSurface(
@@ -150,7 +150,7 @@ fun FloatingPinsButton(
             imageVector = Icons.Default.Place,
             contentDescription = stringResource(R.string.floating_pins_desc),
             tint = RoadColors.PinPurple,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(24.dp),
           )
         }
       }

@@ -105,11 +105,9 @@ fun RoadAwarenessTheme(
   content: @Composable () -> Unit,
 ) {
   val isMapDark = resolveIsMapDark(themePreference)
-  val useDark =
-    when (panelStyle) {
-      PanelStyle.ALWAYS_DARK -> true
-      PanelStyle.FOLLOW_MAP -> isMapDark
-    }
+  @Suppress("UNUSED_VARIABLE")
+  val ignoredPanelStyle = panelStyle
+  val useDark = true
 
   val extended =
     if (useDark) {

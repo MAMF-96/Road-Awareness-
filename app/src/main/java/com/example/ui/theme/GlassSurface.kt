@@ -61,27 +61,27 @@ object GlassTokens {
   val LightSoftShadowColor = Color(0x47000000) // 28% black
   val LightTightShadowColor = Color(0x29000000) // 16% black
 
-  // Dark near-opaque gradients (>= 92% opacity for high-contrast in-car readability)
-  val DarkFillTop = Color(0xF2121821) // 95%
-  val DarkFillBottom = Color(0xEB121821) // 92%
-  val DarkCardFillTop = Color(0xF5121821) // 96%
-  val DarkCardFillBottom = Color(0xEB0E141C) // 92%
-  val DarkInnerFillTop = Color(0xEB1C2534) // 92%
-  val DarkInnerFillBottom = Color(0xEB161E2B) // 92%
-  val DarkBorderTopLeft = Color(0x66FFFFFF) // 40%
-  val DarkBorderBottomRight = Color(0x1FFFFFFF) // 12%
-  val DarkTopInnerHighlight = Color(0x47FFFFFF)
+  // Dark iOS liquid glass (~70-74% opacity) over both dark & light maps with subtle borders
+  val DarkFillTop = Color(0xBD121821) // 74%
+  val DarkFillBottom = Color(0xB3121821) // 70%
+  val DarkCardFillTop = Color(0xBD121821) // 74%
+  val DarkCardFillBottom = Color(0xB30E141C) // 70%
+  val DarkInnerFillTop = Color(0xA61C2534) // 65%
+  val DarkInnerFillBottom = Color(0x9E161E2B) // 62%
+  val DarkBorderTopLeft = Color(0x2EFFFFFF) // 18%
+  val DarkBorderBottomRight = Color(0x14FFFFFF) // 8%
+  val DarkTopInnerHighlight = Color(0x24FFFFFF) // 14%
   val DarkSolidSurface = Color(0xFF121821)
   val DarkSolidInner = Color(0xFF1C2533)
   val DarkSolidBorder = Color(0xFF334155)
 
-  // Dark gradients over light map (>= 92% opacity for crisp readability)
-  val DarkOverLightFillTop = Color(0xF2121821) // 95%
-  val DarkOverLightFillBottom = Color(0xEB0E141C) // 92%
-  val DarkOverLightCardFillTop = Color(0xF5121821) // 96%
-  val DarkOverLightCardFillBottom = Color(0xEB0E141C) // 92%
-  val DarkOverLightInnerFillTop = Color(0xEB1C2534) // 92%
-  val DarkOverLightInnerFillBottom = Color(0xEB161E2B) // 92%
+  // Dark glass gradients over light map (~70-74% opacity)
+  val DarkOverLightFillTop = Color(0xBD121821) // 74%
+  val DarkOverLightFillBottom = Color(0xB30E141C) // 70%
+  val DarkOverLightCardFillTop = Color(0xBD121821) // 74%
+  val DarkOverLightCardFillBottom = Color(0xB30E141C) // 70%
+  val DarkOverLightInnerFillTop = Color(0xA61C2534) // 65%
+  val DarkOverLightInnerFillBottom = Color(0x9E161E2B) // 62%
   val DarkOverLightSoftShadowColor = Color(0x3D000000) // ~24% black
   val DarkOverLightTightShadowColor = Color(0x24000000) // ~14% black
 

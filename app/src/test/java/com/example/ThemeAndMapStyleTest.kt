@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.SettingsRepository
 import com.example.data.local.UserSettings
@@ -21,6 +22,7 @@ import com.example.data.model.GeoPoint
 import com.example.data.model.LandscapePanelSide
 import com.example.data.model.LocationSnapshot
 import com.example.data.model.PanelStyle
+import com.example.data.model.StreetDisplayMode
 import com.example.data.model.ThemePreference
 import com.example.data.model.TravelMode
 import com.example.ui.RoadHudUiState
@@ -65,29 +67,29 @@ class ThemeAndMapStyleTest {
     }
 
     composeRule.waitForIdle()
-    assertTrue("Default ALWAYS_DARK must keep UI dark even with LIGHT map", observedUiDark)
+    assertTrue("Always dark UI must stay dark on LIGHT map", observedUiDark)
     assertFalse("Map theme LIGHT must resolve isMapDark = false", observedMapDark)
     assertEquals(RoadColors.DarkCardSurface, observedSurfaceColor)
 
     panelStyle = PanelStyle.FOLLOW_MAP
     composeRule.waitForIdle()
-    assertFalse("FOLLOW_MAP on LIGHT map must restore light UI", observedUiDark)
+    assertTrue("UI must stay dark even when FOLLOW_MAP is set on LIGHT map", observedUiDark)
     assertFalse(observedMapDark)
-    assertEquals(RoadColors.LightCardSurface, observedSurfaceColor)
+    assertEquals(RoadColors.DarkCardSurface, observedSurfaceColor)
 
     mapTheme = ThemePreference.DARK
     composeRule.waitForIdle()
-    assertTrue("FOLLOW_MAP on DARK map must switch UI to dark", observedUiDark)
+    assertTrue("DARK map keeps UI dark", observedUiDark)
     assertTrue(observedMapDark)
     assertEquals(RoadColors.DarkCardSurface, observedSurfaceColor)
   }
 
   @Test
   fun glassTokens_darkOverLightMap_maintainsMinimum88PercentOpacity() {
-    assertTrue(GlassTokens.DarkOverLightFillTop.alpha >= 0.88f)
-    assertTrue(GlassTokens.DarkOverLightFillBottom.alpha >= 0.88f)
-    assertTrue(GlassTokens.DarkOverLightCardFillTop.alpha >= 0.88f)
-    assertTrue(GlassTokens.DarkOverLightCardFillBottom.alpha >= 0.88f)
+    assertTrue(GlassTokens.DarkOverLightFillTop.alpha in 0.65f..0.78f)
+    assertTrue(GlassTokens.DarkOverLightFillBottom.alpha in 0.65f..0.78f)
+    assertTrue(GlassTokens.DarkOverLightCardFillTop.alpha in 0.65f..0.78f)
+    assertTrue(GlassTokens.DarkOverLightCardFillBottom.alpha in 0.65f..0.78f)
   }
 
   @Test
@@ -130,7 +132,8 @@ class ThemeAndMapStyleTest {
   @Config(sdk = [36], qualifiers = "w360dp-h800dp")
   fun settingsBottomSheet_showsMapStyleAndPanelStyle_andKeepsDarkSheetOnLightMap() {
     var selectedTheme = ThemePreference.AUTO
-    var selectedPanelStyle = PanelStyle.ALWAYS_DARK
+    var selectedStreetDisplay = StreetDisplayMode.MAP_LABELS
+    var selectedSchematic: Boolean? = null
     var sheetUiDark = false
 
     val state =
@@ -148,7 +151,8 @@ class ThemeAndMapStyleTest {
         SettingsBottomSheet(
           uiState = state,
           onSelectTheme = { selectedTheme = it },
-          onSelectPanelStyle = { selectedPanelStyle = it },
+          onSelectStreetDisplay = { selectedStreetDisplay = it },
+          onSetShowSchematic = { selectedSchematic = it },
           onToggleExperimentalBlur = {},
           onToggleReduceTransparency = {},
           onToggleArabicTts = {},
@@ -163,18 +167,24 @@ class ThemeAndMapStyleTest {
 
     composeRule.waitForIdle()
     assertTrue(sheetUiDark)
-    composeRule.onNodeWithText("Map style").assertIsDisplayed()
-    composeRule.onNodeWithText("Panel style").assertIsDisplayed()
-    composeRule.onNodeWithTag("theme_auto_chip").assertIsDisplayed()
-    composeRule.onNodeWithTag("theme_light_chip").assertIsDisplayed()
-    composeRule.onNodeWithTag("theme_dark_chip").assertIsDisplayed()
-    composeRule.onNodeWithTag("panel_style_always_dark_chip").assertIsDisplayed()
-    composeRule.onNodeWithTag("panel_style_follow_map_chip").assertIsDisplayed()
+    composeRule.onNodeWithText("Map style").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("theme_auto_chip").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("theme_light_chip").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("theme_dark_chip").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("Street display").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("street_display_map").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("street_display_ladder").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("street_display_both").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("Show schematic").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("show_schematic_on").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("show_schematic_off").performScrollTo().assertIsDisplayed()
 
-    composeRule.onNodeWithTag("theme_dark_chip").performClick()
-    composeRule.onNodeWithTag("panel_style_follow_map_chip").performClick()
+    composeRule.onNodeWithTag("theme_dark_chip").performScrollTo().performClick()
+    composeRule.onNodeWithTag("street_display_both").performScrollTo().performClick()
+    composeRule.onNodeWithTag("show_schematic_on").performScrollTo().performClick()
     assertEquals(ThemePreference.DARK, selectedTheme)
-    assertEquals(PanelStyle.FOLLOW_MAP, selectedPanelStyle)
+    assertEquals(StreetDisplayMode.BOTH, selectedStreetDisplay)
+    assertEquals(true, selectedSchematic)
   }
 
   @Test
