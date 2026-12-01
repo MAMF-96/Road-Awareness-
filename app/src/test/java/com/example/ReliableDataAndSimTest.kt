@@ -818,6 +818,11 @@ class ReliableDataAndSimTest {
     vm.setDebugNetworkSimulation(blockOverpass = true, blockTiles = true)
     vm.setMockModeEnabled(true)
     vm.onMapTappedInInspector(testPt)
+    // The tap is handled on the pipeline thread; ingest needs the location, so wait for it (was a race).
+    val locDeadline = System.currentTimeMillis() + 6_000L
+    while (vm.uiState.value.location == null && System.currentTimeMillis() < locDeadline) {
+      delay(25L)
+    }
     vm.ingestLiveMapVectorFeatures(
       features =
         listOf(
