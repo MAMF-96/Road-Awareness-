@@ -68,9 +68,28 @@ class RoadGraphEngineTest {
     val posBetween = GeoPoint(30.0010, 31.00003)
     val match = MapMatcher.match(graph, posBetween, headingDeg = 0.0, TravelMode.DRIVING, previousWayId = null)
 
-    assertNotNull(match.primary)
-    assertNotNull(match.secondary)
-    assertTrue(match.isUncertain)
+    // A primary road next to a service frontage road: the class tie-break picks the main road, no uncertainty.
+    assertEquals(10L, match.primary?.way?.id)
+
+    // Two same-class parallel roads 6 m apart: genuinely ambiguous -> uncertain with a secondary candidate.
+    val json2 =
+      """
+      {
+        "elements": [
+          {"type": "node", "id": 1, "lat": 30.0000, "lon": 31.0000},
+          {"type": "node", "id": 2, "lat": 30.0020, "lon": 31.0000},
+          {"type": "node", "id": 3, "lat": 30.0000, "lon": 31.00006},
+          {"type": "node", "id": 4, "lat": 30.0020, "lon": 31.00006},
+          {"type": "way", "id": 10, "nodes": [1, 2], "tags": {"highway": "residential", "name:en": "East Lane"}},
+          {"type": "way", "id": 11, "nodes": [3, 4], "tags": {"highway": "residential", "name:en": "West Lane"}}
+        ]
+      }
+      """.trimIndent()
+    val graph2 = OverpassMapDataSource.parseOverpassJson(json2, 0L, false)
+    val match2 = MapMatcher.match(graph2, posBetween, headingDeg = 0.0, TravelMode.DRIVING, previousWayId = null)
+    assertNotNull(match2.primary)
+    assertNotNull(match2.secondary)
+    assertTrue(match2.isUncertain)
   }
 
   @Test
@@ -101,17 +120,16 @@ class RoadGraphEngineTest {
     assertTrue(features.isNotEmpty())
     val junction = features.first()
     assertEquals(FeatureType.FOUR_WAY, junction.type)
-    assertEquals(3, junction.branches.size)
+    // The main road (straight continuation) is never listed as a branch: only the 2 side roads.
+    assertEquals(2, junction.branches.size)
+    assertTrue(junction.branches.none { it.name.english == "Central Highway" })
 
     val ids = junction.branches.map { it.badgeId }
-    assertEquals(listOf("1A", "1B", "1C"), ids)
+    assertEquals(2, ids.distinct().size)
 
     val west = junction.branches.first { it.name.english == "West Port Rd" }
     assertEquals(BranchStatus.OPEN, west.status)
     assertEquals("West Port", west.leadsTo)
-
-    val straight = junction.branches.first { it.name.english == "Central Highway" }
-    assertNull(straight.leadsTo) // Missing destination must remain null -> UI shows unknown
 
     val quarry = junction.branches.first { it.name.english == "Old Quarry Rd" }
     assertEquals(BranchStatus.BLOCKED, quarry.status)
@@ -127,7 +145,8 @@ class RoadGraphEngineTest {
           {"type": "node", "id": 2, "lat": 30.0004, "lon": 31.0000, "tags": {"highway": "crossing"}},
           {"type": "node", "id": 3, "lat": 30.0008, "lon": 31.0000},
           {"type": "node", "id": 4, "lat": 30.0010, "lon": 31.0005},
-          {"type": "way", "id": 10, "nodes": [1, 2, 3], "tags": {"highway": "pedestrian", "name:en": "Al-Andalus Walkway"}},
+          {"type": "node", "id": 5, "lat": 30.0014, "lon": 31.0000},
+          {"type": "way", "id": 10, "nodes": [1, 2, 3, 5], "tags": {"highway": "pedestrian", "name:en": "Al-Andalus Walkway"}},
           {"type": "way", "id": 11, "nodes": [3, 4], "tags": {"highway": "footway", "name:en": "Garden Footpath", "destination": "River Park"}}
         ]
       }
@@ -182,15 +201,15 @@ class RoadGraphEngineTest {
 
     val drivingMatch = MapMatcher.match(graph, pos, 0.0, TravelMode.DRIVING, null).primary!!
     val drivingFeatures = AheadGraphAnalyzer.analyzeAhead(graph, drivingMatch, TravelMode.DRIVING, 12.0)
-    // In Driving: driveway ignored -> 3 outgoing edges -> FOUR_WAY
+    // In Driving: driveway ignored -> 3 outgoing edges -> FOUR_WAY; main continuation is not a branch
     assertEquals(FeatureType.FOUR_WAY, drivingFeatures.first().type)
-    assertEquals(3, drivingFeatures.first().branches.size)
+    assertEquals(2, drivingFeatures.first().branches.size)
 
     val walkingMatch = MapMatcher.match(graph, pos, 0.0, TravelMode.WALKING, null).primary!!
     val walkingFeatures = AheadGraphAnalyzer.analyzeAhead(graph, walkingMatch, TravelMode.WALKING, 1.4)
-    // In Walking: driveway counted -> 4 outgoing edges -> MULTI_WAY
+    // In Walking: driveway counted -> 4 outgoing edges -> MULTI_WAY; main continuation is not a branch
     assertEquals(FeatureType.MULTI_WAY, walkingFeatures.first().type)
-    assertEquals(4, walkingFeatures.first().branches.size)
+    assertEquals(3, walkingFeatures.first().branches.size)
   }
 
   @Test

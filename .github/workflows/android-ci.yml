@@ -10,6 +10,10 @@ on:
         description: "Commit/branch to build and test (default: the triggering ref). Used to compare against older code."
         required: false
         default: ""
+      tests:
+        description: "Optional Gradle --tests filter for the unit-test job (e.g. com.example.RoadGraphEngineTest)"
+        required: false
+        default: ""
 
 concurrency:
   group: android-ci-${{ github.sha }}-${{ github.event_name }}-${{ inputs.ref }}
@@ -90,7 +94,14 @@ jobs:
             -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --stacktrace
+        env:
+          TEST_FILTER: ${{ inputs.tests }}
+        run: |
+          if [ -n "$TEST_FILTER" ]; then
+            gradle :app:testDebugUnitTest --stacktrace --tests "$TEST_FILTER"
+          else
+            gradle :app:testDebugUnitTest --stacktrace
+          fi
 
       - name: Upload test reports
         if: always()
