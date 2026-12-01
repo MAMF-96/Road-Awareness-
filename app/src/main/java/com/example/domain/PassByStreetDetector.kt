@@ -206,6 +206,7 @@ object PassByStreetDetector {
       effectivePartnerWayIds += dividedRoad.partnerWayId
     }
     val uniqueCorridorWays = corridorSamples.map { it.way }.distinctBy { it.id }
+    val matchedTags = corridorSamples.first().way.tags
     val canonicalCorridorIds =
       HashSet<Long>(corridorWayIds.size * 2).apply {
         addAll(corridorWayIds)
@@ -417,6 +418,29 @@ object PassByStreetDetector {
             relation = null,
             included = false,
             reason = "Excluded: opposite carriageway (divided road)",
+          )
+        continue
+      }
+
+      // Another way of the square you are on (OSM splits a ring into same-named ways) is not a street you pass.
+      val isOwnSquareRing =
+        AheadGraphAnalyzer.isSameNamedSquare(matchedTags, way.tags) &&
+          (
+            AheadGraphAnalyzer.isSameNamedSquare(segFound.way.tags, way.tags) ||
+              uniqueCorridorWays.any { cw -> AheadGraphAnalyzer.isSameNamedSquare(cw.tags, way.tags) && cw.nodeIds.any { it in way.nodeIds } }
+          )
+      if (isOwnSquareRing) {
+        diagnostics +=
+          BandRoadDiagnostic(
+            wayId = way.id,
+            name = dispName,
+            highway = hw,
+            angleDeg = bestAngle,
+            lateralMeters = bestLateral,
+            alongDistMeters = bestApproachDist,
+            relation = null,
+            included = false,
+            reason = "Excluded: same square as current road",
           )
         continue
       }

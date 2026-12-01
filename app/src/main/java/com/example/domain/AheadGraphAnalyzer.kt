@@ -504,6 +504,7 @@ object AheadGraphAnalyzer {
     var stepGuard = 0
     var currentForkReason = "matched_start"
     var horizonStoppedAtUnloadedBorder = false
+    var renamedSinceStart = false
 
     // If the user is already matched onto a highway=construction or access=no way, surface ROAD_WORKS immediately
     if (isRoadWorksWay(currentWay) && currentWay.points.size >= 2) {
@@ -812,10 +813,14 @@ object AheadGraphAnalyzer {
         // Rule 3: Detect road continuation under another name/ref and emit center "Road continues as <name>"
         if (!isRoadWorksWay(prevWay) && !isRoadWorksWay(currentWay)) {
           val nextName = BilingualName.fromOsmTags(currentWay.tags)
+          // Back on the road you started on (e.g. after an unnamed connector) before any rename: not "continues as".
+          val backOnMatchedRoad = !renamedSinceStart && hasSameRefOrName(resolvedMatched.way.tags, currentWay.tags)
           if (nextName.hasAny &&
+            !backOnMatchedRoad &&
             !hasSameRefOrName(prevWay.tags, currentWay.tags) &&
             !sameRoadIdentityForDivided(prevWay.tags, currentWay.tags)
           ) {
+            renamedSinceStart = true
             val existingIdx =
               features.indexOfLast {
                 it.anchorNodeId == lastTraversedNodeId &&
@@ -1084,6 +1089,7 @@ object AheadGraphAnalyzer {
           if (feat.branches.isEmpty()) {
             feat
           } else {
+            var droppedOwnSquareRing = false
             val keptBranches =
               feat.branches.filter { br ->
                 if (br.distanceMeters > chunkHorizonM + 0.01) return@filter false
@@ -1093,13 +1099,20 @@ object AheadGraphAnalyzer {
                   brWay != null &&
                     hasSameRefOrName(resolvedMatched.way.tags, brWay.tags) &&
                     tracedMainWays.any { mw -> RoadGraphRepository.areWaysDuplicatePhysicalRoad(brWay, mw) }
+                // Another way of the square you are on (same name, touching a traced way of that square) is not a side street.
+                val isOwnSquareRing =
+                  brWay != null &&
+                    isSameNamedSquare(resolvedMatched.way.tags, brWay.tags) &&
+                    tracedMainWays.any { mw -> isSameNamedSquare(mw.tags, brWay.tags) && mw.nodeIds.any { it in brWay.nodeIds } }
+                if (isOwnSquareRing) droppedOwnSquareRing = true
                 if (feat.type != FeatureType.ROAD_WORKS &&
                   (br.isMainContinuation ||
                     br.wayId in tracedMainWayIds ||
                     (aliasedBrId != null && aliasedBrId in tracedMainWayIds) ||
                     br.wayId in dividedPartnerWayIds ||
                     (aliasedBrId != null && aliasedBrId in dividedPartnerWayIds) ||
-                    isDuplicateMain)
+                    isDuplicateMain ||
+                    isOwnSquareRing)
                 ) {
                   return@filter false
                 }
@@ -1111,7 +1124,8 @@ object AheadGraphAnalyzer {
                 }
               }
             if (keptBranches.isEmpty() && feat.continuesAsName == null && (
-                feat.isInterchangeGroup() ||
+                droppedOwnSquareRing ||
+                  feat.isInterchangeGroup() ||
                   feat.type in setOf(
                     FeatureType.T_JUNCTION,
                     FeatureType.Y_JUNCTION,
@@ -3208,6 +3222,11 @@ object AheadGraphAnalyzer {
     tagsB.nameAr?.trim()?.let { if (it.isNotEmpty() && a.equals(it, ignoreCase = true)) return true }
     return false
   }
+
+  /** Two ways of one named square / roundabout (OSM splits a ring into several ways with the same name). */
+  internal fun isSameNamedSquare(tagsA: OsmTags, tagsB: OsmTags): Boolean =
+    (isSquareOrRoundabout(tagsA) || isSquareOrRoundabout(tagsB)) &&
+      (anyTrimmedNameEquals(tagsA.name, tagsB) || anyTrimmedNameEquals(tagsA.nameEn, tagsB) || anyTrimmedNameEquals(tagsA.nameAr, tagsB))
 
   private fun findContinuationWay(
     graph: RoadGraph,
