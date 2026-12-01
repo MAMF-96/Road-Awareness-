@@ -5195,7 +5195,22 @@ object AheadGraphAnalyzer {
       }
     }
     val curves = extractCurveFeaturesFromPoints(rawPts, source = matched.way.source, osmTags = matched.way.tags)
-    return curves.filter { it.distanceMeters <= maxLookahead }
+    return curves.filter { c ->
+      if (c.distanceMeters > maxLookahead) return@filter false
+      // Going around a square / roundabout is not a "sharp curve" (was "Curve 179°" on squares).
+      val end = (c.curveEndDistanceMeters ?: (c.distanceMeters + 40.0)).coerceAtLeast(c.distanceMeters)
+      tracedSegments.none { seg ->
+        seg.cumDistAtP1 <= end && seg.cumDistAtP1 + seg.segLenMeters >= c.distanceMeters && isSquareOrRoundabout(seg.way.tags)
+      }
+    }
+  }
+
+  private val SQUARE_NAME_HINTS = listOf("square", "roundabout", "circle", "ميدان", "دوار", "دوران")
+
+  internal fun isSquareOrRoundabout(tags: OsmTags): Boolean {
+    if (tags.junction?.lowercase() in setOf("roundabout", "circular")) return true
+    val names = listOfNotNull(tags.name, tags.nameEn, tags.nameAr).map { it.lowercase() }
+    return names.any { n -> SQUARE_NAME_HINTS.any { it in n } }
   }
 
   private fun detectWayCurvesForCensus(way: OsmWay): List<RoadFeature> =

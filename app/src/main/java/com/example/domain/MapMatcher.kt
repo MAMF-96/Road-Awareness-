@@ -244,7 +244,9 @@ object MapMatcher {
               cand.bearingDiffDeg < 45.0 &&
               abs(primary.confidence - cand.confidence) <= AppConfig.UNCERTAIN_CONFIDENCE_DELTA &&
               cand.confidence >= 0.35 &&
-              !com.example.data.repository.RoadGraphRepository.areWaysDuplicatePhysicalRoad(primary.way, cand.way)
+              !com.example.data.repository.RoadGraphRepository.areWaysDuplicatePhysicalRoad(primary.way, cand.way) &&
+              !isSameNamedStreet(primary.way.tags, cand.way.tags) &&
+              !isMinorBesideMajor(primary.way.tags, cand.way.tags)
           }
           ?.candidate
 
@@ -873,4 +875,21 @@ object MapMatcher {
     val pAhead = GeoMath.offsetPoint(snap, bearingDeg, 14.0)
     return listOf(pBack, snap, pAhead)
   }
+
+  // Not real ambiguity for the driver (was showing "Uncertain" while driving a normal street):
+  // the other carriageway / a duplicate segment of the same named street.
+  private fun isSameNamedStreet(a: com.example.data.model.OsmTags, b: com.example.data.model.OsmTags): Boolean {
+    fun names(t: com.example.data.model.OsmTags) =
+      listOfNotNull(t.name, t.nameEn, t.nameAr).map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    val na = names(a)
+    return na.isNotEmpty() && na.any { it in names(b) }
+  }
+
+  private val MINOR_PARALLEL = setOf("service", "track", "living_street", "unclassified")
+  private val MAJOR_ROADS =
+    setOf("motorway", "trunk", "primary", "secondary", "tertiary", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link")
+
+  // A slow/service road beside a main road: the class tie-break already prefers the main road.
+  private fun isMinorBesideMajor(primary: com.example.data.model.OsmTags, other: com.example.data.model.OsmTags): Boolean =
+    primary.highway?.lowercase() in MAJOR_ROADS && other.highway?.lowercase() in MINOR_PARALLEL
 }

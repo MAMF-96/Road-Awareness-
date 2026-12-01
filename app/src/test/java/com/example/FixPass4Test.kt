@@ -290,4 +290,40 @@ class FixPass4Test {
     val refOnly = BilingualName(arabic = null, english = null, ref = "R1")
     assertEquals("R1", StreetLabelPlanner.mapLabelName(refOnly, com.example.data.model.NameOrder.AUTO))
   }
+
+  @Test
+  fun mapLabelName_slowRoadPlaceholderIsUnnamed() {
+    val slow = BilingualName(arabic = "طريق بطيء", english = "Slow road", ref = null)
+    assertEquals(null, StreetLabelPlanner.mapLabelName(slow, com.example.data.model.NameOrder.ENGLISH_FIRST))
+  }
+
+  @Test
+  fun ladder_slowRoadAtItsEnd_isDropped() {
+    val origin = GeoPoint(30.0, 31.0)
+    val done =
+      AheadTimelineEntry(
+        featureIndex = null,
+        type = FeatureType.FRONTAGE_ROAD,
+        distanceMeters = -60.0,
+        title = BilingualName(null, "Service Rd", null),
+        branchSummary = null,
+        status = BranchStatus.OPEN,
+        anchor = origin,
+        primaryWayId = 90L,
+        isPassByStreet = true,
+        passBySide = RelativeDirection.RIGHT,
+        isSlowRoadStretch = true,
+        slowRoadEndDistMeters = 0.0,
+      )
+    val res = RoadLadderBuilder.buildLadder(emptyList(), listOf(done), 1, LadderOrder.NEAREST_AT_TOP)
+    assertTrue(res.rows.none { it.isSlowRoadStretch })
+  }
+
+  @Test
+  fun squareOrRoundabout_detectedByJunctionOrName() {
+    assertTrue(AheadGraphAnalyzer.isSquareOrRoundabout(OsmTags(highway = "primary", nameEn = "Al Mesaha Square")))
+    assertTrue(AheadGraphAnalyzer.isSquareOrRoundabout(OsmTags(highway = "primary", nameAr = "ميدان المساحة")))
+    assertTrue(AheadGraphAnalyzer.isSquareOrRoundabout(OsmTags(highway = "primary", junction = "roundabout")))
+    assertFalse(AheadGraphAnalyzer.isSquareOrRoundabout(OsmTags(highway = "primary", nameEn = "Al Dokki Street")))
+  }
 }

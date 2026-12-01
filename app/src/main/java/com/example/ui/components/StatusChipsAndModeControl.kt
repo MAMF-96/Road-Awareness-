@@ -146,7 +146,17 @@ fun FloatingStatusChipsStrip(
   val isSlowData = showSourceChips && uiState.showSlowDataChipAfter5s
   val isBasicData = showSourceChips && uiState.isUsingBasicTileData
   val isUpdatingStale = uiState.isUpdatingStaleData && !isOffline && !isSlowData
-  val isUncertain = uiState.debugUncertain || uiState.matchResult.isUncertain
+  // Show "Uncertain" only when it lasts (>= 2.5 s); one-fix wobbles made it blink while driving.
+  val rawUncertain = uiState.matchResult.isUncertain
+  val sustainedUncertain by androidx.compose.runtime.produceState(initialValue = false, rawUncertain) {
+    if (rawUncertain) {
+      kotlinx.coroutines.delay(2_500L)
+      value = true
+    } else {
+      value = false
+    }
+  }
+  val isUncertain = uiState.debugUncertain || sustainedUncertain
   val isOffRoad = uiState.offRoadState.isOffRoad
 
   val hasAny =

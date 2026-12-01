@@ -1623,6 +1623,8 @@ private fun syncHudLayers(
     StreetLabelTelemetry.collisions = 0
     specs.forEachIndexed { rank, spec ->
       val name = StreetLabelPlanner.mapLabelName(spec.name, uiState.settings.nameOrder)
+      // A slow road with no real name is not a street to look for: keep it off the map.
+      if (spec.isSlowLane && name == null) return@forEachIndexed
       val side = spec.side
       val text =
         when {

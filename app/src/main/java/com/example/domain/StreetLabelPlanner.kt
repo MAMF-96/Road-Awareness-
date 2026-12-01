@@ -34,7 +34,7 @@ object StreetLabelPlanner {
     val featureIndex: Int?,
   )
 
-  private val UNNAMED_PLACEHOLDERS = setOf("unnamed street", "شارع بلا اسم")
+  private val UNNAMED_PLACEHOLDERS = setOf("unnamed street", "شارع بلا اسم", "slow road", "طريق بطيء")
   private val BIDI_CONTROLS = Regex("[\u2066-\u2069\u200E\u200F\u202A-\u202E]")
 
   /**

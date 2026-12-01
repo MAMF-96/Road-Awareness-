@@ -420,6 +420,8 @@ object RoadLadderBuilder {
 
   /** Rows closer than this (and not the matched road itself) become small side marks only. */
   const val SIDE_MARK_MAX_METERS = 8.0
+  /** A slow road whose end is this close (or passed) is done: no "ends in 0 m" row. */
+  const val SLOW_STRETCH_DONE_M = 5.0
 
   /**
    * Display ladder (Fix Pass 4 / F):
@@ -466,6 +468,11 @@ object RoadLadderBuilder {
         r = r.copy(distanceMeters = end)
       }
       if (r.distanceMeters < 0.0) {
+        droppedPassed++
+        continue
+      }
+      if (r.isSlowRoadStretch && r.distanceMeters <= SLOW_STRETCH_DONE_M) {
+        // Slow road already reached its end (was stuck as "ends in 0 m").
         droppedPassed++
         continue
       }
