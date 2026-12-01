@@ -23,15 +23,79 @@ import kotlin.math.max
  * Connected continuation ways along the active route switch immediately; unrelated ways must
  * beat the active way's raw score by >= 30% for 3 consecutive fixes.
  */
-class WayMatchHysteresis {
+/**
+ * Keeps the matched road stable between fixes.
+ *
+ * With [useHmm] an online HMM (Viterbi over the candidate roads of consecutive fixes) runs first:
+ * emission = the candidate's score, transition = stay on the same road (likely), move to a road that
+ * shares a node (possible), jump to an unconnected parallel road (unlikely). This stops the match from
+ * hopping between a fast road and its slow/service lane on one noisy fix; the 30 % / 3-fix hysteresis
+ * below still applies on top.
+ */
+class WayMatchHysteresis(private val useHmm: Boolean = false) {
   private var activeWayId: Long? = null
   private var pendingWayId: Long? = null
   private var pendingCount: Int = 0
+  private var hmmLog: Map<Long, Double> = emptyMap()
+  private var hmmNodes: Map<Long, Set<Long>> = emptyMap()
 
   fun reset() {
     activeWayId = null
     pendingWayId = null
     pendingCount = 0
+    hmmLog = emptyMap()
+    hmmNodes = emptyMap()
+  }
+
+  /** One Viterbi step; returns the most likely candidate (or null when HMM is off / no candidates). */
+  private fun <T> hmmStep(
+    allScored: List<T>,
+    idOf: (T) -> Long,
+    rawScoreOf: (T) -> Double,
+    nodeIdsOf: ((T) -> Collection<Long>)?,
+  ): T? {
+    if (!useHmm || allScored.isEmpty() || nodeIdsOf == null) return null
+    val prevLog = hmmLog
+    val prevNodes = hmmNodes
+    val newLog = HashMap<Long, Double>(allScored.size)
+    val newNodes = HashMap<Long, Set<Long>>(allScored.size)
+    for (c in allScored) {
+      val id = idOf(c)
+      val nodes = nodeIdsOf(c).toHashSet()
+      val emission = kotlin.math.ln(rawScoreOf(c).coerceAtLeast(1e-6))
+      val bestPrev =
+        if (prevLog.isEmpty()) {
+          0.0
+        } else {
+          prevLog.maxOf { (pid, pl) ->
+            val trans =
+              when {
+                pid == id -> HMM_STAY
+                prevNodes[pid]?.any { it in nodes } == true -> HMM_CONNECTED
+                else -> HMM_JUMP
+              }
+            pl + trans
+          }
+        }
+      val v = emission + bestPrev
+      if (v > (newLog[id] ?: Double.NEGATIVE_INFINITY)) {
+        newLog[id] = v
+        newNodes[id] = nodes
+      }
+    }
+    val maxV = newLog.values.maxOrNull() ?: return null
+    // Normalize and prune so values stay bounded across fixes.
+    hmmLog = newLog.mapValues { it.value - maxV }.filterValues { it > HMM_PRUNE }
+    hmmNodes = newNodes.filterKeys { it in hmmLog }
+    val bestId = hmmLog.maxByOrNull { it.value }?.key ?: return null
+    return allScored.firstOrNull { idOf(it) == bestId }
+  }
+
+  companion object {
+    private val HMM_STAY = kotlin.math.ln(0.90)
+    private val HMM_CONNECTED = kotlin.math.ln(0.35)
+    private val HMM_JUMP = kotlin.math.ln(0.08)
+    private const val HMM_PRUNE = -15.0
   }
 
   data class SelectionResult<T>(
@@ -46,7 +110,11 @@ class WayMatchHysteresis {
     rawScoreOf: (T) -> Double,
     sharesNodeWithActive: (T) -> Boolean,
     aliasMap: Map<Long, Long> = emptyMap(),
+    nodeIdsOf: ((T) -> Collection<Long>)? = null,
   ): SelectionResult<T> {
+    val hmmBest = hmmStep(allScored, { aliasMap[wayIdOf(it)] ?: wayIdOf(it) }, rawScoreOf, nodeIdsOf)
+    @Suppress("NAME_SHADOWING")
+    val best = hmmBest ?: best
     val bestId = aliasMap[wayIdOf(best)] ?: wayIdOf(best)
     val prevId = activeWayId?.let { aliasMap[it] ?: it }
     if (prevId != null && prevId != activeWayId) {
@@ -226,6 +294,7 @@ object MapMatcher {
             rawScoreOf = { it.rawScore },
             sharesNodeWithActive = { it.sharesNodeWithPrev },
             aliasMap = graph.wayAliases,
+            nodeIdsOf = { it.candidate.way.nodeIds },
           )
         } else {
           WayMatchHysteresis.SelectionResult(bestRaw, null)

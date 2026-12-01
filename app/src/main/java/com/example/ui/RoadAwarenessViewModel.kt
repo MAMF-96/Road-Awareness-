@@ -352,7 +352,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
   private val trackerLock = Any()
   private val featureTracker = FeatureTracker()
-  private val wayMatchHysteresis = WayMatchHysteresis()
+  private val wayMatchHysteresis = WayMatchHysteresis(useHmm = true)
   @Volatile private var latestTrackerStats: String = "kept=0 add=0 drop=0(none) empty=0/2"
   @Volatile private var updatingStartedAtMs: Long = 0L
   @Volatile private var lastActiveMovementAtMs: Long = System.currentTimeMillis()
