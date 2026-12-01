@@ -111,6 +111,25 @@ object LocalRoadSearchIndex {
     val anchorPoint: GeoPoint,
   )
 
+  /** Lat/lon bounds of a way, for cheap rejection before the trig-heavy snapToPolyline. */
+  private class WayBox(val way: OsmWay, val minLat: Double, val maxLat: Double, val minLon: Double, val maxLon: Double)
+
+  private fun buildWayBoxes(graph: RoadGraph): List<WayBox> =
+    graph.ways.values.mapNotNull { w ->
+      if (w.points.size < 2) return@mapNotNull null
+      var minLat = Double.MAX_VALUE
+      var maxLat = -Double.MAX_VALUE
+      var minLon = Double.MAX_VALUE
+      var maxLon = -Double.MAX_VALUE
+      for (p in w.points) {
+        if (p.lat < minLat) minLat = p.lat
+        if (p.lat > maxLat) maxLat = p.lat
+        if (p.lon < minLon) minLon = p.lon
+        if (p.lon > maxLon) maxLon = p.lon
+      }
+      WayBox(w, minLat, maxLat, minLon, maxLon)
+    }
+
   private data class CorridorWalkResult(
     val corridorNodeDist: Map<Long, Double>,
     val corridorWayIds: Set<Long>,
@@ -249,6 +268,8 @@ object LocalRoadSearchIndex {
           )
     }
 
+    // Only POI groups need it, and each one used to scan every way in the graph (POIs x ways x points).
+    val wayBoxes = lazy(LazyThreadSafetyMode.NONE) { buildWayBoxes(graph) }
     val evaluated =
       candidates
         .sortedByDescending { it.first }
@@ -265,6 +286,7 @@ object LocalRoadSearchIndex {
               mode = mode,
               timelineEntries = timelineEntries,
               walk = walk,
+              wayBoxes = wayBoxes,
             )
           score to match
         }
@@ -311,6 +333,7 @@ object LocalRoadSearchIndex {
         null
       }
 
+    val wayBoxes = lazy(LazyThreadSafetyMode.NONE) { buildWayBoxes(graph) }
     if (existing.isStreet) {
       val matchingWays =
         if (existing.wayId != null && graph.ways.containsKey(existing.wayId)) {
@@ -351,6 +374,7 @@ object LocalRoadSearchIndex {
         mode = mode,
         timelineEntries = timelineEntries,
         walk = walk,
+        wayBoxes = wayBoxes,
       )
     } else {
       val poi =
@@ -384,6 +408,7 @@ object LocalRoadSearchIndex {
         mode = mode,
         timelineEntries = timelineEntries,
         walk = walk,
+        wayBoxes = wayBoxes,
       )
     }
   }
@@ -712,6 +737,7 @@ object LocalRoadSearchIndex {
     mode: TravelMode,
     timelineEntries: List<AheadTimelineEntry>,
     walk: CorridorWalkResult?,
+    wayBoxes: Lazy<List<WayBox>>,
   ): FoundRoadMatch {
     if (group.isStreet) {
       return evaluateStreetGroup(
@@ -734,6 +760,7 @@ object LocalRoadSearchIndex {
         mode = mode,
         timelineEntries = timelineEntries,
         walk = walk,
+        wayBoxes = wayBoxes,
       )
     }
   }
@@ -1006,6 +1033,7 @@ object LocalRoadSearchIndex {
     mode: TravelMode,
     timelineEntries: List<AheadTimelineEntry>,
     walk: CorridorWalkResult?,
+    wayBoxes: Lazy<List<WayBox>>,
   ): FoundRoadMatch {
     val poi = group.poi!!
     val lateralMax = if (mode == TravelMode.DRIVING) 80.0 else 45.0
@@ -1037,8 +1065,16 @@ object LocalRoadSearchIndex {
     // Find nearest graph road segment to POI to compute exact along-road distance
     var bestWay: OsmWay? = null
     var bestSnap: GeoMath.PolylineSnap? = null
-    for (w in graph.ways.values) {
-      if (w.points.size < 2) continue
+    // Margin in degrees covering lateralMax (<= 80 m) with slack; longitude widened by 1/cos(lat).
+    val latMargin = 0.001
+    val lonMargin = latMargin / Math.cos(Math.toRadians(poi.point.lat)).coerceAtLeast(0.05)
+    for (box in wayBoxes.value) {
+      if (poi.point.lat < box.minLat - latMargin || poi.point.lat > box.maxLat + latMargin ||
+        poi.point.lon < box.minLon - lonMargin || poi.point.lon > box.maxLon + lonMargin
+      ) {
+        continue
+      }
+      val w = box.way
       if (w.id != matched.way.id && !AheadGraphAnalyzer.isRelevantForMode(w, mode)) continue
       val snap = GeoMath.snapToPolyline(poi.point, w.points)
       if (snap.distanceMeters <= lateralMax && (bestSnap == null || snap.distanceMeters < bestSnap.distanceMeters)) {

@@ -94,6 +94,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -1927,6 +1928,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     _uiState.update { it.copy(isSearchingPlaces = true, searchFailed = false) }
     searchJob =
       viewModelScope.launch {
+       try {
         val localHits =
           boundedLocalSearch {
             LocalRoadSearchIndex.searchLocal(
@@ -1942,7 +1944,18 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             )
           }
         _uiState.update { it.copy(localFoundResults = localHits, isSearchingPlaces = false) }
+       } finally {
+        clearSpinnerIfCurrent()
+       }
       }
+  }
+
+  /** Safety net: any exit of a search job (exception, cancel with no successor) turns the spinner off. */
+  private suspend fun clearSpinnerIfCurrent() {
+    // A newer search replaced this job and owns the flag.
+    if (searchJob === currentCoroutineContext()[Job] || searchJob?.isActive != true) {
+      _uiState.update { it.copy(isSearchingPlaces = false) }
+    }
   }
 
   /**
@@ -1979,6 +1992,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     _uiState.update { it.copy(isSearchingPlaces = true, searchFailed = false) }
     searchJob =
       viewModelScope.launch {
+       try {
         val localHits =
           boundedLocalSearch {
             LocalRoadSearchIndex.searchLocal(
@@ -2050,6 +2064,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
               },
           )
         }
+       } finally {
+        clearSpinnerIfCurrent()
+       }
       }
   }
 
