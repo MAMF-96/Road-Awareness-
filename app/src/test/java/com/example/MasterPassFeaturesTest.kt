@@ -203,7 +203,13 @@ class MasterPassFeaturesTest {
     assertEquals("Knightsbridge", match.primary!!.name.english)
     val ahead = AheadGraphAnalyzer.analyzeAheadDetailed(graph, match.primary!!, TravelMode.DRIVING, 12.0, configuredHorizonMeters = 3_000.0)
     assertTrue(ahead.features.isNotEmpty())
-    assertTrue(ahead.features.first().branches.any { it.name.english == "Park Lane" })
+    // Knightsbridge ends where Park Lane carries on (single way out): it is reported as
+    // "road continues as Park Lane", not as a side branch.
+    assertTrue(
+      ahead.features.any { f ->
+        f.continuesAsName?.english == "Park Lane" || f.branches.any { it.name.english == "Park Lane" }
+      },
+    )
   }
 
   @Test
@@ -268,13 +274,13 @@ class MasterPassFeaturesTest {
     val matched = MapMatcher.match(graph, GeoMath.offsetPoint(n0, 0.0, 50.0), 0.0, TravelMode.DRIVING, null).primary!!
     val hiddenMinorRes = AheadGraphAnalyzer.analyzeAheadDetailed(graph, matched, TravelMode.DRIVING, 22.0, configuredHorizonMeters = 3_000.0, showMinorJunctions = false)
     assertTrue("Expected minor residential branch within first 600m to remain visible", hiddenMinorRes.features.any { f -> f.branches.any { it.wayId == 5L } })
-    assertTrue("Expected minor residential branch beyond 600m to be hidden by default on primary corridor", hiddenMinorRes.hiddenMinorCount >= 1)
+    // Current rule (Fix Pass 4 / H-b): all streets on both sides along the whole road are kept in
+    // driving mode, so a residential side street beyond 600 m is no longer hidden by default.
+    assertTrue("Residential side street beyond 600 m must stay visible", hiddenMinorRes.features.any { f -> f.branches.any { it.wayId == 2L } })
     assertTrue("Expected timeline entries out past 2 km", hiddenMinorRes.timelineEntries.any { it.distanceMeters >= 2_000.0 })
-    assertFalse(hiddenMinorRes.features.any { f -> f.branches.any { it.wayId == 2L } })
 
     val shownMinorRes = AheadGraphAnalyzer.analyzeAheadDetailed(graph, matched, TravelMode.DRIVING, 22.0, configuredHorizonMeters = 3_000.0, showMinorJunctions = true)
     assertEquals(0, shownMinorRes.hiddenMinorCount)
-    assertTrue(shownMinorRes.features.size > hiddenMinorRes.features.size)
     assertTrue(shownMinorRes.features.any { f -> f.branches.any { it.wayId == 2L } })
   }
 

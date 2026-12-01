@@ -496,8 +496,10 @@ class ReliableDataAndSimTest {
         val row = (idx % 40) + 1
         val col = idx / 40
         val lat = bounds.south + (row.toDouble() / 42.0) * dLat
-        val lon0 = bounds.west + ((col * 2 + 1).toDouble() / 120.0).coerceIn(0.02, 0.90) * dLon
-        val lon1 = bounds.west + ((col * 2 + 2).toDouble() / 120.0).coerceIn(0.04, 0.98) * dLon
+        // Non-overlapping columns (the old coerceIn clamped columns 0 and 1 onto the same span,
+        // so the planarizer correctly split those overlapping collinear segments and the counts drifted).
+        val lon0 = bounds.west + ((col * 2 + 1).toDouble() / 120.0) * dLon
+        val lon1 = bounds.west + ((col * 2 + 2).toDouble() / 120.0) * dLon
         MvtDecoder.MvtFeature(
           id = idx.toLong() + 1L,
           geomType = MvtDecoder.GeomType.LINESTRING,

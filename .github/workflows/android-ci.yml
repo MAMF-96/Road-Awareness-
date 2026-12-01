@@ -11,7 +11,7 @@ on:
         required: false
         default: ""
       tests:
-        description: "Optional Gradle --tests filter for the unit-test job (e.g. com.example.RoadGraphEngineTest)"
+        description: "Optional comma-separated Gradle --tests filters for the unit-test job (e.g. com.example.RoadGraphEngineTest)"
         required: false
         default: ""
 
@@ -98,7 +98,9 @@ jobs:
           TEST_FILTER: ${{ inputs.tests }}
         run: |
           if [ -n "$TEST_FILTER" ]; then
-            gradle :app:testDebugUnitTest --stacktrace --tests "$TEST_FILTER"
+            # comma-separated filters -> several --tests args
+            args=(); IFS=',' read -ra parts <<< "$TEST_FILTER"; for t in "${parts[@]}"; do args+=(--tests "$t"); done
+            gradle :app:testDebugUnitTest --stacktrace "${args[@]}"
           else
             gradle :app:testDebugUnitTest --stacktrace
           fi

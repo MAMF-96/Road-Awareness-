@@ -319,7 +319,8 @@ class StatusTextAndFastOverpassTest {
     assertEquals(1001L, primary!!.way.id)
 
     val features = AheadGraphAnalyzer.analyzeAhead(graph, primary, TravelMode.DRIVING, speedMps = 12.0)
-    assertTrue(features.any { it.type == FeatureType.FOUR_WAY && it.branches.size == 3 })
+    // Crossing street = 2 side branches; the main road (straight on) is never listed as a branch.
+    assertTrue(features.any { it.type == FeatureType.FOUR_WAY && it.branches.size == 2 })
   }
 
   @Test
