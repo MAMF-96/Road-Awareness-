@@ -77,7 +77,7 @@ data class UserSettings(
   /** null = auto (off in portrait, on in landscape when space allows). */
   val showSchematicOverride: Boolean? = null,
   /** Opt-in: record street names driven (device only, no GPS trail). */
-  val tripHistoryEnabled: Boolean = false,
+  val tripHistoryEnabled: Boolean = true,
 ) {
   fun showSchematic(@Suppress("UNUSED_PARAMETER") isLandscape: Boolean): Boolean = showSchematicOverride ?: true
 }
@@ -223,7 +223,7 @@ class SettingsRepository internal constructor(private val store: DataStore<Prefe
           runCatching { StreetDisplayMode.valueOf(prefs[keyStreetDisplayMode] ?: StreetDisplayMode.MAP_LABELS.name) }
             .getOrDefault(StreetDisplayMode.MAP_LABELS),
         showSchematicOverride = prefs[keyShowSchematic],
-        tripHistoryEnabled = prefs[keyTripHistory] ?: false,
+        tripHistoryEnabled = prefs[keyTripHistory] ?: true,
       )
     }
 

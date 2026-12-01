@@ -1607,10 +1607,9 @@ private fun syncHudLayers(
   }
   val streetLabelFeatures = mutableListOf<Feature>()
   if (labelsMode && !(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
-    val displayRange =
-      (AheadGraphAnalyzer.computeDisplayRangeMeters(uiState.travelMode, uiState.location?.speedMps ?: 0.0) / 50.0)
-        .roundToInt() * 50.0
-    val maxM = maxPinDistanceMeters?.let { minOf(it, displayRange) } ?: displayRange
+    // Fixed horizon (not speed-based); the camera pin range limits what is actually on screen.
+    val horizon = uiState.settings.horizonDistanceMeters
+    val maxM = maxPinDistanceMeters?.let { minOf(it, horizon) } ?: horizon
     val specs =
       StreetLabelPlanner.collect(
         features = uiState.features,
@@ -2059,19 +2058,18 @@ private fun createStreetNameBadgeBitmap(
 ): Bitmap {
   val density = context.resources.displayMetrics.density
   val scaledDensity = density * context.resources.configuration.fontScale
-  val maxWidthPx = (170f * density).toInt()
+  val maxWidthPx = (200f * density).toInt()
   val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     color = if (isDark) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#0B1220")
-    textSize = (if (emphasized) 13.5f else 12.5f) * scaledDensity
+    // Car use: street names >= 16sp (project brief).
+    textSize = (if (emphasized) 17f else 16f) * scaledDensity
     typeface = Typeface.DEFAULT_BOLD
   }
   val text = label.ifBlank { "\u2022" }
   val layout =
     StaticLayout.Builder.obtain(text, 0, text.length, textPaint, maxWidthPx)
       .setAlignment(Layout.Alignment.ALIGN_CENTER)
-      .setMaxLines(2)
-      .setEllipsize(TextUtils.TruncateAt.END)
-      .setIncludePad(false)
+      .setIncludePad(false) // no ellipsis: long names wrap (project brief)
       .build()
   var lineW = 0f
   for (i in 0 until layout.lineCount) lineW = maxOf(lineW, layout.getLineWidth(i))

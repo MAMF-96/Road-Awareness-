@@ -90,9 +90,10 @@ internal fun CompactHudContent(
       )
     }
   val nextRow = ladder.rows.firstOrNull { !it.isLoadingContinues }
-  val lrRange = com.example.domain.AheadGraphAnalyzer.computeDisplayRangeMeters(uiState.travelMode, uiState.location?.speedMps ?: 0.0)
+  // L/R counts cover the whole fixed horizon (~3 km), not a speed-based range (project brief).
+  val lrRange = uiState.settings.horizonDistanceMeters
   val (leftNear, rightNear) =
-    remember(ladder, (lrRange / 100.0).toInt()) {
+    remember(ladder, lrRange) {
       var l = 0
       var r = 0
       for (row in ladder.rows) {
