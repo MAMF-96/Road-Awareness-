@@ -299,6 +299,65 @@ object StreetLabelPlanner {
     }
     return PlaceResult(out, out.size, hidden, collisions)
   }
+
+  /** A map badge's card on screen (px) with its stem at the shortest length (lift 0). */
+  data class BadgeCandidate(
+    val id: String,
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val distanceMeters: Double,
+    /** Screen px per bitmap px at this anchor (MapLibre scales icons on a pitched map): stems scale too. */
+    val scale: Float = 1f,
+  )
+
+  /** Badge id -> extra stem length (bitmap px) for shown badges; [hidden] = left to the ladder. */
+  data class BadgeLayout(val lifts: Map<String, Float> = emptyMap(), val hidden: Set<String> = emptySet())
+
+  /**
+   * Screen-space de-overlap for map badges (MapLibre collision is off: it made badges blink).
+   * Nearest first, a colliding card is lifted on a longer stem ([liftSteps], px) or dropped.
+   * Hysteresis against toggling: last sync's shown badges keep their lift while they merely do
+   * not touch; a new badge needs [marginPx] of free space; a lower stem or a badge hidden last
+   * time needs 2 x [marginPx]. Anchor jitter under [marginPx] therefore never changes a decision.
+   */
+  fun placeBadges(
+    candidates: List<BadgeCandidate>,
+    previous: BadgeLayout,
+    liftSteps: List<Float>,
+    marginPx: Float,
+    /** Cards may not rise above this screen y (the HUD panel). */
+    topLimitPx: Float = Float.NEGATIVE_INFINITY,
+  ): BadgeLayout {
+    val ordered =
+      candidates.sortedWith(compareBy<BadgeCandidate> { if (it.id in previous.lifts) 0 else 1 }.thenBy { it.distanceMeters }.thenBy { it.id })
+    val placed = ArrayList<Rect>()
+    val lifts = LinkedHashMap<String, Float>()
+    val hidden = LinkedHashSet<String>()
+    fun rectAt(c: BadgeCandidate, lift: Float) = Rect(c.left, c.top - lift * c.scale, c.right, c.bottom - lift * c.scale)
+    fun fits(r: Rect, pad: Float): Boolean =
+      r.t >= topLimitPx + pad && placed.none { Rect(it.l - pad, it.t - pad, it.r + pad, it.b + pad).intersects(r) }
+    for (c in ordered) {
+      val prev = previous.lifts[c.id]
+      val tries: List<Pair<Float, Float>> =
+        if (prev == null) {
+          val pad = if (c.id in previous.hidden) 2f * marginPx else marginPx
+          liftSteps.map { it to pad }
+        } else {
+          liftSteps.filter { it < prev }.map { it to 2f * marginPx } + (prev to 0f) +
+            liftSteps.filter { it > prev }.map { it to marginPx }
+        }
+      val lift = tries.firstOrNull { (l, pad) -> fits(rectAt(c, l), pad) }?.first
+      if (lift == null) {
+        hidden += c.id
+      } else {
+        lifts[c.id] = lift
+        placed += rectAt(c, lift)
+      }
+    }
+    return BadgeLayout(lifts, hidden)
+  }
 }
 
 /** Latest label stats for the Details / Analysis health panel. */

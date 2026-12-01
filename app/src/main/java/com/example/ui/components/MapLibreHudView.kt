@@ -1352,6 +1352,25 @@ private const val BADGE_ANCHOR_HOLD_M = 25.0
 private const val BADGE_SAME_SIDE_GAP_M = 35.0
 /** Room above the anchor that a badge needs (it hangs upward from the junction). */
 private const val BADGE_PANEL_CLEARANCE_DP = 44f
+/** A badge that would cover another is lifted on a longer stem in these steps (dp), else dropped. */
+private const val BADGE_LIFT_STEP_DP = 18f
+private const val BADGE_LIFT_STEPS = 5
+/** Free space a newly shown / lowered badge needs: anchor jitter below this never toggles a badge. */
+private const val BADGE_HYSTERESIS_DP = 6f
+
+/** One street badge between measuring (screen card rect) and drawing (with the chosen stem). */
+private class StreetBadgeDraft(
+  val key: String,
+  val spec: StreetLabelPlanner.LabelSpec,
+  val anchorPt: Point,
+  val screenX: Float?,
+  val screenY: Float?,
+  /** Card rect relative to the junction (px) at the shortest stem; null if the bitmap failed. */
+  val card: RectF?,
+  val colorInt: Int,
+  /** Registers the badge image with this extra stem (px) if needed; returns its icon id. */
+  val draw: (Int) -> String,
+)
 
 private class HudSyncCache {
   var lastThemeLayerKey: Any? = null
@@ -1374,6 +1393,10 @@ private class HudSyncCache {
   var previousStreetBadges: Set<String> = emptySet()
   /** Last anchor per street badge (side|name): small re-analysis jitter must not move the badge. */
   val streetBadgeAnchors = HashMap<String, GeoPoint>()
+  /** Last screen de-overlap decisions (hysteresis input). */
+  var streetBadgeLayout = StreetLabelPlanner.BadgeLayout()
+  /** Card rect relative to the junction per badge image (lift 0), measured when the bitmap is made. */
+  val streetBadgeCards = HashMap<String, RectF>()
 }
 
 private val hudSyncCaches = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Style, HudSyncCache>())
@@ -1754,6 +1777,7 @@ private fun syncHudLayers(
     StreetLabelTelemetry.collisions = 0
     val badgeTopLimitPx = if (panelBottomPx > 0f) panelBottomPx + BADGE_PANEL_CLEARANCE_DP * context.resources.displayMetrics.density else 0f
     val seenAnchorKeys = HashSet<String>()
+    val drafts = ArrayList<StreetBadgeDraft>()
     var rank = -1
     specs.forEach { spec ->
       val name = StreetLabelPlanner.mapLabelName(spec.name, uiState.settings.nameOrder)
@@ -1771,14 +1795,14 @@ private fun syncHudLayers(
           spec.anchor.also { cache.streetBadgeAnchors[anchorKey] = it }
         }
       val anchorPt = safePoint(stableAnchor) ?: return@forEach
+      val screen =
+        map?.let { m ->
+          runCatching { m.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(anchorPt.latitude(), anchorPt.longitude())) }
+            .getOrNull()
+            ?.takeIf { it.x.isFinite() && it.y.isFinite() }
+        }
       // Under the glass HUD panel a badge shows through as clutter: leave it to the ladder there.
-      if (badgeTopLimitPx > 0f && map != null) {
-        val screenY =
-          runCatching {
-            map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(anchorPt.latitude(), anchorPt.longitude())).y
-          }.getOrNull()
-        if (screenY != null && screenY < badgeTopLimitPx) return@forEach
-      }
+      if (badgeTopLimitPx > 0f && screen != null && screen.y < badgeTopLimitPx) return@forEach
       rank++
       // "R2" / "L1": counted per side like a friend's directions ("2nd street on the right").
       val ordinal =
@@ -1836,15 +1860,84 @@ private fun syncHudLayers(
           RelativeDirection.RIGHT -> 1
           else -> 0
         }
-      val iconId = "sl_${textKey.hashCode()}_${accessNote.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_h${hang}_$themeKey"
-      currentStreetBadges += iconId
-      if (style.getImage(iconId) == null) {
-        val bmp = createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0, note = accessNote, hang = hang)
-        if (bmp.width > 0 && bmp.height > 0) {
-          style.addImage(iconId, bmp)
-          cache.registeredStreetBadges += iconId
+      val baseIconId = "sl_${textKey.hashCode()}_${accessNote.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_h${hang}_$themeKey"
+      val emphasized = rank == 0
+      val draw = { lift: Int ->
+        val iconId = if (lift == 0) baseIconId else "${baseIconId}_l$lift"
+        if (style.getImage(iconId) == null || (lift == 0 && baseIconId !in cache.streetBadgeCards)) {
+          val card = RectF()
+          val bmp = createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized, note = accessNote, hang = hang, liftPx = lift, cardOut = card)
+          if (bmp.width > 0 && bmp.height > 0) {
+            style.addImage(iconId, bmp)
+            cache.registeredStreetBadges += iconId
+            if (lift == 0) cache.streetBadgeCards[baseIconId] = card
+          }
         }
+        iconId
       }
+      // Card size is measured once per badge text (lift 0); a lifted badge's card is the same rect moved up.
+      if (baseIconId !in cache.streetBadgeCards) draw(0)
+      drafts += StreetBadgeDraft(
+        // side|name survives re-analysis (spec.id has a geo cell); spec.id for unnamed / repeated names.
+        key = if (name != null && drafts.none { it.key == anchorKey }) anchorKey else spec.id,
+        spec = spec,
+        anchorPt = anchorPt,
+        screenX = screen?.x,
+        screenY = screen?.y,
+        card = cache.streetBadgeCards[baseIconId],
+        colorInt = colorInt,
+        draw = draw,
+      )
+    }
+    cache.streetBadgeAnchors.keys.retainAll(seenAnchorKeys)
+
+    // Screen-space de-overlap (MapLibre collision is off because it made badges blink): nearest
+    // first, a colliding badge gets a longer stem or is left to the ladder; hysteresis keeps it steady.
+    val density = context.resources.displayMetrics.density
+    val liftSteps = (0..BADGE_LIFT_STEPS).map { (it * BADGE_LIFT_STEP_DP * density).roundToInt().toFloat() }
+    // On a pitched map MapLibre scales viewport-aligned icons by clamp(0.5 + 0.5 * centreDepth / anchorDepth, 0, 4).
+    // Ground metres per screen px along a row grows with depth, so its ratio stands in for the depth ratio.
+    val centre = map?.let { m -> runCatching { m.cameraPosition.target?.let { m.projection.toScreenLocation(it) } }.getOrNull() }
+    fun metresPerPx(y: Float): Double? {
+      val m = map ?: return null
+      val cx = centre?.x ?: return null
+      return runCatching {
+        val a = m.projection.fromScreenLocation(android.graphics.PointF(cx - 50f, y))
+        val b = m.projection.fromScreenLocation(android.graphics.PointF(cx + 50f, y))
+        GeoMath.haversineMeters(GeoPoint(a.latitude, a.longitude), GeoPoint(b.latitude, b.longitude)) / 100.0
+      }.getOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    }
+    val centreMpp = centre?.let { metresPerPx(it.y) }
+    val layout =
+      StreetLabelPlanner.placeBadges(
+        candidates =
+          drafts.mapNotNull { d ->
+            val c = d.card ?: return@mapNotNull null
+            val x = d.screenX ?: return@mapNotNull null
+            val y = d.screenY ?: return@mapNotNull null
+            val anchorMpp = if (centreMpp != null) metresPerPx(y) else null
+            val s = if (centreMpp != null && anchorMpp != null) (0.5 + 0.5 * centreMpp / anchorMpp).coerceIn(0.5, 4.0).toFloat() else 1f
+            StreetLabelPlanner.BadgeCandidate(d.key, x + c.left * s, y + c.top * s, x + c.right * s, y + c.bottom * s, d.spec.distanceMeters, scale = s)
+          },
+        previous = cache.streetBadgeLayout,
+        liftSteps = liftSteps,
+        marginPx = BADGE_HYSTERESIS_DP * density,
+        topLimitPx = if (panelBottomPx > 0f) panelBottomPx else Float.NEGATIVE_INFINITY,
+      )
+    cache.streetBadgeLayout = layout
+    StreetLabelTelemetry.shown = drafts.size - layout.hidden.size
+    StreetLabelTelemetry.hidden = layout.hidden.size
+    StreetLabelTelemetry.collisions = layout.hidden.size + layout.lifts.values.count { it > 0f }
+    if (cache.streetBadgeCards.size > 64) cache.streetBadgeCards.keys.retainAll(cache.registeredStreetBadges)
+
+    drafts.forEach { d ->
+      if (d.key in layout.hidden) return@forEach
+      val spec = d.spec
+      val anchorPt = d.anchorPt
+      val colorInt = d.colorInt
+      // No screen position (map not ready): plain badge at the junction, as before.
+      val iconId = d.draw((layout.lifts[d.key] ?: 0f).roundToInt())
+      currentStreetBadges += iconId
       val f = Feature.fromGeometry(anchorPt)
       f.addStringProperty("iconId", iconId)
       spec.featureIndex?.let { f.addNumberProperty("featureIndex", it) }
@@ -1862,7 +1955,6 @@ private fun syncHudLayers(
         java.util.Collections.addAll(stubKeyItems, hex, tint.first().latitude(), tint.first().longitude(), tint.last().latitude(), tint.size)
       }
     }
-    cache.streetBadgeAnchors.keys.retainAll(seenAnchorKeys)
   }
   if (cache.lastStreetLabelsKey != streetLabelKeyItems) {
     cache.lastStreetLabelsKey = streetLabelKeyItems.toList()
@@ -2324,6 +2416,10 @@ private fun createStreetNameBadgeBitmap(
   note: String? = null,
   /** -1 = card hangs left of the junction, +1 = right, 0 = centered (opposite-side badges never cover each other). */
   hang: Int = 0,
+  /** Extra stem length (px): lifts the card clear of a badge at a nearby junction. */
+  liftPx: Int = 0,
+  /** Receives the card rect relative to the icon anchor (bitmap bottom-centre) at liftPx = 0. */
+  cardOut: RectF? = null,
 ): Bitmap {
   val density = context.resources.displayMetrics.density
   val scaledDensity = density * context.resources.configuration.fontScale
@@ -2371,7 +2467,9 @@ private fun createStreetNameBadgeBitmap(
       else -> 0f
     }
   val cardH = layout.height + vPad * 2f
-  val h = (cardH + tail + 2f * density).toInt().coerceIn(1, 1024)
+  val h0 = (cardH + tail + 2f * density).toInt().coerceIn(1, 1024)
+  val h = (h0 + liftPx.coerceAtLeast(0)).coerceIn(1, 1024)
+  cardOut?.set(cardLeft - w / 2f, -h0.toFloat(), cardLeft + cardW - w / 2f, cardH - h0)
   val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bmp)
   val rect = RectF(cardLeft + 1f, 1f, cardLeft + cardW - 1f, cardH)
