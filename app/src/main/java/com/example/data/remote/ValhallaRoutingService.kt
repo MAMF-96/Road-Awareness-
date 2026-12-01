@@ -123,7 +123,10 @@ class ValhallaRoutingService(
           }
         }
       }
-    } catch (_: Throwable) {
+    } catch (ce: kotlinx.coroutines.CancellationException) {
+      throw ce
+    } catch (t: Throwable) {
+      android.util.Log.w("ValhallaRouting", "Routing request failed: ${t.message}")
       null
     }
   }
@@ -217,7 +220,10 @@ class ValhallaRoutingService(
           isAvailable = true,
         )
       }
-    } catch (_: Throwable) {
+    } catch (ce: kotlinx.coroutines.CancellationException) {
+      throw ce
+    } catch (t: Throwable) {
+      android.util.Log.w("ValhallaRouting", "Routing request failed: ${t.message}")
       null
     }
   }

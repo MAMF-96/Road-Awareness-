@@ -234,6 +234,7 @@ class TileRoadGraphSource(
   val mvtDecodeInfo: StateFlow<MvtDecodeStageInfo> = _mvtDecodeInfo.asStateFlow()
 
   @Volatile private var cachedVectorSource: ResolvedVectorSource? = null
+  @Volatile private var tileRowsPruned = false
 
   fun diskStats(): TileBinaryCodec.DiskStats = binaryCodec.getDiskStats()
 
@@ -646,6 +647,10 @@ class TileRoadGraphSource(
                       )
                     srcMutex.withLock { downloadedEntities += entity }
                     tileCacheDao.upsertTiles(listOf(entity))
+                    if (!tileRowsPruned) {
+                      tileRowsPruned = true // once per process
+                      runCatching { tileCacheDao.deleteOlderThan(nowTs - AppConfig.CACHE_TTL_MS) }
+                    }
                     val decRes = decodeEntityToArtifact(entity, mode, fromCache = false, clockMs)
                     if (decRes.isSuccess) {
                       val art = decRes.getOrThrow()
@@ -1265,7 +1270,15 @@ class TileRoadGraphSource(
           if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
           val body = resp.body?.string()
           if (body.isNullOrBlank()) throw IOException("Empty JSON body")
-          runCatching { cacheFile.writeText(body) }
+          runCatching {
+            // Atomic: a truncated file would count as fresh for 6 h and block every tile load.
+            val tmp = java.io.File(cacheFile.parentFile, "${cacheFile.name}.tmp")
+            tmp.writeText(body)
+            if (!tmp.renameTo(cacheFile)) {
+              cacheFile.delete()
+              tmp.renameTo(cacheFile)
+            }
+          }
           body
         }
       }

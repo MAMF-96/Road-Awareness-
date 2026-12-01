@@ -38,6 +38,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToLong
 
 object AheadGraphAnalyzer {
   private val WALKING_PATH_HIGHWAYS = setOf("footway", "path", "pedestrian", "steps")
@@ -58,6 +59,8 @@ object AheadGraphAnalyzer {
 
   private data class CompositeCacheKey(
     val cellGroup: String,
+    /** ~10 m bucket of the snapped position: distances are measured from it, so a hit must not reuse old ones. */
+    val positionBucket: Long,
     val fetchedAtMs: Long,
     val wayCount: Int,
     val nodeCount: Int,
@@ -413,6 +416,8 @@ object AheadGraphAnalyzer {
     val cacheKey =
       CompositeCacheKey(
         cellGroup = buildCellGroupKey(graph, resolvedMatched.snappedPoint),
+        positionBucket =
+          (resolvedMatched.snappedPoint.lat * 1e4).roundToLong() * 4_000_000L + (resolvedMatched.snappedPoint.lon * 1e4).roundToLong(),
         fetchedAtMs = graph.fetchedAtMs,
         wayCount = graph.ways.size,
         nodeCount = graph.nodes.size,

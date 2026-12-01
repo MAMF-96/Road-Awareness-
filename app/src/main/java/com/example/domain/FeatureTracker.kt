@@ -258,6 +258,7 @@ class FeatureTracker {
       return buildOutput(
         hasConfirmedEmptyAhead = newFeatures.isEmpty() && loadedCorridorMeters >= configuredHorizonMeters,
         baseTimeline = newTimelineEntries,
+        baseFeatures = newFeatures,
         showLoadingSkeleton = !loadedCorridorHasSegments && newFeatures.isEmpty(),
       )
     }
@@ -356,6 +357,7 @@ class FeatureTracker {
         buildOutput(
           hasConfirmedEmptyAhead = false,
           baseTimeline = newTimelineEntries,
+          baseFeatures = newFeatures,
           isUpdatingState = updatingNow,
           showLoadingSkeleton = trackedFeatures.isEmpty() && trackedPassBys.isEmpty(),
         )
@@ -476,7 +478,7 @@ class FeatureTracker {
       lastDropReason = if (isPartial) "partial_preserve" else "none"
     }
 
-    return buildOutput(hasConfirmedEmptyAhead = false, baseTimeline = newTimelineEntries)
+    return buildOutput(hasConfirmedEmptyAhead = false, baseTimeline = newTimelineEntries, baseFeatures = newFeatures)
   }
 
   private fun updatePathAnchor(
@@ -502,6 +504,8 @@ class FeatureTracker {
   private fun buildOutput(
     hasConfirmedEmptyAhead: Boolean,
     baseTimeline: List<AheadTimelineEntry>,
+    /** Features of the analysis that produced [baseTimeline]: its entries use THEIR indices, not ours. */
+    baseFeatures: List<RoadFeature> = emptyList(),
     isUpdatingState: Boolean = false,
     showLoadingSkeleton: Boolean = false,
   ): ReconcileOutput {
@@ -516,10 +520,14 @@ class FeatureTracker {
       indexByKey[stableKey(feat)] = feat.index
     }
 
+    // Match timeline entries by stable key: re-indexing (a kept/passed feature) shifts indices.
+    val baseIndexByKey = baseFeatures.associate { stableKey(it) to it.index }
     val baseNonPassBy =
       sortedFeatures.map { feat ->
-        val existingEntry = baseTimeline.firstOrNull { !it.isPassByStreet && it.featureIndex == feat.index }
+        val baseIdx = baseIndexByKey[stableKey(feat)]
+        val existingEntry = if (baseIdx == null) null else baseTimeline.firstOrNull { !it.isPassByStreet && it.featureIndex == baseIdx }
         existingEntry?.copy(
+          featureIndex = feat.index,
           distanceMeters = feat.distanceMeters,
           continuesAsName = existingEntry.continuesAsName ?: feat.continuesAsName,
           forkMainName = existingEntry.forkMainName ?: feat.forkMainName,

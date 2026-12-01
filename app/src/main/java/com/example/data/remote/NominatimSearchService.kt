@@ -73,7 +73,7 @@ class NominatimSearchService(
           if (!response.isSuccessful) {
             return@withContext Result.failure(IOException("Nominatim HTTP ${response.code}"))
           }
-          val body = response.body?.string() ?: "[]"
+          val body = response.body?.string() ?: throw IOException("Nominatim empty body")
           Result.success(parseNominatimJson(body, trimmed))
         }
       } catch (t: Throwable) {

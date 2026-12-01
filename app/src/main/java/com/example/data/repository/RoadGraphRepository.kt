@@ -507,10 +507,12 @@ class RoadGraphRepository(
         }
       if (published != null) return published
     }
-    // Final unconditional attempt after retries
+    // Final attempt after retries: still never overwrite a snapshot built from newer entries
+    // (that mutation's own rebuild publishes it).
     val captured = captureStateUnderBriefLock()
     val built = synchronized(rebuildLock) { buildSnapshotOutsideLock(captured) }
     return withTimingLock {
+      if (entriesVersion != captured.entriesVersion && _snapshot.value.version > 0L) return@withTimingLock _snapshot.value
       snapshotVersionCounter++
       val finalSnap = built.copy(version = snapshotVersionCounter)
       lastFallbackEvalPublishedCenter = captured.evalCenter

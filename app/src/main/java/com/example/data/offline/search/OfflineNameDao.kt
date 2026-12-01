@@ -3,6 +3,7 @@ package com.example.data.offline.search
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 
 @Dao
 interface OfflineNameDao {
@@ -10,6 +11,13 @@ interface OfflineNameDao {
 
   @Query("DELETE FROM offline_names WHERE regionId = :regionId")
   suspend fun deleteRegion(regionId: String)
+
+  /** Atomic: a killed build must not leave a partial index that the backfill then treats as done. */
+  @Transaction
+  suspend fun replaceRegion(regionId: String, rows: List<OfflineNameEntity>) {
+    deleteRegion(regionId)
+    if (rows.isNotEmpty()) insertAll(rows)
+  }
 
   /** FTS matches in no particular order (used when there is no reference point). */
   @Query(

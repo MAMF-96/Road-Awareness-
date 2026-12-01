@@ -24,4 +24,8 @@ interface TileCacheDao {
 
   @Query("DELETE FROM tile_cache")
   suspend fun clearAll()
+
+  /** Raw tiles past the TTL are refetched anyway; without this the table grows forever. */
+  @Query("DELETE FROM tile_cache WHERE fetchedAtMs < :cutoffMs")
+  suspend fun deleteOlderThan(cutoffMs: Long): Int
 }

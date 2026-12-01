@@ -199,6 +199,12 @@ class LocationTracker(context: Context) {
         _liveSourceEvents.tryEmit("LIVE_FUSED")
         emitLiveSnapshot()
       }
+
+      // Tunnel / signal loss: no new fixes arrive, so say so instead of showing the last fix as live.
+      override fun onLocationAvailability(availability: com.google.android.gms.location.LocationAvailability) {
+        if (mockEnabledAtomic.get() || !isLiveCallbacksRegistered) return
+        if (!availability.isLocationAvailable) _isGpsSearching.value = true
+      }
     }
 
   private fun recordIgnoredJump(newPt: GeoPoint, distMeters: Double, deltaMs: Long) {
@@ -260,6 +266,10 @@ class LocationTracker(context: Context) {
         }
       }
       fusedClient.requestLocationUpdates(req, locationCallback, bgLooper)
+    }.onFailure {
+      // Permission revoked / Play services error: keep the "searching" chip and leave a trace.
+      android.util.Log.w("LocationTracker", "Location updates unavailable: ${it.message}")
+      _isGpsSearching.value = true
     }
 
     if (rotationSensor != null) {

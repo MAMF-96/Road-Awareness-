@@ -34,7 +34,11 @@ class TripHistoryStore(private val file: File) {
           )
         }
       }
-    }.getOrDefault(emptyList())
+    }.getOrElse {
+      // Keep the unreadable file aside; otherwise the next append overwrites the whole history.
+      runCatching { file.renameTo(File(file.parentFile, "${file.name}.corrupt")) }
+      emptyList()
+    }
   }
 
   /** Adds an entry unless it repeats the newest one. Returns the updated list. */

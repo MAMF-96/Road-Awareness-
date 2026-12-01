@@ -22,8 +22,7 @@ class OfflineNameIndexer(
   suspend fun indexRegion(regionId: String, tileKeys: List<String>): Int =
     mutex.withLock {
       withContext(Dispatchers.IO) {
-        dao.deleteRegion(regionId)
-        var written = 0
+        val all = ArrayList<OfflineNameEntity>()
         for (chunk in tileKeys.chunked(CHUNK_TILES)) {
           val tiles = ArrayList<MvtDecoder.MvtTile>(chunk.size)
           for (key in chunk) {
@@ -40,12 +39,10 @@ class OfflineNameIndexer(
           }
           ensureActive()
           val rows = OfflineNameIndexBuilder.entriesForTiles(regionId, tiles)
-          if (rows.isNotEmpty()) {
-            dao.insertAll(rows)
-            written += rows.size
-          }
+          all += rows
         }
-        written
+        dao.replaceRegion(regionId, all)
+        all.size
       }
     }
 

@@ -2608,7 +2608,15 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
               tileFailedForArea = true
               updatingStartedAtMs = 0L
               Log.w("TileGraphData", "Tile road graph unavailable: ${err.message}")
-              _uiState.update { it.copy(isUpdatingStaleData = false) }
+              // No roads near us and tiles failed: show the failure instead of an empty HUD.
+              val noRoadsHere = !hasEdgesWithinRadius(roadGraphRepository.currentSnapshot(), (_uiState.value.location ?: snapshot).point, 150.0)
+              _uiState.update {
+                it.copy(
+                  isUpdatingStaleData = false,
+                  isGraphErrorState = it.isGraphErrorState || noRoadsHere,
+                  roadDataFailedStage = if (noRoadsHere) "tiles" else it.roadDataFailedStage,
+                )
+              }
               refreshPipelineDiagnostics()
             },
           )
