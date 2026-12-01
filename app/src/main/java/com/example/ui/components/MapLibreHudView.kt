@@ -1830,10 +1830,16 @@ private fun syncHudLayers(
           isMapDark -> 0xFF94A3B8.toInt()
           else -> 0xFF64748B.toInt()
         }
-      val iconId = "sl_${textKey.hashCode()}_${accessNote.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_$themeKey"
+      val hang =
+        when (side) {
+          RelativeDirection.LEFT -> -1
+          RelativeDirection.RIGHT -> 1
+          else -> 0
+        }
+      val iconId = "sl_${textKey.hashCode()}_${accessNote.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_h${hang}_$themeKey"
       currentStreetBadges += iconId
       if (style.getImage(iconId) == null) {
-        val bmp = createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0, note = accessNote)
+        val bmp = createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0, note = accessNote, hang = hang)
         if (bmp.width > 0 && bmp.height > 0) {
           style.addImage(iconId, bmp)
           cache.registeredStreetBadges += iconId
@@ -2316,6 +2322,8 @@ private fun createStreetNameBadgeBitmap(
   isDark: Boolean,
   emphasized: Boolean,
   note: String? = null,
+  /** -1 = card hangs left of the junction, +1 = right, 0 = centered (opposite-side badges never cover each other). */
+  hang: Int = 0,
 ): Bitmap {
   val density = context.resources.displayMetrics.density
   val scaledDensity = density * context.resources.configuration.fontScale
@@ -2350,12 +2358,23 @@ private fun createStreetNameBadgeBitmap(
   val hPad = 8f * density
   val vPad = 4f * density
   val tail = 7f * density
-  val w = (lineW + hPad * 2f).toInt().coerceIn((26f * density).toInt().coerceAtLeast(1), 1024)
+  val cardW = (lineW + hPad * 2f).toInt().coerceIn((26f * density).toInt().coerceAtLeast(1), 1024)
+  // The icon anchor is the bitmap's bottom-centre (= the junction). A hanging badge is drawn on
+  // one half of a wider transparent bitmap, so the stem stays at the junction under the card's
+  // inner edge and the card itself sits on its own side of the road.
+  val inset = minOf(14f * density, cardW / 2f)
+  val w = if (hang == 0) cardW else (2f * (cardW - inset)).toInt().coerceIn(cardW, 2048)
+  val cardLeft =
+    when {
+      hang < 0 -> w / 2f + inset - cardW
+      hang > 0 -> w / 2f - inset
+      else -> 0f
+    }
   val cardH = layout.height + vPad * 2f
   val h = (cardH + tail + 2f * density).toInt().coerceIn(1, 1024)
   val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bmp)
-  val rect = RectF(1f, 1f, w - 1f, cardH)
+  val rect = RectF(cardLeft + 1f, 1f, cardLeft + cardW - 1f, cardH)
   val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(50, 0, 0, 0) }
   canvas.drawRoundRect(RectF(rect.left, rect.top + 1.5f * density, rect.right, rect.bottom + 1.5f * density), 8f * density, 8f * density, shadow)
   val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -2369,7 +2388,7 @@ private fun createStreetNameBadgeBitmap(
   canvas.drawRoundRect(rect, 8f * density, 8f * density, bg)
   canvas.drawRoundRect(rect, 8f * density, 8f * density, border)
   canvas.save()
-  canvas.translate((w - layout.width) / 2f, rect.top + vPad)
+  canvas.translate(cardLeft + (cardW - layout.width) / 2f, rect.top + vPad)
   layout.draw(canvas)
   canvas.restore()
   val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentArgb; strokeWidth = 2f * density }

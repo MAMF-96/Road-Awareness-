@@ -276,9 +276,6 @@ data class RoadHudUiState(
       }
 }
 
-/** Online search waits this long after the last keystroke (Nominatim: max 1 request/s). */
-private const val SEARCH_TYPING_DEBOUNCE_MS = 700L
-
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
   private val overpassDataSource = OverpassMapDataSource(db.corridorCacheDao())
@@ -1875,12 +1872,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       _uiState.update { it.copy(localFoundResults = emptyList(), searchResults = emptyList(), isSearchingPlaces = false, searchFailed = false) }
       return
     }
-    if (_uiState.value.searchScope == SearchScope.ON_MY_ROAD) {
-      runLocalSearchNow(trimmed)
-    } else {
-      // Everywhere: search while typing (debounced; Nominatim allows 1 request/s).
-      executeSearch(fromTyping = true)
-    }
+    // Local index only while typing. Online (Nominatim) runs on the search key: its usage
+    // policy forbids autocomplete on the public server.
+    runLocalSearchNow(trimmed)
   }
 
   fun setSearchScope(scope: SearchScope) {
@@ -1936,10 +1930,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       }
   }
 
-  fun executeSearch(fromTyping: Boolean = false) {
+  fun executeSearch() {
     val query = _uiState.value.searchQuery.trim()
     if (query.isEmpty()) return
-    if (!fromTyping) viewModelScope.launch { settingsRepo.addRecentSearch(query) }
+    viewModelScope.launch { settingsRepo.addRecentSearch(query) }
 
     val stateSnapshot = _uiState.value
     val snap = roadGraphRepository.currentSnapshot()
@@ -1955,7 +1949,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     _uiState.update { it.copy(isSearchingPlaces = true, searchFailed = false) }
     searchJob =
       viewModelScope.launch {
-        if (fromTyping) delay(SEARCH_TYPING_DEBOUNCE_MS)
         val localHits =
           withContext(Dispatchers.Default) {
             LocalRoadSearchIndex.searchLocal(
