@@ -381,4 +381,8 @@
     <string name="count_from_clear">العدّ من مكاني</string>
     <string name="badge_no_entry">⛔ ممنوع الدخول</string>
     <string name="badge_via_slow_lane">من الطريق البطيء</string>
+    <string name="search_answer_ahead">%1$s: قدامك بعد %2$s</string>
+    <string name="search_answer_ahead_side">%1$s: قدامك بعد %2$s · %3$s</string>
+    <string name="search_answer_passed">%1$s: عدّيته من %2$s</string>
+    <string name="search_answer_parallel">%1$s: موازي لطريقك</string>
 </resources>

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import com.example.domain.ordinalFor
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -360,6 +361,10 @@ private fun SearchSheetContent(
         modifier = Modifier.padding(vertical = 12.dp),
       )
     } else {
+      // "Did I pass it?": one glanceable answer for the best local hit.
+      uiState.localFoundResults.firstOrNull()?.let { best ->
+        SearchQuickAnswer(match = best, unitSystem = unitSystem, nameOrder = uiState.settings.nameOrder)
+      }
       LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1277,4 +1282,46 @@ private fun PinsSheetContent(
       Spacer(modifier = Modifier.height(12.dp))
     }
   }
+}
+
+@Composable
+private fun SearchQuickAnswer(
+  match: com.example.data.model.FoundRoadMatch,
+  unitSystem: UnitSystem,
+  nameOrder: com.example.data.model.NameOrder,
+) {
+  val name = inlineBilingualName(match.name, nameOrder)
+  val dist = match.alongRoadDistanceMeters?.let { formatRoadDistance(kotlin.math.abs(it), unitSystem) }
+  val ordinals = LocalSideCounting.current.ordinals
+  val sideLabel =
+    if (match.relation == FoundRoadRelation.AHEAD && match.alongRoadDistanceMeters != null) {
+      val d = match.alongRoadDistanceMeters
+      val right = ordinals.ordinalFor(com.example.data.model.RelativeDirection.RIGHT, match.name, d)
+      val left = ordinals.ordinalFor(com.example.data.model.RelativeDirection.LEFT, match.name, d)
+      when {
+        right != null -> stringResource(R.string.side_ordinal_right, right)
+        left != null -> stringResource(R.string.side_ordinal_left, left)
+        else -> null
+      }
+    } else {
+      null
+    }
+  val text =
+    when {
+      match.relation == FoundRoadRelation.BEHIND && dist != null -> stringResource(R.string.search_answer_passed, name, dist)
+      match.relation == FoundRoadRelation.AHEAD && dist != null && sideLabel != null ->
+        stringResource(R.string.search_answer_ahead_side, name, dist, sideLabel)
+      match.relation == FoundRoadRelation.AHEAD && dist != null -> stringResource(R.string.search_answer_ahead, name, dist)
+      match.relation == FoundRoadRelation.PARALLEL -> stringResource(R.string.search_answer_parallel, name)
+      else -> return
+    }
+  val passed = match.relation == FoundRoadRelation.BEHIND
+  Text(
+    text = text,
+    fontSize = 18.sp,
+    lineHeight = 22.sp,
+    fontWeight = FontWeight.Bold,
+    color = if (passed) LocalRoadColors.current.blockedText else MaterialTheme.colorScheme.primary,
+    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("search_quick_answer"),
+  )
 }

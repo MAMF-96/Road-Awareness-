@@ -381,4 +381,8 @@
     <string name="count_from_clear">Count from my position</string>
     <string name="badge_no_entry">⛔ No entry</string>
     <string name="badge_via_slow_lane">Via slow lane</string>
+    <string name="search_answer_ahead">%1$s: %2$s ahead</string>
+    <string name="search_answer_ahead_side">%1$s: %2$s ahead · %3$s</string>
+    <string name="search_answer_passed">%1$s: you passed it %2$s ago</string>
+    <string name="search_answer_parallel">%1$s: parallel to your road</string>
 </resources>
