@@ -48,6 +48,7 @@ import com.example.data.remote.DebugNetworkSimulator
 import com.example.domain.GeoMath
 import com.example.domain.StreetLabelPlanner
 import com.example.domain.StreetLabelTelemetry
+import com.example.domain.ordinalFor
 import com.example.domain.AheadGraphAnalyzer
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
@@ -610,6 +611,7 @@ private fun MapLibreHudViewInternal(
     uiState.isMockModeActive,
     uiState.features,
     uiState.timelineEntries,
+    uiState.sideOrdinals,
     uiState.settings.streetDisplayMode,
     uiState.landmarksAhead,
     uiState.isOverviewMode,
@@ -1625,15 +1627,25 @@ private fun syncHudLayers(
       // A slow road with no real name is not a street to look for: keep it off the map.
       if (spec.isSlowLane && name == null) return@forEachIndexed
       val side = spec.side
+      // "R2" / "L1": counted per side like a friend's directions ("2nd street on the right").
+      val ordinal =
+        uiState.sideOrdinals.ordinalFor(side, spec.name, spec.distanceMeters)?.let { n ->
+          when (side) {
+            RelativeDirection.LEFT -> context.getString(com.example.R.string.side_ordinal_left, n)
+            RelativeDirection.RIGHT -> context.getString(com.example.R.string.side_ordinal_right, n)
+            else -> null
+          }
+        }
+      val body = listOfNotNull(ordinal, name).joinToString(" \u00B7 ").ifEmpty { null }
       val text =
         when {
-          name == null && side == RelativeDirection.LEFT -> "\u2039"
-          name == null && side == RelativeDirection.RIGHT -> "\u203A"
-          name == null -> ""
+          body == null && side == RelativeDirection.LEFT -> "\u2039"
+          body == null && side == RelativeDirection.RIGHT -> "\u203A"
+          body == null -> ""
           // LRM first: the paragraph stays LTR so the arrow keeps its side next to Arabic names.
-          side == RelativeDirection.LEFT -> "\u200E\u2039 $name"
-          side == RelativeDirection.RIGHT -> "\u200E$name \u203A"
-          else -> name
+          side == RelativeDirection.LEFT -> "\u200E\u2039 $body"
+          side == RelativeDirection.RIGHT -> "\u200E$body \u203A"
+          else -> body
         }
       val colorInt =
         if (spec.featureIndex != null) RoadColors.pinColorForIndex(spec.featureIndex).toArgb()

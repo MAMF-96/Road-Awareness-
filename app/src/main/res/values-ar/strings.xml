@@ -375,4 +375,8 @@
     <string name="trip_history_show">عرض السجل</string>
     <string name="trip_history_hide">إخفاء السجل</string>
     <string name="feature_speed_bump">مطب</string>
+    <string name="side_ordinal_left">يسار %1$d</string>
+    <string name="side_ordinal_right">يمين %1$d</string>
+    <string name="count_from_label">العدّ من: %1$s</string>
+    <string name="count_from_clear">العدّ من مكاني</string>
 </resources>

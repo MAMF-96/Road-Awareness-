@@ -55,6 +55,7 @@ import com.example.data.model.PipelineDiagnostics
 import com.example.data.model.PipelineStageLine
 import com.example.data.model.PlanarizeStats
 import com.example.data.model.QualitySetting
+import com.example.data.model.RelativeDirection
 import com.example.data.model.RoadFeature
 import com.example.data.model.RoadGraph
 import com.example.data.model.SavedPin
@@ -170,6 +171,10 @@ data class RoadHudUiState(
   val isLoadingAhead: Boolean = false,
   /** Opt-in trip history (newest first). */
   val tripHistory: List<com.example.data.local.TripHistoryEntry> = emptyList(),
+  /** "2nd on the right": per-side street numbers (from the car, or from [countAnchorLabel]). */
+  val sideOrdinals: List<com.example.domain.SideOrdinal> = emptyList(),
+  /** Counting starts after this point (bridge, square, landmark); null = from the car. */
+  val countAnchorLabel: String? = null,
   val isDividedRoad: Boolean = false,
   val dividedRoadSeparationMeters: Double? = null,
   val dividedRoadSideOffsetMeters: Double? = null,
@@ -354,6 +359,61 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
   internal fun currentGraphSnapshot(): RoadGraphRepository.GraphSnapshot =
     roadGraphRepository.currentSnapshot()
+
+  private val sideOrdinalCounter = com.example.domain.SideOrdinalCounter()
+  private var odometerMeters = 0.0
+  private var lastOdometerPoint: GeoPoint? = null
+
+  private fun sideStreetsOf(
+    features: List<com.example.data.model.RoadFeature>,
+    timeline: List<com.example.data.model.AheadTimelineEntry>,
+  ): List<com.example.domain.SideStreet> {
+    val rows =
+      com.example.ui.components.RoadLadderBuilder.buildLadder(
+        features = features,
+        timelineEntries = timeline,
+        selectedFeatureIndex = 1,
+        ladderOrder = com.example.data.model.LadderOrder.NEAREST_AT_TOP,
+      ).rows
+    return buildList {
+      for (row in rows) {
+        if (row.isLoadingContinues || row.isSlowRoadStretch) continue
+        row.leftBranches.forEach {
+          add(com.example.domain.SideStreet(RelativeDirection.LEFT, row.distanceMeters, com.example.domain.SideOrdinalCounter.nameKey(it.name)))
+        }
+        row.rightBranches.forEach {
+          add(com.example.domain.SideStreet(RelativeDirection.RIGHT, row.distanceMeters, com.example.domain.SideOrdinalCounter.nameKey(it.name)))
+        }
+      }
+    }
+  }
+
+  private fun computeSideOrdinals(
+    features: List<com.example.data.model.RoadFeature>,
+    timeline: List<com.example.data.model.AheadTimelineEntry>,
+  ): List<com.example.domain.SideOrdinal> =
+    synchronized(sideOrdinalCounter) { sideOrdinalCounter.update(odometerMeters, sideStreetsOf(features, timeline)) }
+
+  /** Long-press on a ladder row: count streets from this point ("2nd right after the bridge"). */
+  fun setCountAnchor(label: String, distanceAheadMeters: Double) {
+    val st = _uiState.value
+    val ordinals =
+      synchronized(sideOrdinalCounter) {
+        sideOrdinalCounter.setAnchor(label, odometerMeters, distanceAheadMeters)
+        sideOrdinalCounter.update(odometerMeters, sideStreetsOf(st.features, st.timelineEntries))
+      }
+    _uiState.update { it.copy(countAnchorLabel = label, sideOrdinals = ordinals) }
+  }
+
+  fun clearCountAnchor() {
+    val st = _uiState.value
+    val ordinals =
+      synchronized(sideOrdinalCounter) {
+        sideOrdinalCounter.clear()
+        sideOrdinalCounter.update(odometerMeters, sideStreetsOf(st.features, st.timelineEntries))
+      }
+    _uiState.update { it.copy(countAnchorLabel = null, sideOrdinals = ordinals) }
+  }
 
   private val tripHistoryStore =
     com.example.data.local.TripHistoryStore(
@@ -2291,6 +2351,12 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   private fun onLocationUpdated(snapshot: LocationSnapshot, forceFetch: Boolean) {
+    // Odometer for side-street counting (ignore GPS/teleport jumps).
+    lastOdometerPoint?.let { prev ->
+      val step = GeoMath.haversineMeters(prev, snapshot.point)
+      if (step < 150.0) odometerMeters += step
+    }
+    lastOdometerPoint = snapshot.point
     val mode = _uiState.value.travelMode
     val horizonSetting = _uiState.value.settings.horizonDistanceMeters
     val lookahead = AheadGraphAnalyzer.computeLookaheadMeters(mode, snapshot.speedMps, horizonSetting)
@@ -3058,6 +3124,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         val match = output.match
         val offRoad = output.offRoad
         val features = output.features
+        val sideOrdinals = computeSideOrdinals(features, output.reconciledTimeline ?: output.detailed?.timelineEntries ?: emptyList())
+        val countAnchorLabel = synchronized(sideOrdinalCounter) { sideOrdinalCounter.anchor?.label }
         val dividedRoad = output.dividedRoad
         val detailed = output.detailed
         val refreshedFound = output.refreshedFound
@@ -3105,6 +3173,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             offRoadState = offRoad,
             features = features,
             timelineEntries = output.reconciledTimeline ?: detailed?.timelineEntries ?: emptyList(),
+            sideOrdinals = sideOrdinals,
+            countAnchorLabel = countAnchorLabel,
             corridorWorldPoints = preservedCorridor,
             loadedCorridorMeters = detailed?.loadedCorridorMeters ?: 0.0,
             hiddenMinorCount = detailed?.hiddenMinorCount ?: 0,

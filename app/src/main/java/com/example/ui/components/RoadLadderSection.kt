@@ -8,7 +8,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
+import com.example.domain.ordinalFor
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -699,6 +702,27 @@ internal fun ladderRowNote(row: RoadLadderRow, unitSystem: UnitSystem): String? 
 internal fun ladderRowTitle(row: RoadLadderRow, nameOrder: NameOrder): String =
   if (row.centerName?.hasAny == true) inlineBilingualName(row.centerName, nameOrder) else featureTypeTitle(row.featureType)
 
+/** Per-side street numbers + "count from here" (long-press a row), provided by the screen. */
+data class SideCountingContext(
+  val ordinals: List<com.example.domain.SideOrdinal> = emptyList(),
+  val anchorLabel: String? = null,
+  val onSetAnchor: (label: String, distanceMeters: Double) -> Unit = { _, _ -> },
+  val onClearAnchor: () -> Unit = {},
+)
+
+val LocalSideCounting = androidx.compose.runtime.compositionLocalOf { SideCountingContext() }
+
+/** "R2" / "L1" (localized) for a street on [side], or null when not numbered. */
+@Composable
+internal fun sideOrdinalLabel(side: RelativeDirection, name: BilingualName?, distanceMeters: Double): String? {
+  val n = LocalSideCounting.current.ordinals.ordinalFor(side, name, distanceMeters) ?: return null
+  return when (side) {
+    RelativeDirection.LEFT -> stringResource(R.string.side_ordinal_left, n)
+    RelativeDirection.RIGHT -> stringResource(R.string.side_ordinal_right, n)
+    else -> null
+  }
+}
+
 const val COMPACT_ROW_MAX_HEIGHT_DP = 44
 const val WHOLE_ROAD_SHEET_IDLE_MS = 6_000L
 
@@ -722,6 +746,7 @@ private fun rowPrimaryBranch(row: RoadLadderRow): Pair<RoadLadderBranch?, Relati
  * One compact line: [distance] [turn icon] [EN · AR] [small trailing tag]. Height ~<= 44dp, no card.
  * A junction with several streets lists each one on its own sub-line (never "+N").
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CompactLadderRowItem(
   row: RoadLadderRow,
@@ -750,7 +775,9 @@ private fun CompactLadderRowItem(
   }
 
   val accent = MaterialTheme.colorScheme.primary
+  val counting = LocalSideCounting.current
   val (branch, dir) = rowPrimaryBranch(row)
+  val anchorLabel = if (branch != null) inlineBilingualName(branch.name, nameOrder) else ladderRowTitle(row, nameOrder)
   val textColor = Color.White
   val distColor = if (isNearest) accent else Color.White
   val blockedLabel = stringResource(R.string.branch_blocked)
@@ -771,9 +798,15 @@ private fun CompactLadderRowItem(
       listOf(Triple(ladderTypeIcon(row.featureType), ladderRowTitle(row, nameOrder), false))
     } else {
       buildList {
-        row.leftBranches.forEach { add(Triple(Icons.Default.TurnLeft, inlineBilingualName(it.name, nameOrder), it.status == BranchStatus.BLOCKED)) }
+        row.leftBranches.forEach {
+          val ord = sideOrdinalLabel(RelativeDirection.LEFT, it.name, row.distanceMeters)
+          add(Triple(Icons.Default.TurnLeft, listOfNotNull(ord, inlineBilingualName(it.name, nameOrder)).joinToString("  "), it.status == BranchStatus.BLOCKED))
+        }
         row.aheadBranch?.let { add(Triple(Icons.Default.Navigation, inlineBilingualName(it.name, nameOrder), it.status == BranchStatus.BLOCKED)) }
-        row.rightBranches.forEach { add(Triple(Icons.Default.TurnRight, inlineBilingualName(it.name, nameOrder), it.status == BranchStatus.BLOCKED)) }
+        row.rightBranches.forEach {
+          val ord = sideOrdinalLabel(RelativeDirection.RIGHT, it.name, row.distanceMeters)
+          add(Triple(Icons.Default.TurnRight, listOfNotNull(ord, inlineBilingualName(it.name, nameOrder)).joinToString("  "), it.status == BranchStatus.BLOCKED))
+        }
       }
     }
 
@@ -783,7 +816,12 @@ private fun CompactLadderRowItem(
         .fillMaxWidth()
         .heightIn(min = 40.dp)
         .then(if (isNearest) Modifier.background(accent.copy(alpha = 0.14f), RoundedCornerShape(8.dp)) else Modifier)
-        .then(if (row.featureIndex != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .combinedClickable(
+          enabled = true,
+          onClick = { if (row.featureIndex != null) onClick() },
+          // Long-press: count side streets from this point ("2nd right after the bridge").
+          onLongClick = { counting.onSetAnchor(anchorLabel, row.distanceMeters) },
+        )
         .padding(horizontal = 6.dp, vertical = 3.dp)
         .testTag("ladder_row_${row.id}"),
     verticalAlignment = Alignment.CenterVertically,

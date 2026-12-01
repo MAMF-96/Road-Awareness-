@@ -295,6 +295,14 @@ fun RoadAwarenessScreen(
   val windowSizeClassSummary = "W:$widthClassName H:$heightClassName"
   var hoistedPanelExpanded by rememberSaveable { mutableStateOf<Boolean?>(null) }
 
+  val sideCounting =
+    com.example.ui.components.SideCountingContext(
+      ordinals = uiState.sideOrdinals,
+      anchorLabel = uiState.countAnchorLabel,
+      onSetAnchor = { label, dist -> viewModel.setCountAnchor(label, dist) },
+      onClearAnchor = { viewModel.clearCountAnchor() },
+    )
+  androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalSideCounting provides sideCounting) {
   RoadAwarenessScreenContent(
     uiState = uiState,
     windowSizeClassSummary = windowSizeClassSummary,
@@ -467,6 +475,7 @@ fun RoadAwarenessScreen(
       }
     },
   )
+  }
 }
 
 /**

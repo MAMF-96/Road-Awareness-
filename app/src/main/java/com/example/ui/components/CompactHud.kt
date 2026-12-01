@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MergeType
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TurnLeft
@@ -165,14 +166,49 @@ internal fun CompactHudContent(
             side
           } else {
             val br = nextRow.leftBranches.firstOrNull() ?: nextRow.rightBranches.firstOrNull() ?: nextRow.aheadBranch
+            val brSide =
+              when {
+                nextRow.leftBranches.isNotEmpty() -> com.example.data.model.RelativeDirection.LEFT
+                nextRow.rightBranches.isNotEmpty() -> com.example.data.model.RelativeDirection.RIGHT
+                else -> com.example.data.model.RelativeDirection.AHEAD
+              }
+            val ord = if (br != null) sideOrdinalLabel(brSide, br.name, nextRow.distanceMeters) else null
             val title = if (br != null) inlineBilingualName(br.name.takeIf { it.hasAny } ?: nextRow.centerName, nameOrder) else ladderRowTitle(nextRow, nameOrder)
             val note = ladderRowNote(nextRow, unit)
-            if (note != null) "$title · $note" else title
+            listOfNotNull(ord, if (note != null) "$title · $note" else title).joinToString("  ")
           },
         onClick = { nextRow.featureIndex?.let(onSelectFeature) },
       )
     } else {
       emptyContent()
+    }
+
+    // "Counting from: <bridge>" with a clear button (set by long-pressing a ladder row).
+    LocalSideCounting.current.anchorLabel?.let { label ->
+      val counting = LocalSideCounting.current
+      Row(
+        modifier = Modifier.fillMaxWidth().testTag("hud_count_anchor"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text(
+          text = stringResource(R.string.count_from_label, label),
+          fontSize = 14.sp,
+          fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.weight(1f),
+        )
+        androidx.compose.material3.IconButton(
+          onClick = counting.onClearAnchor,
+          modifier = Modifier.size(40.dp).testTag("hud_count_anchor_clear"),
+        ) {
+          Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = stringResource(R.string.count_from_clear),
+            tint = MaterialTheme.colorScheme.primary,
+          )
+        }
+      }
     }
 
     if (uiState.isLoadingAhead) {
