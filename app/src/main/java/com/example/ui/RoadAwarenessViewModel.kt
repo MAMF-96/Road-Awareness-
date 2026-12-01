@@ -93,6 +93,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -276,6 +278,8 @@ data class RoadHudUiState(
         QualitySetting.AUTO -> autoLowQualityActive || settings.performanceModeEnabled
       }
 }
+
+private const val LOCAL_SEARCH_TIMEOUT_MS = 5_000L
 
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
@@ -1924,7 +1928,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     searchJob =
       viewModelScope.launch {
         val localHits =
-          withContext(Dispatchers.Default) {
+          boundedLocalSearch {
             LocalRoadSearchIndex.searchLocal(
               query = query,
               graph = snap.graph,
@@ -1938,6 +1942,21 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             )
           }
         _uiState.update { it.copy(localFoundResults = localHits, isSearchingPlaces = false) }
+      }
+  }
+
+  /**
+   * Local road search off the main thread with a hard time cap: on a big graph it could run for
+   * many seconds and the sheet showed a spinner forever. Not a child of the caller, so the cap
+   * is not held up by the CPU-bound search finishing.
+   */
+  private suspend fun boundedLocalSearch(block: () -> List<FoundRoadMatch>): List<FoundRoadMatch> {
+    val job = viewModelScope.async(Dispatchers.Default) { runCatching(block).getOrElse { Log.w("SearchData", "Local search failed: ${it.message}"); emptyList() } }
+    return withTimeoutOrNull(LOCAL_SEARCH_TIMEOUT_MS) { job.await() }
+      ?: run {
+        job.cancel()
+        Log.w("SearchData", "Local search took over ${LOCAL_SEARCH_TIMEOUT_MS} ms")
+        emptyList()
       }
   }
 
@@ -1961,7 +1980,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     searchJob =
       viewModelScope.launch {
         val localHits =
-          withContext(Dispatchers.Default) {
+          boundedLocalSearch {
             LocalRoadSearchIndex.searchLocal(
               query = query,
               graph = snap.graph,

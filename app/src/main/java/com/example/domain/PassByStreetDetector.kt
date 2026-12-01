@@ -30,6 +30,8 @@ import kotlin.math.min
 object PassByStreetDetector {
 
   const val BAND_LATERAL_METERS = 80.0
+  /** Beyond this, a street that neither crosses the road nor touches its slow lane is not on this road. */
+  const val NEAR_ROAD_LATERAL_M = 25.0
   /** Same-name segments further apart than this along the road are different cross streets. */
   const val SAME_STREET_MAX_ALONG_GAP_M = 60.0
   private const val FAR_UNLABELED_SERVICE_LIMIT_M = 1_000.0
@@ -796,6 +798,27 @@ object PassByStreetDetector {
           touchesSlowRoadDirect = touchesSlowRoad,
           partnerNodesSet = partnerNodesSet,
         )
+
+      // A street that only comes near the road (its end sits behind the frontage, reached through
+      // other streets) is not a street on this road: on the map it showed where no street meets it.
+      val endsAwayFromRoad =
+        (relation == PassByRelation.NOT_CONNECTED || (relation == PassByRelation.VIA_FRONTAGE_OR_RAMP && !touchesSlowRoad)) &&
+          !hit.crossesCorridor && hit.lateralMeters > NEAR_ROAD_LATERAL_M
+      if (endsAwayFromRoad) {
+        diagnostics +=
+          BandRoadDiagnostic(
+            wayId = hit.way.id,
+            name = unnamedDisplayFallback(hit.way),
+            highway = hit.highway,
+            angleDeg = hit.angleAtClosestDeg,
+            lateralMeters = hit.lateralMeters,
+            alongDistMeters = hit.approachDistMeters,
+            relation = relation,
+            included = false,
+            reason = "Excluded: ends ${hit.lateralMeters.toInt()} m off the road, no slow-lane link",
+          )
+        continue
+      }
 
       if (dupWithExistingBranch) {
         diagnostics +=

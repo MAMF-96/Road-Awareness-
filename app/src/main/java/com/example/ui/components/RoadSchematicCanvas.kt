@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.BranchStatus
 import com.example.data.model.FeatureType
 import com.example.data.model.LocalPoint
@@ -50,6 +51,7 @@ fun RoadSchematicCanvas(
   dividedRoadSideOffsetMeters: Double? = null,
 ) {
   val roadColors = LocalRoadColors.current
+  val nameOrder = LocalNameOrder.current
   val pinColor = feature?.let { RoadColors.pinColorForIndex(it.index) } ?: RoadColors.Primary
 
   Box(
@@ -682,7 +684,9 @@ fun RoadSchematicCanvas(
             attempts++
           }
           placedBadgeCenters += badgePos
-          drawBadge(badgePos, branch.badgeId, accent)
+          // Street name like the map badges; the "1A" pin only for streets with no name.
+          val name = com.example.domain.StreetLabelPlanner.mapLabelName(branch.name, nameOrder)
+          if (name != null) drawNameChip(badgePos, name, accent) else drawBadge(badgePos, branch.badgeId, accent)
         }
       }
 
@@ -864,6 +868,37 @@ private fun DrawScope.drawBadge(center: Offset, text: String, bgColor: Color) {
       }
     val yOffset = -(paint.descent() + paint.ascent()) / 2f
     drawText(text, center.x, center.y + yOffset, paint)
+  }
+}
+
+/** Street-name chip: names >= 16sp, wrapped (no ellipsis), kept inside the canvas. */
+private fun DrawScope.drawNameChip(center: Offset, text: String, bgColor: Color) {
+  val paint =
+    android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = android.graphics.Color.WHITE
+      textSize = 16.sp.toPx()
+      typeface = Typeface.DEFAULT_BOLD
+    }
+  val maxW = (size.width * 0.46f).toInt().coerceAtLeast(1)
+  val layout =
+    android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, maxW)
+      .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+      .setIncludePad(false)
+      .build()
+  var lineW = 0f
+  for (i in 0 until layout.lineCount) lineW = max(lineW, layout.getLineWidth(i))
+  val padH = 6.dp.toPx()
+  val padV = 3.dp.toPx()
+  val w = lineW + padH * 2f
+  val h = layout.height + padV * 2f
+  val left = (center.x - w / 2f).coerceIn(0f, max(0f, size.width - w))
+  val top = (center.y - h / 2f).coerceIn(0f, max(0f, size.height - h))
+  drawRoundRect(color = bgColor, topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
+  drawContext.canvas.nativeCanvas.apply {
+    save()
+    translate(left + padH + (lineW - layout.width) / 2f, top + padV)
+    layout.draw(this)
+    restore()
   }
 }
 
