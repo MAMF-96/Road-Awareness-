@@ -27,9 +27,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.BranchStatus
 import com.example.data.model.FeatureType
 import com.example.data.model.LocalPoint
@@ -63,6 +65,7 @@ fun RoadSchematicCanvas(
 ) {
   val roadColors = LocalRoadColors.current
   val nameOrder = LocalNameOrder.current
+  val unnamedText = stringResource(R.string.unnamed_branch)
   val pinColor = feature?.let { RoadColors.pinColorForIndex(it.index) } ?: RoadColors.Primary
   val density = LocalDensity.current
   val text = remember(density) { SchematicTextCache(density) }
@@ -583,27 +586,22 @@ fun RoadSchematicCanvas(
       val wrapPx = min(size.width * 0.66f, 200.dp.toPx()).toInt().coerceAtLeast(1)
       val badgeR = text.badgeRadius(feature.index.toString(), this)
       fun pts(list: List<Offset>) = list.map { SchematicLabelLayout.Pt(it.x, it.y) }
-      val named =
-        branchCanvasPts.mapNotNull { (b, cpts) ->
-          val name = StreetLabelPlanner.mapLabelName(b.name, nameOrder) ?: return@mapNotNull null
-          val layout = text.chipLayout(name, wrapPx)
+      // Unnamed streets get an "Unnamed street" chip too, one per way (not merged by name).
+      val specs =
+        branchCanvasPts.map { (b, cpts) ->
+          val name = StreetLabelPlanner.mapLabelName(b.name, nameOrder)
+          val shown = name ?: unnamedText
+          val layout = text.chipLayout(shown, wrapPx)
           var lineW = 0f
           for (i in 0 until layout.lineCount) lineW = max(lineW, layout.getLineWidth(i))
+          val key = if (name != null) "n:" + name.trim().lowercase() else "w:${b.wayId}"
           ChipSpec(
-            SchematicLabelLayout.Request(b.badgeId, "n:" + name.trim().lowercase(), lineW + chipPadH * 2f, layout.height + chipPadV * 2f, pts(cpts)),
-            name,
+            SchematicLabelLayout.Request(b.badgeId, key, lineW + chipPadH * 2f, layout.height + chipPadV * 2f, pts(cpts)),
+            shown,
             layout,
             lineW,
             b.status,
           )
-        }
-      // shortcut: unnamed branches get "1A" badges only when no street on this feature has a name.
-      val specs =
-        named.ifEmpty {
-          branchCanvasPts.map { (b, cpts) ->
-            val r = text.badgeRadius(b.badgeId, this)
-            ChipSpec(SchematicLabelLayout.Request(b.badgeId, "w:${b.wayId}", r * 2f, r * 2f, pts(cpts)), b.badgeId, null, 0f, b.status)
-          }
         }.ifEmpty {
           // Plain feature (bridge, barrier, ...): its ladder number, kept off the main road.
           listOf(

@@ -232,8 +232,10 @@ fun resolveDisplayLines(
 
   return when (nameOrder) {
     NameOrder.ARABIC_FIRST -> {
-      val first = arLine ?: enLine
-      val second = if (arLine != null) dedupedSecond(first, enLine) else null
+      // No Arabic name: the common local name (OSM `name`, e.g. 中央通り) before English.
+      val localLine = if (arLine == null) name.localPrimary?.takeIf { it.isNotBlank() }?.let(::decorateLine) else null
+      val first = arLine ?: localLine ?: enLine
+      val second = if (arLine != null || localLine != null) dedupedSecond(first, enLine) else null
       first to second
     }
     NameOrder.ENGLISH_FIRST -> {

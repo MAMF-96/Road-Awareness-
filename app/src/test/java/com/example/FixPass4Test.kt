@@ -292,6 +292,15 @@ class FixPass4Test {
   }
 
   @Test
+  fun mapLabelName_arabicFirstFallsBackToLocalNameThenEnglish() {
+    val chuo = BilingualName(arabic = null, english = "Chuo-dori", ref = null, localPrimary = "中央通り")
+    assertEquals("中央通り", StreetLabelPlanner.mapLabelName(chuo, com.example.data.model.NameOrder.ARABIC_FIRST))
+    assertEquals("Chuo-dori", StreetLabelPlanner.mapLabelName(chuo, com.example.data.model.NameOrder.ENGLISH_FIRST))
+    val enOnly = BilingualName(arabic = null, english = "Main Street", ref = null)
+    assertEquals("Main Street", StreetLabelPlanner.mapLabelName(enOnly, com.example.data.model.NameOrder.ARABIC_FIRST))
+  }
+
+  @Test
   fun mapLabelName_slowRoadPlaceholderIsUnnamed() {
     val slow = BilingualName(arabic = "طريق بطيء", english = "Slow road", ref = null)
     assertEquals(null, StreetLabelPlanner.mapLabelName(slow, com.example.data.model.NameOrder.ENGLISH_FIRST))

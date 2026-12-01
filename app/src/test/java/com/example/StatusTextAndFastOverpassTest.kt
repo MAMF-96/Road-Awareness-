@@ -243,8 +243,7 @@ class StatusTextAndFastOverpassTest {
         isDataStaleOver10s = true,
         roadDataFailedStage = "MVT decode",
         lastConfirmedRoadName = BilingualName(null, "Chuo-dori", null, localPrimary = "中央通り", secondaryLocal = "Chuo-dori"),
-        // Default is ARABIC_FIRST since 50cabd5, which shows only the English line for a name without Arabic;
-        // AUTO keeps the local-script line this test checks.
+        // AUTO and ARABIC_FIRST (the default) both lead with the local-script line for a name without Arabic.
         settings = UserSettings(nameOrder = NameOrder.AUTO),
       )
 

@@ -1854,6 +1854,7 @@ private fun syncHudLayers(
       val name = StreetLabelPlanner.mapLabelName(spec.name, uiState.settings.nameOrder)
       // A slow road with no real name is not a street to look for: keep it off the map.
       if (spec.isSlowLane && name == null) return@forEach
+      val label = name ?: context.getString(com.example.R.string.unnamed_branch)
       val side = spec.side
       // Keep the badge where it was unless the junction really moved (re-analysis jitter).
       val anchorKey = "${side.name}|${name.orEmpty()}"
@@ -1897,13 +1898,12 @@ private fun syncHudLayers(
             val plateFg = if (isMapDark) 0xFF0B1220.toInt() else android.graphics.Color.WHITE
             setSpan(android.text.style.BackgroundColorSpan(plateBg), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             setSpan(android.text.style.ForegroundColorSpan(plateFg), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (name != null) append(" ")
+            append(" ")
           }
-          if (name != null) append(name)
+          append(label)
           if (side == RelativeDirection.RIGHT) append(" \u203A")
-          if (name == null && ordinal == null && side != RelativeDirection.LEFT && side != RelativeDirection.RIGHT) append("\u2022")
         }
-      val textKey = "${side.name}|${ordinal.orEmpty()}|${name.orEmpty()}"
+      val textKey = "${side.name}|${ordinal.orEmpty()}|$label"
       // Can I enter? Blocked / one-way against = red; how it is reached goes on a second line.
       val blocked = spec.status == com.example.data.model.BranchStatus.BLOCKED
       val accessNote =

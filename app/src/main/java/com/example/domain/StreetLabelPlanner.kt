@@ -45,7 +45,7 @@ object StreetLabelPlanner {
 
   /**
    * One short line for a map label in the chosen language (no bidi control characters: MapLibre
-   * shapes Arabic itself). Null for unnamed streets so the map shows only a side arrow.
+   * shapes Arabic itself). Null for unnamed streets: callers show the localized "Unnamed street".
    */
   fun mapLabelName(name: BilingualName?, nameOrder: com.example.data.model.NameOrder): String? {
     if (name == null) return null
@@ -56,7 +56,7 @@ object StreetLabelPlanner {
     val ref = clean(name.ref)
     val picked =
       when (nameOrder) {
-        com.example.data.model.NameOrder.ARABIC_FIRST -> ar ?: en
+        com.example.data.model.NameOrder.ARABIC_FIRST -> ar ?: clean(name.localPrimary) ?: en
         com.example.data.model.NameOrder.ENGLISH_FIRST -> en ?: ar
         com.example.data.model.NameOrder.AUTO ->
           if (java.util.Locale.getDefault().language == "ar") ar ?: en else en ?: ar

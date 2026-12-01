@@ -305,6 +305,13 @@ class FullFixPassTest {
     assertTrue(enFirst.first!!.contains("Ring Road"))
     assertTrue(enFirst.second!!.contains("الطريق الدائري"))
 
+    // Arabic first, no Arabic name: the common local name leads, English second; English first unchanged.
+    val chuo = BilingualName(arabic = null, english = "Chuo-dori", ref = null, localPrimary = "中央通り")
+    assertEquals("中央通り" to "Chuo-dori", resolveDisplayLines(chuo, NameOrder.ARABIC_FIRST))
+    assertEquals("Chuo-dori" to null, resolveDisplayLines(chuo, NameOrder.ENGLISH_FIRST))
+    val enOnly = BilingualName(arabic = null, english = "Main Street", ref = null)
+    assertEquals("Main Street" to null, resolveDisplayLines(enOnly, NameOrder.ARABIC_FIRST))
+
     assertTrue(LadderTextSize.EXTRA_LARGE.primarySp > LadderTextSize.LARGE.primarySp)
     assertTrue(LadderTextSize.LARGE.primarySp > LadderTextSize.NORMAL.primarySp)
 
