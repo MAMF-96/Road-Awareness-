@@ -404,7 +404,13 @@ private fun MapLibreHudViewInternal(
       }
 
       map.addOnMapClickListener { latLng ->
+        if (isMapDestroyed || mapView.isDestroyed || map.style?.isFullyLoaded != true) {
+          return@addOnMapClickListener false
+        }
         val screenPt = map.projection.toScreenLocation(latLng)
+        if (!screenPt.x.isFinite() || !screenPt.y.isFinite()) {
+          return@addOnMapClickListener false
+        }
         // 1) Feature pins & off-road R1..R3 pins always have top click priority
         val tappedFeaturePin =
           map.queryRenderedFeatures(screenPt, LYR_PINS).firstOrNull()
@@ -848,9 +854,13 @@ private fun MapLibreHudViewInternal(
 
     if (!pose.shouldEmitCameraUpdate) return@LaunchedEffect
 
+    val safeLat = if (effectivePoint.lat.isFinite()) GeoMath.clampMercatorLat(effectivePoint.lat) else return@LaunchedEffect
+    val safeLon = if (effectivePoint.lon.isFinite()) GeoMath.normalizeLon(effectivePoint.lon) else return@LaunchedEffect
+    if (!pose.bearingDeg.isFinite() || !pose.zoom.isFinite() || !pose.tiltDeg.isFinite()) return@LaunchedEffect
+
     val cam =
       CameraPosition.Builder()
-        .target(LatLng(effectivePoint.lat, effectivePoint.lon))
+        .target(LatLng(safeLat, safeLon))
         .bearing(pose.bearingDeg)
         .zoom(pose.zoom)
         .tilt(pose.tiltDeg.coerceIn(0.0, MAX_MAPLIBRE_TILT))
@@ -1051,6 +1061,7 @@ private fun setupHudLayers(style: Style) {
   ensureSource(SRC_ROUTE)
   ensureSource(SRC_LANDMARKS)
   ensureSource(SRC_PINS)
+  ensureSource(SRC_STREET_LABELS)
 
   if (style.getLayer(LYR_DEBUG_EDGES) == null) {
     style.addLayer(
@@ -1311,8 +1322,8 @@ private fun setupHudLayers(style: Style) {
   }
 
   // Street names drawn by MapLibre itself (replace 1A/2 pins): placed on the render thread,
-  // glued to the map, with built-in collision fade. No Compose overlay, no per-frame projection.
-  if (style.getSource(SRC_STREET_LABELS) == null) style.addSource(GeoJsonSource(SRC_STREET_LABELS))
+  // glued to the map, with built-in collision fade. Ordered nearest-first in FeatureCollection
+  // without symbolSortKey to avoid MapLibre Worker thread expression layout aborts.
   if (style.getLayer(LYR_STREET_LABELS) == null) {
     // Street-name badges (bitmap, like the landmark pins): Android shapes Arabic correctly and the
     // badge reads on both light and dark maps. MapLibre still does collision with fade.
@@ -1325,10 +1336,42 @@ private fun setupHudLayers(style: Style) {
         PropertyFactory.iconAllowOverlap(false),
         PropertyFactory.iconIgnorePlacement(false),
         PropertyFactory.iconPadding(2f),
-        PropertyFactory.symbolSortKey(Expression.get("sort")),
       ),
     )
   }
+}
+
+private class HudSyncCache {
+  var lastThemeLayerKey: Any? = null
+  var lastUserLayerModeKey: Any? = null
+  var lastUserGeoKey: Any? = null
+  var lastConeGeoKey: Any? = null
+  var lastUncertainKey: Any? = null
+  var lastStubsKey: Any? = null
+  var lastJunctionDotsKey: Any? = null
+  var lastPinsKey: Any? = null
+  var lastStreetLabelsKey: Any? = null
+  var lastSavedStreetsKey: Any? = null
+  var lastSavedPinsKey: Any? = null
+  var lastFoundRoadKey: Any? = null
+  var lastFoundPinKey: Any? = null
+  var lastRouteKey: Any? = null
+  var lastDebugEdgesKey: Any? = null
+  var lastLandmarksKey: Any? = null
+  val registeredStreetBadges = LinkedHashSet<String>()
+  var previousStreetBadges: Set<String> = emptySet()
+}
+
+private val hudSyncCaches = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Style, HudSyncCache>())
+
+private fun safePoint(pt: GeoPoint): Point? {
+  if (!pt.lat.isFinite() || !pt.lon.isFinite()) return null
+  return Point.fromLngLat(GeoMath.normalizeLon(pt.lon), GeoMath.clampMercatorLat(pt.lat))
+}
+
+private fun safeLinePoints(pts: List<GeoPoint>): List<Point>? {
+  val mapped = pts.mapNotNull(::safePoint)
+  return if (mapped.size >= 2) mapped else null
 }
 
 private fun syncHudLayers(
@@ -1341,22 +1384,28 @@ private fun syncHudLayers(
   chasePose: ChaseCameraPose? = null,
 ) {
   if (!style.isFullyLoaded) return
-  val lightVis = if (isMapDark) Property.NONE else Property.VISIBLE
-  style.getLayer(LYR_STUBS_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
-  style.getLayer(LYR_JUNCTION_DOT)?.setProperties(PropertyFactory.visibility(lightVis))
-  style.getLayer(LYR_ROUTE_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
-  style.getLayer(LYR_SAVED_STREETS_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
-  style.getLayer(LYR_FOUND_ROAD_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
-  style.getLayer(LYR_USER_HALO)?.setProperties(
-    PropertyFactory.circleRadius(if (isMapDark) 12f else 10.5f),
-    PropertyFactory.circleStrokeWidth(if (isMapDark) 0f else 1.0f),
-    PropertyFactory.circleStrokeColor(android.graphics.Color.argb(46, 11, 18, 32)),
-  )
-
+  val cache = synchronized(hudSyncCaches) { hudSyncCaches.getOrPut(style) { HudSyncCache() } }
   val hideBuildings = uiState.settings.performanceModeEnabled || uiState.isEffectiveLowQuality
-  val buildingVis = if (hideBuildings) Property.NONE else Property.VISIBLE
-  style.layers.filterIsInstance<FillExtrusionLayer>().forEach { layer ->
-    layer.setProperties(PropertyFactory.visibility(buildingVis))
+  val themeLayerKey = Triple(isMapDark, hideBuildings, uiState.isOverviewMode)
+  if (cache.lastThemeLayerKey != themeLayerKey) {
+    cache.lastThemeLayerKey = themeLayerKey
+    val lightVis = if (isMapDark) Property.NONE else Property.VISIBLE
+    style.getLayer(LYR_STUBS_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
+    style.getLayer(LYR_JUNCTION_DOT)?.setProperties(PropertyFactory.visibility(lightVis))
+    style.getLayer(LYR_ROUTE_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
+    style.getLayer(LYR_SAVED_STREETS_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
+    style.getLayer(LYR_FOUND_ROAD_CASING)?.setProperties(PropertyFactory.visibility(lightVis))
+    style.getLayer(LYR_USER_HALO)?.setProperties(
+      PropertyFactory.circleRadius(if (isMapDark) 12f else 10.5f),
+      PropertyFactory.circleStrokeWidth(if (isMapDark) 0f else 1.0f),
+      PropertyFactory.circleStrokeColor(android.graphics.Color.argb(46, 11, 18, 32)),
+    )
+    val buildingVis = if (hideBuildings) Property.NONE else Property.VISIBLE
+    style.layers.filterIsInstance<FillExtrusionLayer>().forEach { layer ->
+      layer.setProperties(PropertyFactory.visibility(buildingVis))
+    }
+    val landmarkLayer = style.getLayer(LYR_LANDMARKS) as? SymbolLayer
+    landmarkLayer?.minZoom = if (uiState.isOverviewMode) 0f else 14.2f
   }
 
   val chaseActive = uiState.settings.chaseCameraEnabled
@@ -1364,68 +1413,107 @@ private fun syncHudLayers(
   // 1) User dot / chase chevron, mock lock badge & heading cone
   val loc = uiState.location
   val renderPoint = uiState.displayLocationPoint ?: loc?.point
-  val renderHeading = uiState.displayHeadingDeg ?: loc?.headingDeg
-  if (renderPoint != null && renderHeading != null) {
-    val pt = Point.fromLngLat(renderPoint.lon, renderPoint.lat)
-    val userFeature =
-      Feature.fromGeometry(pt).apply {
-        addNumberProperty("bearing", renderHeading)
-      }
-    style.getSourceAs<GeoJsonSource>(SRC_USER)?.setGeoJson(userFeature)
+  val renderHeading = (uiState.displayHeadingDeg ?: loc?.headingDeg)?.takeIf { it.isFinite() }
+  val pt = renderPoint?.let(::safePoint)
+  val hasValidUser = pt != null && renderPoint != null && renderHeading != null
+  val mockBadgeOn = BuildConfig.DEBUG && uiState.isMockModeActive
 
-    if (chaseActive) {
-      if (style.getImage(IMG_USER_CHEVRON) == null) {
-        style.addImage(IMG_USER_CHEVRON, createUserChevronBitmap(context))
+  val userModeKey = Triple(hasValidUser, chaseActive, mockBadgeOn)
+  if (cache.lastUserLayerModeKey != userModeKey) {
+    cache.lastUserLayerModeKey = userModeKey
+    if (hasValidUser) {
+      if (chaseActive) {
+        if (style.getImage(IMG_USER_CHEVRON) == null) {
+          style.addImage(IMG_USER_CHEVRON, createUserChevronBitmap(context))
+        }
+        style.getLayer(LYR_USER_CHEVRON)?.setProperties(PropertyFactory.visibility(Property.VISIBLE))
+        style.getLayer(LYR_USER_HALO)?.setProperties(PropertyFactory.visibility(Property.NONE))
+        style.getLayer(LYR_USER_DOT)?.setProperties(PropertyFactory.visibility(Property.NONE))
+      } else {
+        style.getLayer(LYR_USER_CHEVRON)?.setProperties(PropertyFactory.visibility(Property.NONE))
+        style.getLayer(LYR_USER_HALO)?.setProperties(PropertyFactory.visibility(Property.VISIBLE))
+        style.getLayer(LYR_USER_DOT)?.setProperties(PropertyFactory.visibility(Property.VISIBLE))
       }
-      style.getLayer(LYR_USER_CHEVRON)?.setProperties(PropertyFactory.visibility(Property.VISIBLE))
-      style.getLayer(LYR_USER_HALO)?.setProperties(PropertyFactory.visibility(Property.NONE))
-      style.getLayer(LYR_USER_DOT)?.setProperties(PropertyFactory.visibility(Property.NONE))
+      style.getLayer(LYR_USER_MOCK_BADGE)?.setProperties(
+        PropertyFactory.visibility(
+          if (mockBadgeOn) {
+            if (style.getImage(IMG_MOCK_LOCK) == null) {
+              style.addImage(IMG_MOCK_LOCK, createMockLockBadgeBitmap(context))
+            }
+            Property.VISIBLE
+          } else {
+            Property.NONE
+          },
+        ),
+      )
     } else {
       style.getLayer(LYR_USER_CHEVRON)?.setProperties(PropertyFactory.visibility(Property.NONE))
-      style.getLayer(LYR_USER_HALO)?.setProperties(PropertyFactory.visibility(Property.VISIBLE))
-      style.getLayer(LYR_USER_DOT)?.setProperties(PropertyFactory.visibility(Property.VISIBLE))
-    }
-
-    if (BuildConfig.DEBUG && uiState.isMockModeActive) {
-      if (style.getImage(IMG_MOCK_LOCK) == null) {
-        style.addImage(IMG_MOCK_LOCK, createMockLockBadgeBitmap(context))
-      }
-      style.getLayer(LYR_USER_MOCK_BADGE)?.setProperties(PropertyFactory.visibility(Property.VISIBLE))
-    } else {
       style.getLayer(LYR_USER_MOCK_BADGE)?.setProperties(PropertyFactory.visibility(Property.NONE))
+    }
+  }
+
+  if (hasValidUser && pt != null && renderPoint != null && renderHeading != null) {
+    val userGeoKey = listOf(pt.latitude(), pt.longitude(), renderHeading)
+    if (cache.lastUserGeoKey != userGeoKey) {
+      cache.lastUserGeoKey = userGeoKey
+      val userFeature =
+        Feature.fromGeometry(pt).apply {
+          addNumberProperty("bearing", renderHeading)
+        }
+      style.getSourceAs<GeoJsonSource>(SRC_USER)?.setGeoJson(userFeature)
     }
 
     val coneDist =
-      chasePose?.headingConeMeters
-        ?: ((if (uiState.travelMode == TravelMode.DRIVING) 85.0 else 38.0) * 0.6)
-    val conePts = mutableListOf(pt)
-    for (offset in -28..28 step 7) {
-      val edge = GeoMath.offsetPoint(renderPoint, (renderHeading + offset + 360.0) % 360.0, coneDist)
-      conePts += Point.fromLngLat(edge.lon, edge.lat)
+      (chasePose?.headingConeMeters ?: ((if (uiState.travelMode == TravelMode.DRIVING) 85.0 else 38.0) * 0.6))
+        .takeIf { it.isFinite() && it > 0.0 } ?: 38.0
+    val coneGeoKey = listOf(pt.latitude(), pt.longitude(), renderHeading, coneDist)
+    if (cache.lastConeGeoKey != coneGeoKey) {
+      cache.lastConeGeoKey = coneGeoKey
+      val conePts = mutableListOf(pt)
+      for (offset in -28..28 step 7) {
+        val edge = GeoMath.offsetPoint(renderPoint, (renderHeading + offset + 360.0) % 360.0, coneDist)
+        safePoint(edge)?.let { conePts += it }
+      }
+      if (conePts.size >= 3) {
+        conePts += pt
+        style.getSourceAs<GeoJsonSource>(SRC_CONE)
+          ?.setGeoJson(Feature.fromGeometry(Polygon.fromLngLats(listOf(conePts))))
+      } else {
+        style.getSourceAs<GeoJsonSource>(SRC_CONE)
+          ?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+      }
     }
-    conePts += pt
-    style.getSourceAs<GeoJsonSource>(SRC_CONE)
-      ?.setGeoJson(Feature.fromGeometry(Polygon.fromLngLats(listOf(conePts))))
   } else {
-    style.getSourceAs<GeoJsonSource>(SRC_USER)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
-    style.getSourceAs<GeoJsonSource>(SRC_CONE)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
-    style.getLayer(LYR_USER_CHEVRON)?.setProperties(PropertyFactory.visibility(Property.NONE))
-    style.getLayer(LYR_USER_MOCK_BADGE)?.setProperties(PropertyFactory.visibility(Property.NONE))
+    if (cache.lastUserGeoKey != null) {
+      cache.lastUserGeoKey = null
+      style.getSourceAs<GeoJsonSource>(SRC_USER)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+    }
+    if (cache.lastConeGeoKey != null) {
+      cache.lastConeGeoKey = null
+      style.getSourceAs<GeoJsonSource>(SRC_CONE)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+    }
   }
 
   // 2) Secondary parallel road candidate outline when uncertain
   val secondary = if (uiState.matchResult.isUncertain) uiState.matchResult.secondary else null
-  if (secondary != null && secondary.way.points.size >= 2) {
-    val line = LineString.fromLngLats(secondary.way.points.map { Point.fromLngLat(it.lon, it.lat) })
-    style.getSourceAs<GeoJsonSource>(SRC_UNCERTAIN)?.setGeoJson(Feature.fromGeometry(line))
-  } else {
-    style.getSourceAs<GeoJsonSource>(SRC_UNCERTAIN)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+  val uncertainKey = secondary?.way?.let { it.id to it.points.size }
+  if (cache.lastUncertainKey != uncertainKey) {
+    cache.lastUncertainKey = uncertainKey
+    val pts = secondary?.way?.points?.let(::safeLinePoints)
+    if (pts != null) {
+      style.getSourceAs<GeoJsonSource>(SRC_UNCERTAIN)?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(pts)))
+    } else {
+      style.getSourceAs<GeoJsonSource>(SRC_UNCERTAIN)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+    }
   }
 
   val offRoad = uiState.offRoadState
   val stubFeatures = mutableListOf<Feature>()
+  val stubKeyItems = mutableListOf<Any>()
   val junctionDotFeatures = mutableListOf<Feature>()
+  val junctionDotKeyItems = mutableListOf<Any>()
   val pinFeatures = mutableListOf<Feature>()
+  val pinKeyItems = mutableListOf<Any>()
 
   val themeKey = if (isMapDark) "d" else "l"
   // Street names on the map replace the numbered pins (Settings > Street display: not "Ladder").
@@ -1442,7 +1530,7 @@ private fun syncHudLayers(
       val clampZoom = chasePose?.zoom ?: if (uiState.travelMode == TravelMode.DRIVING) 16.3 else 17.8
       val liveMetersPerDp =
         runCatching {
-          map?.projection?.getMetersPerPixelAtLatitude(renderPoint.lat)?.let { mPerPx ->
+          map?.projection?.getMetersPerPixelAtLatitude(GeoMath.clampMercatorLat(renderPoint.lat))?.let { mPerPx ->
             (mPerPx * context.resources.displayMetrics.density).takeIf { it.isFinite() && it > 0.0 }
           }
         }.getOrNull()
@@ -1461,20 +1549,26 @@ private fun syncHudLayers(
       val colorInt = RoadColors.pinColorForIndex(idx + 1).toArgb()
       val hexColor = String.format("#%06X", 0xFFFFFF and colorInt)
       val clampedStub = ChaseCameraSmoother.clampPolylineByMeters(cand.stubWorldPoints, stubClampMeters)
-      if (clampedStub.size >= 2) {
-        val line = LineString.fromLngLats(clampedStub.map { Point.fromLngLat(it.lon, it.lat) })
+      val stubPts = safeLinePoints(clampedStub)
+      if (stubPts != null) {
+        val line = LineString.fromLngLats(stubPts)
         val sf = Feature.fromGeometry(line)
         sf.addStringProperty("color", hexColor)
         stubFeatures += sf
+        java.util.Collections.addAll(stubKeyItems, hexColor, stubPts.first().latitude(), stubPts.first().longitude(), stubPts.last().latitude(), stubPts.last().longitude(), stubPts.size)
       }
-      val iconId = "pin_${cand.badgeId}_${colorInt}_$themeKey"
-      if (style.getImage(iconId) == null) {
-        style.addImage(iconId, createPinBitmap(context, cand.badgeId, colorInt, isMapDark))
+      val pinPt = safePoint(cand.closestPoint)
+      if (pinPt != null) {
+        val iconId = "pin_${cand.badgeId}_${colorInt}_$themeKey"
+        if (style.getImage(iconId) == null) {
+          style.addImage(iconId, createPinBitmap(context, cand.badgeId, colorInt, isMapDark))
+        }
+        val pf = Feature.fromGeometry(pinPt)
+        pf.addStringProperty("iconId", iconId)
+        pf.addNumberProperty("offroadWayId", cand.candidate.way.id)
+        pinFeatures += pf
+        java.util.Collections.addAll(pinKeyItems, iconId, cand.candidate.way.id, pinPt.latitude(), pinPt.longitude())
       }
-      val pf = Feature.fromGeometry(Point.fromLngLat(cand.closestPoint.lon, cand.closestPoint.lat))
-      pf.addStringProperty("iconId", iconId)
-      pf.addNumberProperty("offroadWayId", cand.candidate.way.id)
-      pinFeatures += pf
     }
   } else {
     val selected = uiState.selectedFeature
@@ -1488,28 +1582,35 @@ private fun syncHudLayers(
           selType == FeatureType.WINDING_ROAD
       if (isCurveSel) {
         val clampedCurve = ChaseCameraSmoother.clampPolylineByMeters(selected.outgoingMainWorldPoints, stubClampMeters)
-        if (clampedCurve.size >= 2) {
-          val line = LineString.fromLngLats(clampedCurve.map { Point.fromLngLat(it.lon, it.lat) })
+        val curvePts = safeLinePoints(clampedCurve)
+        if (curvePts != null) {
+          val line = LineString.fromLngLats(curvePts)
           val feat = Feature.fromGeometry(line)
           feat.addStringProperty("color", hexColor)
           feat.addNumberProperty("width", 3.2f)
           feat.addNumberProperty("casingWidth", 6.0f)
           stubFeatures += feat
+          java.util.Collections.addAll(stubKeyItems, hexColor, 3.2f, curvePts.first().latitude(), curvePts.last().longitude(), curvePts.size)
         }
       } else {
         selected.branches.forEach { branch ->
           val clampedBranch = ChaseCameraSmoother.clampPolylineByMeters(branch.worldPoints, stubClampMeters)
-          if (clampedBranch.size >= 2) {
-            val line = LineString.fromLngLats(clampedBranch.map { Point.fromLngLat(it.lon, it.lat) })
+          val brPts = safeLinePoints(clampedBranch)
+          if (brPts != null) {
+            val line = LineString.fromLngLats(brPts)
             val feat = Feature.fromGeometry(line)
             feat.addStringProperty("color", hexColor)
             stubFeatures += feat
+            java.util.Collections.addAll(stubKeyItems, hexColor, brPts.first().latitude(), brPts.last().longitude(), brPts.size)
           }
         }
         if (selected.branches.isNotEmpty()) {
-          val jf = Feature.fromGeometry(Point.fromLngLat(selected.anchor.lon, selected.anchor.lat))
-          jf.addStringProperty("color", hexColor)
-          junctionDotFeatures += jf
+          safePoint(selected.anchor)?.let { jPt ->
+            val jf = Feature.fromGeometry(jPt)
+            jf.addStringProperty("color", hexColor)
+            junctionDotFeatures += jf
+            java.util.Collections.addAll(junctionDotKeyItems, hexColor, jPt.latitude(), jPt.longitude())
+          }
         }
       }
     }
@@ -1543,39 +1644,46 @@ private fun syncHudLayers(
           }
         visibleBranches.forEach { branch ->
           val pinLoc = branch.departurePoint ?: branch.worldPoints.firstOrNull() ?: feat.anchor
+          val pinPt = safePoint(pinLoc) ?: return@forEach
           val iconId = "pin_${branch.badgeId}_${colorInt}_$themeKey"
           if (style.getImage(iconId) == null) {
             style.addImage(iconId, createPinBitmap(context, branch.badgeId, colorInt, isMapDark))
           }
-          val f = Feature.fromGeometry(Point.fromLngLat(pinLoc.lon, pinLoc.lat))
+          val f = Feature.fromGeometry(pinPt)
           f.addStringProperty("iconId", iconId)
           f.addNumberProperty("featureIndex", feat.index)
           pinFeatures += f
+          java.util.Collections.addAll(pinKeyItems, iconId, feat.index, pinPt.latitude(), pinPt.longitude())
         }
         val overflowCount = sortedBranches.size - visibleBranches.size
         if (limitPins && overflowCount > 0 && visibleBranches.isNotEmpty()) {
           val overflowLabel = "+$overflowCount"
           val basePt = visibleBranches.lastOrNull()?.departurePoint ?: feat.anchor
           val overflowPt = GeoMath.offsetPoint(basePt, uiState.location?.headingDeg ?: 0.0, 14.0)
-          val iconId = "pin_ovf_${overflowCount}_${colorInt}_$themeKey"
-          if (style.getImage(iconId) == null) {
-            style.addImage(iconId, createPinBitmap(context, overflowLabel, colorInt, isMapDark))
+          safePoint(overflowPt)?.let { ovPt ->
+            val iconId = "pin_ovf_${overflowCount}_${colorInt}_$themeKey"
+            if (style.getImage(iconId) == null) {
+              style.addImage(iconId, createPinBitmap(context, overflowLabel, colorInt, isMapDark))
+            }
+            val of = Feature.fromGeometry(ovPt)
+            of.addStringProperty("iconId", iconId)
+            of.addNumberProperty("featureIndex", feat.index)
+            pinFeatures += of
+            java.util.Collections.addAll(pinKeyItems, iconId, feat.index, ovPt.latitude(), ovPt.longitude())
           }
-          val of = Feature.fromGeometry(Point.fromLngLat(overflowPt.lon, overflowPt.lat))
-          of.addStringProperty("iconId", iconId)
-          of.addNumberProperty("featureIndex", feat.index)
-          pinFeatures += of
         }
       } else if (featWithinHorizon) {
+        val pinPt = safePoint(feat.anchor) ?: return@forEach
         val label = "${feat.index}"
         val iconId = "pin_${label}_${colorInt}_$themeKey"
         if (style.getImage(iconId) == null) {
           style.addImage(iconId, createPinBitmap(context, label, colorInt, isMapDark))
         }
-        val f = Feature.fromGeometry(Point.fromLngLat(feat.anchor.lon, feat.anchor.lat))
+        val f = Feature.fromGeometry(pinPt)
         f.addStringProperty("iconId", iconId)
         f.addNumberProperty("featureIndex", feat.index)
         pinFeatures += f
+        java.util.Collections.addAll(pinKeyItems, iconId, feat.index, pinPt.latitude(), pinPt.longitude())
       }
     }
   }
@@ -1592,6 +1700,7 @@ private fun syncHudLayers(
           renderPoint == null ||
           GeoMath.haversineMeters(renderPoint, e.anchor) <= maxPinDistanceMeters
       if (!within) return@forEach
+      val ePt = safePoint(e.anchor) ?: return@forEach
       val label =
         when (e.passBySide) {
           RelativeDirection.LEFT -> "\u2039"
@@ -1602,12 +1711,16 @@ private fun syncHudLayers(
       if (style.getImage(iconId) == null) {
         style.addImage(iconId, createPinBitmap(context, label, neutralColor, isMapDark))
       }
-      val f = Feature.fromGeometry(Point.fromLngLat(e.anchor.lon, e.anchor.lat))
+      val f = Feature.fromGeometry(ePt)
       f.addStringProperty("iconId", iconId)
       pinFeatures += f
+      java.util.Collections.addAll(pinKeyItems, iconId, ePt.latitude(), ePt.longitude())
     }
   }
+
   val streetLabelFeatures = mutableListOf<Feature>()
+  val streetLabelKeyItems = mutableListOf<Any?>()
+  val currentStreetBadges = LinkedHashSet<String>()
   if (labelsMode && !(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
     // Fixed horizon (not speed-based); the camera pin range limits what is actually on screen.
     val horizon = uiState.settings.horizonDistanceMeters
@@ -1623,6 +1736,7 @@ private fun syncHudLayers(
     StreetLabelTelemetry.hidden = 0
     StreetLabelTelemetry.collisions = 0
     specs.forEachIndexed { rank, spec ->
+      val anchorPt = safePoint(spec.anchor) ?: return@forEachIndexed
       val name = StreetLabelPlanner.mapLabelName(spec.name, uiState.settings.nameOrder)
       // A slow road with no real name is not a street to look for: keep it off the map.
       if (spec.isSlowLane && name == null) return@forEachIndexed
@@ -1666,36 +1780,68 @@ private fun syncHudLayers(
           else -> 0xFF64748B.toInt()
         }
       val iconId = "sl_${text.hashCode()}_${accessNote.hashCode()}_${colorInt}_${if (rank == 0) "b" else "n"}_$themeKey"
+      currentStreetBadges += iconId
       if (style.getImage(iconId) == null) {
-        style.addImage(iconId, createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0, note = accessNote))
+        val bmp = createStreetNameBadgeBitmap(context, text, colorInt, isMapDark, emphasized = rank == 0, note = accessNote)
+        if (bmp.width > 0 && bmp.height > 0) {
+          style.addImage(iconId, bmp)
+          cache.registeredStreetBadges += iconId
+        }
       }
-      val f = Feature.fromGeometry(Point.fromLngLat(spec.anchor.lon, spec.anchor.lat))
+      val f = Feature.fromGeometry(anchorPt)
       f.addStringProperty("iconId", iconId)
-      f.addNumberProperty("sort", rank)
       spec.featureIndex?.let { f.addNumberProperty("featureIndex", it) }
       streetLabelFeatures += f
+      java.util.Collections.addAll(streetLabelKeyItems, iconId, spec.featureIndex, anchorPt.latitude(), anchorPt.longitude())
     }
   }
-  style.getSourceAs<GeoJsonSource>(SRC_STREET_LABELS)?.setGeoJson(FeatureCollection.fromFeatures(streetLabelFeatures))
-  style.getSourceAs<GeoJsonSource>(SRC_STUBS)?.setGeoJson(FeatureCollection.fromFeatures(stubFeatures))
-  style.getSourceAs<GeoJsonSource>(SRC_JUNCTION_DOT)?.setGeoJson(FeatureCollection.fromFeatures(junctionDotFeatures))
-  style.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))
+  if (cache.lastStreetLabelsKey != streetLabelKeyItems) {
+    cache.lastStreetLabelsKey = streetLabelKeyItems.toList()
+    style.getSourceAs<GeoJsonSource>(SRC_STREET_LABELS)?.setGeoJson(FeatureCollection.fromFeatures(streetLabelFeatures))
+    if (cache.registeredStreetBadges.size > 48) {
+      val iter = cache.registeredStreetBadges.iterator()
+      while (iter.hasNext() && cache.registeredStreetBadges.size > 24) {
+        val staleId = iter.next()
+        if (staleId !in currentStreetBadges && staleId !in cache.previousStreetBadges) {
+          runCatching { style.removeImage(staleId) }
+          iter.remove()
+        }
+      }
+    }
+    cache.previousStreetBadges = currentStreetBadges
+  }
+  if (cache.lastStubsKey != stubKeyItems) {
+    cache.lastStubsKey = stubKeyItems.toList()
+    style.getSourceAs<GeoJsonSource>(SRC_STUBS)?.setGeoJson(FeatureCollection.fromFeatures(stubFeatures))
+  }
+  if (cache.lastJunctionDotsKey != junctionDotKeyItems) {
+    cache.lastJunctionDotsKey = junctionDotKeyItems.toList()
+    style.getSourceAs<GeoJsonSource>(SRC_JUNCTION_DOT)?.setGeoJson(FeatureCollection.fromFeatures(junctionDotFeatures))
+  }
+  if (cache.lastPinsKey != pinKeyItems) {
+    cache.lastPinsKey = pinKeyItems.toList()
+    style.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))
+  }
 
   // 4) Saved Pins (places: #7B3FE4 drop pin + white-capsule AR/EN label; streets: #7B3FE4 line + line label or centroid pin fallback)
   val savedPinFeatures = mutableListOf<Feature>()
+  val savedPinKeyItems = mutableListOf<Any>()
   val savedStreetFeatures = mutableListOf<Feature>()
+  val savedStreetKeyItems = mutableListOf<Any>()
   val purpleInt = RoadColors.PinPurple.toArgb()
 
   uiState.savedPins.forEach { pin ->
     if (pin.isStreet && pin.streetLines.any { it.size >= 2 }) {
       val streetLabel = pin.mapLabelText(uiState.settings.nameOrder).replace('\n', ' ')
       pin.streetLines.forEach { linePts ->
-        if (linePts.size >= 2) {
-          val line = LineString.fromLngLats(linePts.map { Point.fromLngLat(it.lon, it.lat) })
+        val safePts = safeLinePoints(linePts)
+        if (safePts != null) {
+          val line = LineString.fromLngLats(safePts)
           val lf = Feature.fromGeometry(line)
           lf.addNumberProperty("savedPinId", pin.id)
           lf.addStringProperty("label", streetLabel)
           savedStreetFeatures += lf
+          java.util.Collections.addAll(savedStreetKeyItems, pin.id, streetLabel, safePts.size, safePts.first().latitude(), safePts.last().longitude())
         }
       }
     } else {
@@ -1706,104 +1852,128 @@ private fun syncHudLayers(
           pin.id == uiState.selectedPinId ||
           GeoMath.haversineMeters(renderPoint, pin.point) <= maxPinDistanceMeters
       if (!keepSavedPin) return@forEach
+      val pinPt = safePoint(pin.point) ?: return@forEach
       val labelText = pin.mapLabelText(uiState.settings.nameOrder)
       val iconId = "saved_pin_${pin.id}_${labelText.hashCode()}_$themeKey"
       if (style.getImage(iconId) == null) {
         style.addImage(iconId, createSavedPinWithCapsuleBitmap(context, labelText, purpleInt, isMapDark))
       }
-      val pf = Feature.fromGeometry(Point.fromLngLat(pin.point.lon, pin.point.lat))
+      val pf = Feature.fromGeometry(pinPt)
       pf.addNumberProperty("savedPinId", pin.id)
       pf.addStringProperty("iconId", iconId)
       savedPinFeatures += pf
+      java.util.Collections.addAll(savedPinKeyItems, pin.id, iconId, pinPt.latitude(), pinPt.longitude())
     }
   }
 
-  style.getSourceAs<GeoJsonSource>(SRC_SAVED_STREETS)
-    ?.setGeoJson(FeatureCollection.fromFeatures(savedStreetFeatures))
-  style.getSourceAs<GeoJsonSource>(SRC_SAVED_PINS)
-    ?.setGeoJson(FeatureCollection.fromFeatures(savedPinFeatures))
+  if (cache.lastSavedStreetsKey != savedStreetKeyItems) {
+    cache.lastSavedStreetsKey = savedStreetKeyItems.toList()
+    style.getSourceAs<GeoJsonSource>(SRC_SAVED_STREETS)
+      ?.setGeoJson(FeatureCollection.fromFeatures(savedStreetFeatures))
+  }
+  if (cache.lastSavedPinsKey != savedPinKeyItems) {
+    cache.lastSavedPinsKey = savedPinKeyItems.toList()
+    style.getSourceAs<GeoJsonSource>(SRC_SAVED_PINS)
+      ?.setGeoJson(FeatureCollection.fromFeatures(savedPinFeatures))
+  }
 
   // 4b) Active Find-on-my-road highlight in #7B3FE4 (never adds saved pin, never auto-draws route)
   val activeFound = uiState.activeFoundRoad
-  if (activeFound != null) {
-    if (activeFound.polyline.size >= 2) {
-      val line = LineString.fromLngLats(activeFound.polyline.map { Point.fromLngLat(it.lon, it.lat) })
-      style.getSourceAs<GeoJsonSource>(SRC_FOUND_ROAD)?.setGeoJson(Feature.fromGeometry(line))
+  val foundRoadKey = activeFound?.let { Triple(it.id, it.polyline.size, it.entryPoint) }
+  if (cache.lastFoundRoadKey != foundRoadKey) {
+    cache.lastFoundRoadKey = foundRoadKey
+    val foundPts = activeFound?.polyline?.let(::safeLinePoints)
+    if (foundPts != null) {
+      style.getSourceAs<GeoJsonSource>(SRC_FOUND_ROAD)?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(foundPts)))
     } else {
       style.getSourceAs<GeoJsonSource>(SRC_FOUND_ROAD)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
     }
-    val (foundFirst, foundSecond) = resolveDisplayLines(activeFound.name, uiState.settings.nameOrder)
-    val foundTitle =
-      listOfNotNull(foundFirst, foundSecond)
-        .joinToString("\n")
-        .ifBlank { activeFound.name.ref ?: activeFound.placeType }
-    val iconId = "found_pin_${activeFound.id}_${foundTitle.hashCode()}_$themeKey"
-    if (style.getImage(iconId) == null) {
-      style.addImage(iconId, createSavedPinWithCapsuleBitmap(context, foundTitle, purpleInt, isMapDark))
+  }
+  val foundPinKey = activeFound?.let { listOf(it.id, uiState.settings.nameOrder, themeKey, it.entryPoint) }
+  if (cache.lastFoundPinKey != foundPinKey) {
+    cache.lastFoundPinKey = foundPinKey
+    val entryPt = activeFound?.entryPoint?.let(::safePoint)
+    if (activeFound != null && entryPt != null) {
+      val (foundFirst, foundSecond) = resolveDisplayLines(activeFound.name, uiState.settings.nameOrder)
+      val foundTitle =
+        listOfNotNull(foundFirst, foundSecond)
+          .joinToString("\n")
+          .ifBlank { activeFound.name.ref ?: activeFound.placeType }
+      val iconId = "found_pin_${activeFound.id}_${foundTitle.hashCode()}_$themeKey"
+      if (style.getImage(iconId) == null) {
+        style.addImage(iconId, createSavedPinWithCapsuleBitmap(context, foundTitle, purpleInt, isMapDark))
+      }
+      val pf = Feature.fromGeometry(entryPt)
+      pf.addStringProperty("iconId", iconId)
+      style.getSourceAs<GeoJsonSource>(SRC_FOUND_PIN)?.setGeoJson(FeatureCollection.fromFeatures(listOf(pf)))
+    } else {
+      style.getSourceAs<GeoJsonSource>(SRC_FOUND_PIN)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
     }
-    val pf = Feature.fromGeometry(Point.fromLngLat(activeFound.entryPoint.lon, activeFound.entryPoint.lat))
-    pf.addStringProperty("iconId", iconId)
-    style.getSourceAs<GeoJsonSource>(SRC_FOUND_PIN)?.setGeoJson(FeatureCollection.fromFeatures(listOf(pf)))
-  } else {
-    style.getSourceAs<GeoJsonSource>(SRC_FOUND_ROAD)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
-    style.getSourceAs<GeoJsonSource>(SRC_FOUND_PIN)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
   }
 
   // 5) Active route polyline (only when explicitly requested via "Route" button)
   val route =
     if (uiState.activeRoutePinId != null || uiState.isRoutingToFoundRoad) uiState.explicitRoute
     else null
-  if (route != null && route.polyline.size >= 2) {
-    val line = LineString.fromLngLats(route.polyline.map { Point.fromLngLat(it.lon, it.lat) })
-    style.getSourceAs<GeoJsonSource>(SRC_ROUTE)?.setGeoJson(Feature.fromGeometry(line))
-  } else {
-    style.getSourceAs<GeoJsonSource>(SRC_ROUTE)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+  val routeKey = route?.let { listOf(it.polyline.size, it.polyline.firstOrNull(), it.polyline.lastOrNull()) }
+  if (cache.lastRouteKey != routeKey) {
+    cache.lastRouteKey = routeKey
+    val routePts = route?.polyline?.let(::safeLinePoints)
+    if (routePts != null) {
+      style.getSourceAs<GeoJsonSource>(SRC_ROUTE)?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(routePts)))
+    } else {
+      style.getSourceAs<GeoJsonSource>(SRC_ROUTE)?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+    }
   }
 
   // 6) Part C: Developer "Show graph edges on map" overlay (light map: teal/magenta/black; dark map: cyan/magenta/white)
-  val debugEdgeFeatures =
-    if (BuildConfig.DEBUG && uiState.settings.showGraphEdges && uiState.debugGraphEdges.isNotEmpty()) {
-      uiState.debugGraphEdges.mapNotNull { edge ->
-        if (edge.points.size < 2) return@mapNotNull null
-        val hex = debugGraphEdgeColorHex(edge.category, isMapDark)
-        val feat =
-          Feature.fromGeometry(
-            LineString.fromLngLats(edge.points.map { Point.fromLngLat(it.lon, it.lat) }),
-          )
-        feat.addStringProperty("color", hex)
-        feat
+  val showDebugEdges = BuildConfig.DEBUG && uiState.settings.showGraphEdges && uiState.debugGraphEdges.isNotEmpty()
+  val debugEdgesKey = if (showDebugEdges) Pair(isMapDark, uiState.debugGraphEdges) else isMapDark
+  if (cache.lastDebugEdgesKey != debugEdgesKey) {
+    cache.lastDebugEdgesKey = debugEdgesKey
+    val debugEdgeFeatures =
+      if (showDebugEdges) {
+        uiState.debugGraphEdges.mapNotNull { edge ->
+          val edgePts = safeLinePoints(edge.points) ?: return@mapNotNull null
+          val hex = debugGraphEdgeColorHex(edge.category, isMapDark)
+          val feat = Feature.fromGeometry(LineString.fromLngLats(edgePts))
+          feat.addStringProperty("color", hex)
+          feat
+        }
+      } else {
+        emptyList()
       }
-    } else {
-      emptyList()
-    }
-  style.getSourceAs<GeoJsonSource>(SRC_DEBUG_EDGES)
-    ?.setGeoJson(FeatureCollection.fromFeatures(debugEdgeFeatures))
+    style.getSourceAs<GeoJsonSource>(SRC_DEBUG_EDGES)
+      ?.setGeoJson(FeatureCollection.fromFeatures(debugEdgeFeatures))
+  }
 
   // 7) Notable landmarks along the road ahead (zoom >= 14.2 normally, always in Overview)
-  val landmarkLayer = style.getLayer(LYR_LANDMARKS) as? SymbolLayer
-  landmarkLayer?.minZoom = if (uiState.isOverviewMode) 0f else 14.2f
-  val landmarkFeatures =
-    if (uiState.settings.landmarksAheadEnabled && uiState.landmarksAhead.isNotEmpty()) {
-      uiState.landmarksAhead.mapNotNull { lm ->
-        if (maxPinDistanceMeters != null && renderPoint != null &&
-          GeoMath.haversineMeters(renderPoint, lm.point) > maxPinDistanceMeters
-        ) {
-          return@mapNotNull null
-        }
-        val title = lm.name.primaryText ?: return@mapNotNull null
-        val iconId = "lm_${lm.id}_${title.hashCode()}_$themeKey"
-        if (style.getImage(iconId) == null) {
-          style.addImage(iconId, createLandmarkBadgeBitmap(context, title, isMapDark))
-        }
-        Feature.fromGeometry(Point.fromLngLat(lm.point.lon, lm.point.lat)).apply {
-          addStringProperty("iconId", iconId)
-        }
+  val landmarkFeatures = mutableListOf<Feature>()
+  val landmarkKeyItems = mutableListOf<Any>()
+  if (uiState.settings.landmarksAheadEnabled && uiState.landmarksAhead.isNotEmpty()) {
+    uiState.landmarksAhead.forEach { lm ->
+      if (maxPinDistanceMeters != null && renderPoint != null &&
+        GeoMath.haversineMeters(renderPoint, lm.point) > maxPinDistanceMeters
+      ) {
+        return@forEach
       }
-    } else {
-      emptyList()
+      val lmPt = safePoint(lm.point) ?: return@forEach
+      val title = lm.name.primaryText ?: return@forEach
+      val iconId = "lm_${lm.id}_${title.hashCode()}_$themeKey"
+      if (style.getImage(iconId) == null) {
+        style.addImage(iconId, createLandmarkBadgeBitmap(context, title, isMapDark))
+      }
+      landmarkFeatures += Feature.fromGeometry(lmPt).apply {
+        addStringProperty("iconId", iconId)
+      }
+      java.util.Collections.addAll(landmarkKeyItems, iconId, lmPt.latitude(), lmPt.longitude())
     }
-  style.getSourceAs<GeoJsonSource>(SRC_LANDMARKS)
-    ?.setGeoJson(FeatureCollection.fromFeatures(landmarkFeatures))
+  }
+  if (cache.lastLandmarksKey != landmarkKeyItems) {
+    cache.lastLandmarksKey = landmarkKeyItems.toList()
+    style.getSourceAs<GeoJsonSource>(SRC_LANDMARKS)
+      ?.setGeoJson(FeatureCollection.fromFeatures(landmarkFeatures))
+  }
 }
 
 internal fun debugGraphEdgeColorHex(
@@ -2117,9 +2287,9 @@ private fun createStreetNameBadgeBitmap(
   val hPad = 8f * density
   val vPad = 4f * density
   val tail = 7f * density
-  val w = (lineW + hPad * 2f).toInt().coerceAtLeast((26f * density).toInt())
+  val w = (lineW + hPad * 2f).toInt().coerceIn((26f * density).toInt().coerceAtLeast(1), 1024)
   val cardH = layout.height + vPad * 2f
-  val h = (cardH + tail + 2f * density).toInt()
+  val h = (cardH + tail + 2f * density).toInt().coerceIn(1, 1024)
   val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bmp)
   val rect = RectF(1f, 1f, w - 1f, cardH)
