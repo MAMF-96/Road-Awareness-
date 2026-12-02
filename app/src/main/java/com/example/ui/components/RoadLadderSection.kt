@@ -14,7 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.AbsoluteAlignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1036,6 +1036,31 @@ fun WholeRoadSheet(
         modifier = Modifier.fillMaxWidth().padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
+        val minorChip: @Composable (Dp) -> Unit = { minH ->
+          FilterChip(
+            selected = showMinorJunctions,
+            onClick = {
+              TouchTelemetry.recordControlHandled("whole_road_show_minor")
+              onToggleShowMinor(!showMinorJunctions)
+            },
+            label = {
+              Text(
+                text = stringResource(R.string.whole_road_show_minor),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+              )
+            },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = RoadColors.Primary,
+                selectedLabelColor = Color.White,
+                containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
+                labelColor = primaryTextColor,
+              ),
+            modifier = Modifier.heightIn(min = minH).testTag("whole_road_show_minor"),
+          )
+        }
         // Header: Title + Left/Right counts + Close button
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -1079,31 +1104,6 @@ fun WholeRoadSheet(
           }
         }
 
-        val minorChip: @Composable (Dp) -> Unit = { minH ->
-          FilterChip(
-            selected = showMinorJunctions,
-            onClick = {
-              TouchTelemetry.recordControlHandled("whole_road_show_minor")
-              onToggleShowMinor(!showMinorJunctions)
-            },
-            label = {
-              Text(
-                text = stringResource(R.string.whole_road_show_minor),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-              )
-            },
-            colors =
-              FilterChipDefaults.filterChipColors(
-                selectedContainerColor = RoadColors.Primary,
-                selectedLabelColor = Color.White,
-                containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
-                labelColor = primaryTextColor,
-              ),
-            modifier = Modifier.heightIn(min = minH).testTag("whole_road_show_minor"),
-          )
-        }
         if (sideWidth == null) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
