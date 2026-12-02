@@ -79,6 +79,8 @@ object AheadGraphAnalyzer {
     val poisHash: Int,
     val hasBeenPlanarized: Boolean,
     val tileLabelsSize: Int = 0,
+    /** Snapshot version; when set it replaces the whole-graph hashes (they are then 0). */
+    val graphVersion: Long? = null,
   )
 
   private data class CycleCacheKey(
@@ -165,6 +167,48 @@ object AheadGraphAnalyzer {
     return cells.joinToString(",")
   }
 
+  /**
+   * Prefilter for full-graph scans: ways that may have a segment inside the lat/lon box grown by [marginMeters],
+   * in graph.ways iteration order so tie-breaks match a full scan. Callers keep all their own checks.
+   * Without a usable index (or near poles / across the antimeridian) it returns every way.
+   */
+  private fun waysInBox(
+    graph: RoadGraph,
+    spatialIndex: SpatialGraphIndex?,
+    minLat: Double,
+    maxLat: Double,
+    minLon: Double,
+    maxLon: Double,
+    marginMeters: Double,
+  ): Collection<OsmWay> {
+    if (spatialIndex == null || spatialIndex.graph !== graph || maxLon - minLon > 1.0 || maxLat - minLat > 1.0 ||
+      abs(minLat) > 80.0 || abs(maxLat) > 80.0
+    ) {
+      return graph.ways.values
+    }
+    val center = GeoPoint((minLat + maxLat) / 2.0, (minLon + maxLon) / 2.0)
+    val halfLatM = (maxLat - minLat) / 2.0 * 111_320.0
+    val halfLonM = (maxLon - minLon) / 2.0 * 111_320.0 * cos(Math.toRadians(center.lat))
+    val ordinal = spatialIndex.wayOrdinal
+    return spatialIndex.queryWaysAround(center, max(halfLatM, halfLonM) + marginMeters)
+      .sortedBy { ordinal[it.id] ?: Int.MAX_VALUE }
+  }
+
+  private fun waysInBox(graph: RoadGraph, spatialIndex: SpatialGraphIndex?, pts: List<GeoPoint>, marginMeters: Double): Collection<OsmWay> {
+    if (pts.isEmpty()) return graph.ways.values
+    var minLat = 90.0
+    var maxLat = -90.0
+    var minLon = 180.0
+    var maxLon = -180.0
+    for (p in pts) {
+      if (p.lat < minLat) minLat = p.lat
+      if (p.lat > maxLat) maxLat = p.lat
+      if (p.lon < minLon) minLon = p.lon
+      if (p.lon > maxLon) maxLon = p.lon
+    }
+    return waysInBox(graph, spatialIndex, minLat, maxLat, minLon, maxLon, marginMeters)
+  }
+
   /** Fixed analysis horizon (about 3 km driving), never tied to speed. */
   fun computeLookaheadMeters(
     mode: TravelMode,
@@ -221,6 +265,7 @@ object AheadGraphAnalyzer {
     graph: RoadGraph,
     matched: RoadCandidate,
     mode: TravelMode,
+    spatialIndex: SpatialGraphIndex? = null,
   ): StartResolution {
     val origId = matched.way.id
     val inGraphDirect = graph.ways[origId]
@@ -241,8 +286,8 @@ object AheadGraphAnalyzer {
           } else {
             val fam = RoadGraphRepository.highwayClassFamily(matched.way.tags.highway)
             val fallbackWay =
-              findNearestFallbackWay(graph, matched.snappedPoint, fam, maxDistMeters = 10.0, requireSameFamily = true, mode = mode)
-                ?: findNearestFallbackWay(graph, matched.snappedPoint, fam, maxDistMeters = 30.0, requireSameFamily = false, mode = mode)
+              findNearestFallbackWay(graph, matched.snappedPoint, fam, maxDistMeters = 10.0, requireSameFamily = true, mode = mode, spatialIndex = spatialIndex)
+                ?: findNearestFallbackWay(graph, matched.snappedPoint, fam, maxDistMeters = 30.0, requireSameFamily = false, mode = mode, spatialIndex = spatialIndex)
             if (fallbackWay != null && fallbackWay.points.size >= 2) {
               fallbackId = fallbackWay.id
               projectCandidateOntoWay(matched, fallbackWay)
@@ -265,7 +310,8 @@ object AheadGraphAnalyzer {
       val pt = resolvedWayCand.snappedPoint
       val degLatPad = 0.0020
       val degLonPad = 0.0025
-      for (cand in graph.ways.values) {
+      // nearBox needs an endpoint within 0.008 deg (~891 m) or a snap within 12 m: 950 m covers both.
+      for (cand in waysInBox(graph, spatialIndex, pt.lat, pt.lat, pt.lon, pt.lon, marginMeters = 950.0)) {
         if (cand.id == resolvedWayCand.way.id || cand.points.size < 2) continue
         var cMinLat = 90.0
         var cMaxLat = -90.0
@@ -335,11 +381,12 @@ object AheadGraphAnalyzer {
     maxDistMeters: Double,
     requireSameFamily: Boolean,
     mode: TravelMode,
+    spatialIndex: SpatialGraphIndex? = null,
   ): OsmWay? {
     val degPad = (maxDistMeters / 111_000.0) + 0.002
     var bestWay: OsmWay? = null
     var bestDist = maxDistMeters
-    for (way in graph.ways.values) {
+    for (way in waysInBox(graph, spatialIndex, point.lat, point.lat, point.lon, point.lon, marginMeters = maxDistMeters * 1.2 + 10.0)) {
       if (way.points.size < 2) continue
       if (!isRelevantForMode(way, mode) && !isRoadWorksWay(way)) continue
       if (requireSameFamily && RoadGraphRepository.highwayClassFamily(way.tags.highway) != targetFamily) continue
@@ -379,6 +426,10 @@ object AheadGraphAnalyzer {
     budgetMs: Long = 150L,
     shouldAbort: () -> Boolean = { false },
     tileLabels: List<TileNameLabelRecord> = emptyList(),
+    /** Optional index over [graph]; used only when built from this same graph instance. Same results, local scans. */
+    spatialIndex: SpatialGraphIndex? = null,
+    /** Optional snapshot version of [graph]; when set it stands in for whole-graph hashes in the cache key. */
+    graphVersion: Long? = null,
     onChunkPublished: ((AheadAnalysisResult) -> Unit)? = null,
   ): AheadAnalysisResult {
     val startNs = System.nanoTime()
@@ -390,13 +441,19 @@ object AheadGraphAnalyzer {
       if (mode == TravelMode.DRIVING) DRIVING_COMPOSITE_CORRIDOR_M else WALKING_COMPOSITE_CORRIDOR_M
 
     val resolveStartNs = System.nanoTime()
-    val resolution = resolveStartCandidate(graph, matched, mode)
+    val resolution = resolveStartCandidate(graph, matched, mode, spatialIndex)
     val resolvedMatched = resolution.candidate
     val resolveMs = (System.nanoTime() - resolveStartNs) / 1_000_000L
 
     val cacheKey =
       CompositeCacheKey(
-        cellGroup = buildCellGroupKey(graph, resolvedMatched.snappedPoint),
+        cellGroup =
+          if (graphVersion != null) {
+            "${floor(resolvedMatched.snappedPoint.lat / AppConfig.CACHE_CELL_SIZE_DEG).toInt()}_" +
+              "${floor(resolvedMatched.snappedPoint.lon / AppConfig.CACHE_CELL_SIZE_DEG).toInt()}"
+          } else {
+            buildCellGroupKey(graph, resolvedMatched.snappedPoint)
+          },
         positionBucket =
           (resolvedMatched.snappedPoint.lat * 1e4).roundToLong() * 4_000_000L + (resolvedMatched.snappedPoint.lon * 1e4).roundToLong(),
         fetchedAtMs = graph.fetchedAtMs,
@@ -410,13 +467,14 @@ object AheadGraphAnalyzer {
         lookaheadBucket = (maxLookahead / 50.0).toInt(),
         loadedTileCount = graph.loadedTiles.size,
         loadedTilesHash = graph.loadedTiles.hashCode(),
-        taggedNodesHash = computeTaggedNodesHash(graph),
-        waysSignatureHash = computeWaysSignatureHash(graph),
+        taggedNodesHash = if (graphVersion != null) 0 else computeTaggedNodesHash(graph),
+        waysSignatureHash = if (graphVersion != null) 0 else computeWaysSignatureHash(graph),
         showMinorJunctions = showMinorJunctions,
         landmarksEnabled = landmarksEnabled,
         poisHash = pois.size * 31 + pois.firstOrNull()?.id.hashCode(),
         hasBeenPlanarized = graph.hasBeenPlanarized,
         tileLabelsSize = tileLabels.size,
+        graphVersion = graphVersion,
       )
     synchronized(compositeCacheLock) {
       compositeAnalysisCache[cacheKey]?.let { cached ->
@@ -472,6 +530,7 @@ object AheadGraphAnalyzer {
         center = resolvedMatched.snappedPoint,
         maxRadiusMeters = min(maxLookahead, if (isReducedHorizon) 650.0 else 900.0),
         deadlineNs = min(startNs + cycleBudgetNs, hardSafetyDeadlineNs),
+        spatialIndex = spatialIndex,
       )
     stepTimings["cycles"] = (System.nanoTime() - cycleStartNs) / 1_000_000L
 
@@ -1012,7 +1071,7 @@ object AheadGraphAnalyzer {
       }
 
       val gStart = System.nanoTime()
-      val dividedRoadInfo = detectDividedRoadPartner(graph, resolvedMatched, tracedSegments, mode)
+      val dividedRoadInfo = detectDividedRoadPartner(graph, resolvedMatched, tracedSegments, mode, spatialIndex)
       val dividedPartnerWayIds =
         if (dividedRoadInfo != null) {
           graph.ways[dividedRoadInfo.partnerWayId]
@@ -1042,6 +1101,7 @@ object AheadGraphAnalyzer {
             maxStandaloneLookahead = chunkHorizonM,
             mode = mode,
             unreachableLinkLogsOut = nearbyUnreachableLinks,
+            spatialIndex = spatialIndex,
           )
         } else {
           snapshotFeatures.sortedBy { it.distanceMeters }
@@ -2849,6 +2909,7 @@ object AheadGraphAnalyzer {
     center: GeoPoint?,
     maxRadiusMeters: Double,
     deadlineNs: Long,
+    spatialIndex: SpatialGraphIndex? = null,
   ): RoundaboutCycleInfo {
     val cycleCacheKey =
       if (center == null) {
@@ -2873,8 +2934,12 @@ object AheadGraphAnalyzer {
     val adj = HashMap<Long, MutableList<TopoEdge>>()
     var edgeIdSeq = 0
     val degPad = if (center != null) ((maxRadiusMeters + 350.0) / 111_000.0) else 180.0
+    // Index box = the mid/first-point filter box below (lon pad is 1.3 x degPad degrees).
+    val cycleWays =
+      if (center == null) graph.ways.values
+      else waysInBox(graph, spatialIndex, center.lat - degPad, center.lat + degPad, center.lon - degPad * 1.3, center.lon + degPad * 1.3, 50.0)
 
-    for (way in graph.ways.values) {
+    for (way in cycleWays) {
       val hw = way.tags.highway?.lowercase() ?: continue
       if (hw in NON_DRIVING_HIGHWAYS) continue
       if (way.nodeIds.size < 2 || way.points.size != way.nodeIds.size) continue
@@ -3594,6 +3659,7 @@ object AheadGraphAnalyzer {
     matched: RoadCandidate,
     tracedSegments: List<TracedSegment>,
     mode: TravelMode,
+    spatialIndex: SpatialGraphIndex? = null,
   ): DividedRoadInfo? {
     val userWay = matched.way
     if (userWay.tags.effectiveOneway() !in ONEWAY_VALUES) return null
@@ -3616,7 +3682,8 @@ object AheadGraphAnalyzer {
     rMaxLon += 0.0015
 
     var bestInfo: DividedRoadInfo? = null
-    for (partner in graph.ways.values) {
+    // A partner must come within 60 * 1.4 m of refPts (measureParallelOverlap); 100 m on the padded box covers it.
+    for (partner in waysInBox(graph, spatialIndex, rMinLat, rMaxLat, rMinLon, rMaxLon, 100.0)) {
       if (partner.id == userWay.id || partner.points.size < 2) continue
       if (partner.tags.effectiveOneway() !in ONEWAY_VALUES) continue
       val hw = partner.tags.highway?.lowercase() ?: continue
@@ -3705,6 +3772,7 @@ object AheadGraphAnalyzer {
     maxStandaloneLookahead: Double,
     mode: TravelMode,
     unreachableLinkLogsOut: MutableList<String>,
+    spatialIndex: SpatialGraphIndex? = null,
   ): List<RoadFeature> {
     val working = rawFeatures.toMutableList()
     val corridorTimeline = buildCorridorTimeline(matched, tracedSegments)
@@ -3718,6 +3786,8 @@ object AheadGraphAnalyzer {
     val corridorWayIds = tracedSegments.mapTo(HashSet()) { it.way.id }.apply { add(matched.way.id) }
     val refPts = corridorBasePoints(matched, tracedSegments)
     val replacedIndices = HashSet<Int>()
+    // Connectors share a corridor node and frontage ways run within 40 * 1.4 m of refPts: all lie in refPts box + 250 m.
+    val corridorWays = waysInBox(graph, spatialIndex, refPts, 250.0)
 
     // 1) MEDIAN_OPENING on divided roads ahead (connector <= 80m joining both carriageways on user's side)
     val addedComposites = mutableListOf<RoadFeature>()
@@ -3732,7 +3802,7 @@ object AheadGraphAnalyzer {
       val partnerNodeSet = partnerWays.flatMapTo(HashSet()) { it.nodeIds }
       val partnerWayIds = partnerWays.mapTo(HashSet()) { it.id }
 
-      for (conn in graph.ways.values) {
+      for (conn in corridorWays) {
         if (conn.id in corridorWayIds || conn.id in partnerWayIds) continue
         if (!isRelevantForMode(conn, mode)) continue
         if (conn.points.size < 2) continue
@@ -3850,7 +3920,7 @@ object AheadGraphAnalyzer {
 
     val userMaxRank = highwayRank(matched.way.tags.highway)
     val frontageCandidates =
-      graph.ways.values.filter { w ->
+      corridorWays.filter { w ->
         if (w.id in corridorWayIds || w.points.size < 2) return@filter false
         val hw = w.tags.highway?.lowercase() ?: return@filter false
         if (hw in LINK_HIGHWAYS) return@filter false
@@ -3901,7 +3971,7 @@ object AheadGraphAnalyzer {
           else sliceWorldPath(par, pIdx, false, takeBack = false, maxMeters = 55.0)
         bestConnector = Triple(directNode, par, slice)
       } else {
-        for (conn in graph.ways.values) {
+        for (conn in corridorWays) {
           if (conn.id == par.id || conn.id in corridorWayIds || conn.points.size < 2) continue
           if (!isRelevantForMode(conn, mode)) continue
           val connLen = GeoMath.polylineLengthMeters(conn.points)
