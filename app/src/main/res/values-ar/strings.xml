@@ -17,6 +17,11 @@
     <string name="status_gps_searching">GPS</string>
     <string name="status_gps_denied">الموقع</string>
     <string name="status_offline_cached">غير متصل</string>
+    <string name="status_location_needed">مطلوب إذن الموقع</string>
+    <string name="action_grant_location">منح الإذن</string>
+    <string name="status_gps_finding">جارٍ البحث عن إشارة GPS</string>
+    <string name="status_road_data_failed">بيانات الطرق غير متوفرة</string>
+    <string name="action_download_area">تنزيل المنطقة</string>
     <string name="status_slow_data">بيانات بطيئة</string>
     <string name="status_basic_data">بيانات أساسية</string>
     <string name="status_loading_graph">تحميل</string>
@@ -160,13 +165,15 @@
 
     <!-- Settings & Graph Inspector -->
     <string name="settings_title">الإعدادات</string>
+    <string name="settings_section_map">الخريطة</string>
+    <string name="settings_section_display">العرض</string>
+    <string name="settings_section_ladder">السلم</string>
+    <string name="settings_section_data">البيانات وبدون إنترنت</string>
+    <string name="settings_section_advanced">متقدم</string>
     <string name="settings_theme">نمط الخريطة</string>
     <string name="theme_auto">تلقائي</string>
     <string name="theme_light">فاتح</string>
     <string name="theme_dark">داكن</string>
-    <string name="settings_panel_style">نمط اللوحة</string>
-    <string name="panel_style_always_dark">داكن دائماً</string>
-    <string name="panel_style_follow_map">يتبع الخريطة</string>
     <string name="settings_units">الوحدات</string>
     <string name="units_auto">تلقائي</string>
     <string name="units_metric">متري</string>

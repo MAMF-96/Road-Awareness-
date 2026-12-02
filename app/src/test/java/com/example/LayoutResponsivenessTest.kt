@@ -617,6 +617,7 @@ class LayoutResponsivenessTest {
     // Single tap on Settings opens Settings sheet, then single tap opens Inspector
     composeRule.onNodeWithTag("pill_settings_button").performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("settings_section_advanced_header").performScrollTo().performClick()
     composeRule.onNodeWithTag("show_inspector_switch").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.runOnIdle { isSettingsOpen = false }
@@ -794,9 +795,10 @@ class LayoutResponsivenessTest {
       }
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("bad_gps_chip").assertIsDisplayed()
+    // One banner only: the highest-priority degraded state (offline outranks low GPS accuracy and uncertain).
     composeRule.onNodeWithTag("offline_chip").assertIsDisplayed()
-    composeRule.onNodeWithTag("uncertain_chip").assertIsDisplayed()
+    composeRule.onNodeWithTag("bad_gps_chip").assertDoesNotExist()
+    composeRule.onNodeWithTag("uncertain_chip").assertDoesNotExist()
   }
 
   @Test

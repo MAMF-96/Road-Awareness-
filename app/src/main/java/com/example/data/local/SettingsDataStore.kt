@@ -168,9 +168,8 @@ class SettingsRepository internal constructor(
       val theme =
         runCatching { ThemePreference.valueOf(prefs[keyTheme] ?: ThemePreference.AUTO.name) }
           .getOrDefault(ThemePreference.AUTO)
-      val panelStyle =
-        runCatching { PanelStyle.valueOf(prefs[keyPanelStyle] ?: PanelStyle.ALWAYS_DARK.name) }
-          .getOrDefault(PanelStyle.ALWAYS_DARK)
+      // UI is always dark: any saved panel style is ignored.
+      val panelStyle = PanelStyle.ALWAYS_DARK
       val unitPref =
         runCatching { UnitPreference.valueOf(prefs[keyUnitPref] ?: UnitPreference.METRIC.name) }
           .getOrDefault(UnitPreference.METRIC)

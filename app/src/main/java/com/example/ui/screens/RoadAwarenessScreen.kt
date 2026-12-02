@@ -933,6 +933,8 @@ fun RoadAwarenessScreenContent(
                         FloatingStatusChipsStrip(
                           uiState = uiState,
                           onGrantLocationClick = onGrantLocationClick,
+                          onRetryRoadData = onRetryRoadData,
+                          onDownloadArea = { onOpenSettings(true) },
                         )
                       }
                     }
@@ -1304,6 +1306,8 @@ fun RoadAwarenessScreenContent(
             FloatingStatusChipsStrip(
               uiState = uiState,
               onGrantLocationClick = onGrantLocationClick,
+              onRetryRoadData = onRetryRoadData,
+              onDownloadArea = { onOpenSettings(true) },
             )
           }
           Row(
