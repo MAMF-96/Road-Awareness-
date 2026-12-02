@@ -96,7 +96,10 @@ class MainActivity : ComponentActivity() {
               isForeground = true
               viewModel.onAppResumed()
             }
-            Lifecycle.Event.ON_STOP -> isForeground = false
+            Lifecycle.Event.ON_STOP -> {
+              isForeground = false
+              viewModel.onAppStopped()
+            }
             else -> Unit
           }
         }

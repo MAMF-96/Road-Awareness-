@@ -354,6 +354,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var pinsMatrixJob: Job? = null
   private var liveMapIngestJob: Job? = null
   private var pinsTickerJob: Job? = null
+  private var lastProcessedLivePoint: GeoPoint? = null
   private var diagnosticsJob: Job? = null
   @Volatile private var lastDiagnosticsRefreshMs: Long = 0L
   private var testOverpassJob: Job? = null
@@ -610,8 +611,16 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         if (snapshot != null) {
           // Arrow + camera move on every fix, even while the pipeline thread is busy with a rebuild or prefetch.
           _uiState.update { it.copy(location = snapshot) }
-          postLocationEvent(snapshot, forceFetch = false)
+          val last = lastProcessedLivePoint
+          if (!snapshot.isMock && last != null && GeoMath.haversineMeters(last, snapshot.point) < 1.0) {
+            // Compass-only update while stationary: heading is applied above; skip the analysis pipeline.
+            syncTrackingForegroundService()
+          } else {
+            lastProcessedLivePoint = snapshot.point
+            postLocationEvent(snapshot, forceFetch = false)
+          }
         } else {
+          lastProcessedLivePoint = null
           _uiState.update { it.copy(location = null) }
         }
       }
@@ -680,31 +689,40 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     if (granted != _uiState.value.hasLocationPermission) _uiState.update { it.copy(hasLocationPermission = granted) }
     if (granted) locationTracker.startTracking() else locationTracker.stopTracking()
     syncTrackingForegroundService()
+    if (rawSavedPins.isNotEmpty()) ensurePinsRefreshTicker()
   }
 
-  private fun syncTrackingForegroundService() {
+  fun onAppStopped() {
+    pinsTickerJob?.cancel()
+    // No foreground service to keep GPS alive: stop live updates while hidden (onAppResumed restarts).
+    if (!shouldRunTrackingService()) locationTracker.stopTracking()
+  }
+
+  private fun shouldRunTrackingService(): Boolean {
     val st = _uiState.value
-    val now = System.currentTimeMillis()
     val speedMps = st.location?.speedMps ?: 0.0
     val isActiveMoving = speedMps >= 1.5 || st.isSimulatingDrive
     val idleStop =
       TrackingServicePolicy.shouldAutoStopIdle(
-        nowMs = now,
+        nowMs = System.currentTimeMillis(),
         idleSinceMs = if (isActiveMoving) null else lastActiveMovementAtMs,
         isDriving = st.travelMode == TravelMode.DRIVING,
         isFollowingUser = st.isFollowingUser,
       )
-    val shouldRun =
-      !idleStop &&
-        TrackingServicePolicy.shouldRunInBackground(
-          hasLocationPermission = st.hasLocationPermission,
-          isMockMode = st.isMockModeActive,
-          backgroundTrackingWhileDriving = st.settings.backgroundTrackingWhileDriving,
-          travelMode = st.travelMode,
-        )
+    return !idleStop &&
+      TrackingServicePolicy.shouldRunInBackground(
+        hasLocationPermission = st.hasLocationPermission,
+        isMockMode = st.isMockModeActive,
+        backgroundTrackingWhileDriving = st.settings.backgroundTrackingWhileDriving,
+        travelMode = st.travelMode,
+      )
+  }
+
+  private fun syncTrackingForegroundService() {
+    val st = _uiState.value
     TrackingForegroundService.sync(
       context = getApplication(),
-      shouldRun = shouldRun,
+      shouldRun = shouldRunTrackingService(),
       isDriving = st.travelMode == TravelMode.DRIVING,
       isFollowingUser = st.isFollowingUser,
     )
@@ -2413,7 +2431,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val modeChanged = lastPinsMatrixMode != mode
     val hasUnresolved = pins.any { !pinDistanceCache.containsKey(it.id) }
 
-    if (!force && !hasUnresolved && !modeChanged && moved <= 50.0 && elapsed < 15_000L) {
+    if (!force && !hasUnresolved && !modeChanged && moved <= 50.0) {
       return
     }
     if (!force && elapsed < 3_000L && !modeChanged && !hasUnresolved) {

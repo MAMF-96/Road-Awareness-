@@ -271,9 +271,17 @@ class FullFixPassTest {
         travelMode = TravelMode.WALKING,
       ),
     )
-    assertFalse(
+    assertTrue(
       TrackingServicePolicy.shouldAutoStopIdle(
         nowMs = 1_000_000L,
+        idleSinceMs = 100_000L,
+        isDriving = true,
+        isFollowingUser = true,
+      ),
+    )
+    assertFalse(
+      TrackingServicePolicy.shouldAutoStopIdle(
+        nowMs = 400_000L,
         idleSinceMs = 100_000L,
         isDriving = true,
         isFollowingUser = true,

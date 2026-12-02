@@ -100,6 +100,9 @@ class LocationTracker(context: Context) {
     }
   }
 
+  private var isLowPower = false
+  private var slowSinceMs = 0L
+
   fun isUsingMainLooper(): Boolean {
     val looper = locationThread?.looper ?: return false
     return looper == Looper.getMainLooper()
@@ -195,6 +198,7 @@ class LocationTracker(context: Context) {
           } else {
             null
           }
+        updatePowerState(lastLiveSpeed, nowMs)
         _isGpsSearching.value = false
         _liveSourceEvents.tryEmit("LIVE_FUSED")
         emitLiveSnapshot()
@@ -231,12 +235,8 @@ class LocationTracker(context: Context) {
     isLiveCallbacksRegistered = true
     _isGpsSearching.value = (lastLivePoint == null)
 
-    val req =
-      LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
-        .setMinUpdateIntervalMillis(800L)
-        .setMinUpdateDistanceMeters(2.0f)
-        .build()
-
+    isLowPower = false
+    slowSinceMs = 0L
     val (bgLooper, bgHandler) = ensureLocationLooper()
     runCatching {
       fusedClient.lastLocation.addOnSuccessListener { loc ->
@@ -265,7 +265,7 @@ class LocationTracker(context: Context) {
           emitLiveSnapshot()
         }
       }
-      fusedClient.requestLocationUpdates(req, locationCallback, bgLooper)
+      fusedClient.requestLocationUpdates(buildRequest(false), locationCallback, bgLooper)
     }.onFailure {
       // Permission revoked / Play services error: keep the "searching" chip and leave a trace.
       android.util.Log.w("LocationTracker", "Location updates unavailable: ${it.message}")
@@ -278,6 +278,31 @@ class LocationTracker(context: Context) {
       accelSensor?.let { sensorManager?.registerListener(sensorListener, it, SensorManager.SENSOR_DELAY_UI, bgHandler) }
       magnetSensor?.let { sensorManager?.registerListener(sensorListener, it, SensorManager.SENSOR_DELAY_UI, bgHandler) }
     }
+  }
+
+  private fun buildRequest(lowPower: Boolean): LocationRequest =
+    if (lowPower) {
+      LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 5000L)
+        .setMinUpdateIntervalMillis(3000L)
+        .setMinUpdateDistanceMeters(2.0f)
+        .build()
+    } else {
+      LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
+        .setMinUpdateIntervalMillis(800L)
+        .setMinUpdateDistanceMeters(2.0f)
+        .build()
+    }
+
+  // Re-requests updates only when crossing the slow/fast boundary, not on every fix.
+  @SuppressLint("MissingPermission")
+  private fun updatePowerState(speedMps: Double, nowMs: Long) {
+    val slow = speedMps < LOW_POWER_SPEED_MPS
+    if (!slow) slowSinceMs = 0L else if (slowSinceMs == 0L) slowSinceMs = nowMs
+    val wantLow = slow && nowMs - slowSinceMs > LOW_POWER_AFTER_MS
+    if (wantLow == isLowPower) return
+    isLowPower = wantLow
+    val (bgLooper, _) = ensureLocationLooper()
+    runCatching { fusedClient.requestLocationUpdates(buildRequest(wantLow), locationCallback, bgLooper) }
   }
 
   private fun unregisterLiveCallbacks() {
@@ -475,6 +500,8 @@ class LocationTracker(context: Context) {
   companion object {
     internal const val MAX_LIVE_JUMP_METERS = 500.0
     internal const val LIVE_JUMP_WINDOW_MS = 2_000L
+    private const val LOW_POWER_SPEED_MPS = 1.5
+    private const val LOW_POWER_AFTER_MS = 60_000L
 
     fun checkLiveJump(
       prevPoint: GeoPoint?,

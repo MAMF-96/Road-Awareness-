@@ -44,7 +44,6 @@ object TrackingServicePolicy {
     isFollowingUser: Boolean,
     timeoutMs: Long = IDLE_AUTO_STOP_MS,
   ): Boolean {
-    if (isDriving && isFollowingUser) return false
     if (idleSinceMs == null || idleSinceMs <= 0L) return false
     return (nowMs - idleSinceMs) >= timeoutMs
   }
