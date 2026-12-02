@@ -289,7 +289,7 @@ fun GraphInspectorBottomSheet(
                   Text(
                     text = stringResource(R.string.inspector_mode_mock),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontSize = 10.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                   )
@@ -300,8 +300,6 @@ fun GraphInspectorBottomSheet(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
               )
               if (uiState.hasAnyDebugOverride) {
@@ -419,7 +417,7 @@ fun GraphInspectorBottomSheet(
             )
             Text(
               text = "$displayedHeading°",
-              fontSize = 12.sp,
+              fontSize = 13.sp,
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onSurface,
               modifier = Modifier.width(36.dp).testTag("inspector_heading_value"),
@@ -529,7 +527,7 @@ fun GraphInspectorBottomSheet(
                   text =
                     if (uiState.isMockModeActive) stringResource(R.string.inspector_mode_mock)
                     else stringResource(R.string.inspector_mode_live),
-                  fontSize = 11.sp,
+                  fontSize = 13.sp,
                   fontWeight = FontWeight.Bold,
                   color =
                     if (uiState.isMockModeActive) MaterialTheme.colorScheme.primary
@@ -760,7 +758,7 @@ fun GraphInspectorBottomSheet(
                     text =
                       if (copiedRecently) stringResource(R.string.inspector_copied)
                       else stringResource(R.string.inspector_copy_report),
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                   )
                 }
@@ -820,7 +818,7 @@ fun GraphInspectorBottomSheet(
               ) {
                 Text(
                   text = "Analysis health",
-                  fontSize = 11.sp,
+                  fontSize = 13.sp,
                   fontWeight = FontWeight.Bold,
                   color = MaterialTheme.colorScheme.primary,
                 )
@@ -829,8 +827,8 @@ fun GraphInspectorBottomSheet(
                 Text(
                   text = "matchedWay=${health.matchedWayId ?: "none"} (${health.matchedWaySource}) inGraph=${health.matchedWayInGraph}$aliasPart$fallbackPart",
                   fontFamily = FontFamily.Monospace,
-                  fontSize = 10.sp,
-                  lineHeight = 13.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   color = if (health.matchedWayInGraph || health.fallbackNearestWayId != null) MaterialTheme.colorScheme.onSurface else roadColors.blockedText,
                 )
                 val dupStr =
@@ -839,8 +837,8 @@ fun GraphInspectorBottomSheet(
                 Text(
                   text = "duplicates=$dupStr",
                   fontFamily = FontFamily.Monospace,
-                  fontSize = 9.sp,
-                  lineHeight = 12.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
@@ -855,8 +853,8 @@ fun GraphInspectorBottomSheet(
                       health.emptyCorridorReason.name,
                     ),
                   fontFamily = FontFamily.Monospace,
-                  fontSize = 9.sp,
-                  lineHeight = 12.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   color =
                     if (health.tracedSegmentsCount > 0) MaterialTheme.colorScheme.onSurfaceVariant
                     else roadColors.unverifiedText,
@@ -867,8 +865,8 @@ fun GraphInspectorBottomSheet(
                 Text(
                   text = "steps: $stepStr | budgetHit=${health.budgetHitStep ?: "none"}",
                   fontFamily = FontFamily.Monospace,
-                  fontSize = 9.sp,
-                  lineHeight = 12.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   color =
                     if (health.budgetHitStep != null) roadColors.unverifiedText
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -877,8 +875,8 @@ fun GraphInspectorBottomSheet(
                 Text(
                   text = "bandScan=${health.bandScanStatus}$bandWhy",
                   fontFamily = FontFamily.Monospace,
-                  fontSize = 9.sp,
-                  lineHeight = 12.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   color =
                     if (health.bandScanStatus == "ran") MaterialTheme.colorScheme.onSurfaceVariant
                     else roadColors.unverifiedText,
@@ -887,8 +885,8 @@ fun GraphInspectorBottomSheet(
                   text =
                     "tracker: kept=${health.trackerKept} add=${health.trackerAdded} drop=${health.trackerDropped}(${health.trackerDropReason}) noCorridorSeq=${health.consecutiveNoCorridor}",
                   fontFamily = FontFamily.Monospace,
-                  fontSize = 9.sp,
-                  lineHeight = 12.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   color =
                     if (health.consecutiveNoCorridor >= 3) roadColors.unverifiedText
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -908,7 +906,7 @@ fun GraphInspectorBottomSheet(
                   Text(
                     text = "Unnamed <=25m label audit (${uiState.unnamedLabelAudits.size}):",
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("inspector_unnamed_label_audit"),
@@ -917,8 +915,8 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "  ${audit.toReportLine()}",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
-                      lineHeight = 11.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
@@ -952,8 +950,8 @@ fun GraphInspectorBottomSheet(
               Text(
                 text = summaryAnnotated,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.fillMaxWidth().testTag("inspector_pipeline_summary"),
               )
             }
@@ -962,7 +960,7 @@ fun GraphInspectorBottomSheet(
             val statusSummary = buildSingleStatusSummary(uiState, currentRoadLabel, diagnosticReason)
             Text(
               text = statusSummary,
-              fontSize = 12.sp,
+              fontSize = 13.sp,
               fontWeight = FontWeight.SemiBold,
               color =
                 if (diagnosticReason != null) roadColors.unverifiedText
@@ -978,7 +976,7 @@ fun GraphInspectorBottomSheet(
             Text(
               text = "Name source: ${uiState.roadNameSource}$tileInfo | stale10s=${uiState.isDataStaleOver10s} | Quality: $qualityModeStr",
               fontFamily = FontFamily.Monospace,
-              fontSize = 11.sp,
+              fontSize = 13.sp,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.testTag("inspector_name_source"),
             )
@@ -994,7 +992,7 @@ fun GraphInspectorBottomSheet(
                     uiState.dividedRoadConfidence,
                   ),
                 fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.testTag("inspector_divided_road"),
@@ -1016,7 +1014,7 @@ fun GraphInspectorBottomSheet(
                 ) {
                   Text(
                     text = "Match candidates (top ${matchDiag.topCandidates.size}):",
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                   )
@@ -1024,7 +1022,7 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "Hysteresis: $note",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 10.sp,
+                      fontSize = 13.sp,
                       fontWeight = FontWeight.SemiBold,
                       color = roadColors.unverifiedText,
                       modifier = Modifier.testTag("inspector_match_hysteresis_note"),
@@ -1034,8 +1032,8 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "#${idx + 1} ${cand.toReportLine()}",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
-                      lineHeight = 12.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = if (idx == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
@@ -1061,7 +1059,7 @@ fun GraphInspectorBottomSheet(
                 ) {
                   Text(
                     text = stringResource(R.string.inspector_last_exit),
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                   )
@@ -1080,7 +1078,7 @@ fun GraphInspectorBottomSheet(
                   ) {
                     Text(
                       text = stringResource(R.string.inspector_copy_report),
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       modifier = Modifier.innerPressScale(copyLastExitInteraction),
                     )
                   }
@@ -1088,13 +1086,11 @@ fun GraphInspectorBottomSheet(
                 Text(
                   text = uiState.lastExitSummary ?: stringResource(R.string.inspector_last_exit_none),
                   fontFamily = FontFamily.Monospace,
-                  fontSize = 9.sp,
-                  lineHeight = 12.sp,
+                  fontSize = 13.sp,
+                  lineHeight = 16.sp,
                   color =
                     if (uiState.lastExitSummary != null) roadColors.unverifiedText
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 6,
-                  overflow = TextOverflow.Ellipsis,
                 )
               }
             }
@@ -1112,7 +1108,7 @@ fun GraphInspectorBottomSheet(
                 ) {
                   Text(
                     text = "Pipeline (a–i) · v${uiState.pipelineDiagnostics.graphVersion} · ${uiState.pipelineDiagnostics.nearestEdgeSummary}",
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                   )
@@ -1120,7 +1116,7 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "Window: ${uiState.pipelineDiagnostics.rollingWindowSummary}",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 10.sp,
+                      fontSize = 13.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.testTag("inspector_rolling_window"),
                     )
@@ -1129,7 +1125,7 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "Horizon: ${uiState.pipelineDiagnostics.horizonStatsSummary}",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 10.sp,
+                      fontSize = 13.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.testTag("inspector_horizon_stats"),
                     )
@@ -1138,7 +1134,7 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "Tracker: ${uiState.pipelineDiagnostics.trackerStatsSummary}",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 10.sp,
+                      fontSize = 13.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.testTag("inspector_tracker_stats"),
                     )
@@ -1147,7 +1143,7 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = uiState.pipelineDiagnostics.inconsistentBannerText,
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 10.sp,
+                      fontSize = 13.sp,
                       fontWeight = FontWeight.Bold,
                       color = roadColors.blockedText,
                       modifier = Modifier.testTag("inspector_inconsistent_banner"),
@@ -1157,8 +1153,8 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = stage.toReportLine(),
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 10.sp,
-                      lineHeight = 13.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = if (stage.ok) MaterialTheme.colorScheme.onSurface else roadColors.unverifiedText,
                       modifier = Modifier.testTag("pipeline_stage_${stage.stageId}"),
                     )
@@ -1167,8 +1163,8 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "Labels <=20m: " + uiState.pipelineDiagnostics.nearbyTileLabels.take(3).joinToString(" | ") { it.toReportString() },
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
-                      lineHeight = 12.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.testTag("inspector_nearby_tile_labels"),
                     )
@@ -1178,8 +1174,8 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "Borders: total=${borderStats.totalBorderEndpoints} conn=${borderStats.connectedBorderEndpoints} unconn=${borderStats.unconnectedBorderEndpoints}",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
-                      lineHeight = 12.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.testTag("inspector_border_stats"),
                     )
@@ -1187,8 +1183,8 @@ fun GraphInspectorBottomSheet(
                       Text(
                         text = String.format(Locale.US, "  unconn[%d]: %.5f,%.5f %s @%s", bIdx + 1, ep.lat, ep.lon, ep.roadClass, ep.tileKey),
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
                         color = roadColors.unverifiedText,
                       )
                     }
@@ -1197,7 +1193,7 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "Main path trace (${uiState.tracedPathSegments.size} segs):",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
+                      fontSize = 13.sp,
                       fontWeight = FontWeight.Bold,
                       color = MaterialTheme.colorScheme.primary,
                       modifier = Modifier.testTag("inspector_path_trace"),
@@ -1208,8 +1204,8 @@ fun GraphInspectorBottomSheet(
                       Text(
                         text = String.format(Locale.US, "  way=%d %s (%s 1w=%s) %.0f..%.0fm%s", seg.wayId, seg.name.take(20), seg.highway, ow, seg.startDistMeters, seg.endDistMeters, fork),
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
@@ -1218,8 +1214,8 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "Links skipped: " + uiState.nearbyUnreachableLinks.take(5).joinToString(" | "),
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
-                      lineHeight = 11.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = roadColors.unverifiedText,
                       modifier = Modifier.testTag("inspector_unreachable_links"),
                     )
@@ -1238,9 +1234,9 @@ fun GraphInspectorBottomSheet(
                         uiState.bandDiagnostics.size,
                       ),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    lineHeight = 11.sp,
+                    lineHeight = 16.sp,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("inspector_band_80m_summary"),
                   )
@@ -1259,8 +1255,8 @@ fun GraphInspectorBottomSheet(
                           bd.reason,
                         ),
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
-                      lineHeight = 11.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = if (bd.included) MaterialTheme.colorScheme.onSurfaceVariant else roadColors.unverifiedText,
                     )
                   }
@@ -1277,8 +1273,8 @@ fun GraphInspectorBottomSheet(
                         if (uiState.pipelineDiagnostics.isReducedHorizon) " · reduced horizon" else "",
                       ),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     color =
                       if (pStats.unsnappedCorridorEndpoints > 0) roadColors.unverifiedText
                       else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1288,8 +1284,8 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "  unsnapped[${sIdx + 1}]: $sample",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
-                      lineHeight = 11.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = roadColors.unverifiedText,
                     )
                   }
@@ -1305,8 +1301,8 @@ fun GraphInspectorBottomSheet(
                         diag.repoLockMaxHoldMs,
                       ),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     color = if (diag.watchdogBlockedCount > 0) roadColors.blockedText else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("inspector_watchdog_stats"),
                   )
@@ -1314,8 +1310,8 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = "  offender[${oIdx + 1}]: $offender",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 9.sp,
-                      lineHeight = 11.sp,
+                      fontSize = 13.sp,
+                      lineHeight = 16.sp,
                       color = roadColors.blockedText,
                     )
                   }
@@ -1346,7 +1342,7 @@ fun GraphInspectorBottomSheet(
                 ) {
                   Text(
                     text = stringResource(R.string.inspector_along_road),
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                   )
@@ -1399,7 +1395,7 @@ fun GraphInspectorBottomSheet(
                         text =
                           if (uiState.isSimulatingDrive) stringResource(R.string.inspector_sim_pause)
                           else stringResource(R.string.inspector_sim_play),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         modifier = Modifier.padding(start = 4.dp),
                       )
                     }
@@ -1411,14 +1407,14 @@ fun GraphInspectorBottomSheet(
                       if (simSpdUnit == "mph") stringResource(R.string.inspector_sim_speed_mph_format, simSpdVal)
                       else stringResource(R.string.inspector_sim_speed_format, simSpdVal),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                   )
                   if (uiState.simulationStatusMessage != null) {
                     Text(
                       text = uiState.simulationStatusMessage,
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       fontWeight = FontWeight.SemiBold,
                       color = roadColors.unverifiedText,
                       maxLines = 1,
@@ -1498,7 +1494,7 @@ fun GraphInspectorBottomSheet(
                   Text(
                     text = stringResource(R.string.inspector_accuracy_format, accSliderFloat.roundToInt()),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                   )
                   Slider(
@@ -1517,7 +1513,7 @@ fun GraphInspectorBottomSheet(
                   )
                   Text(
                     text = stringResource(R.string.inspector_jitter),
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                   )
@@ -1549,7 +1545,7 @@ fun GraphInspectorBottomSheet(
                   ) {
                     Text(
                       text = stringResource(R.string.inspector_spots_title),
-                      fontSize = 12.sp,
+                      fontSize = 13.sp,
                       fontWeight = FontWeight.Bold,
                       color = MaterialTheme.colorScheme.primary,
                     )
@@ -1572,7 +1568,7 @@ fun GraphInspectorBottomSheet(
                         Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
                         Text(
                           text = stringResource(R.string.inspector_save_spot),
-                          fontSize = 11.sp,
+                          fontSize = 13.sp,
                           modifier = Modifier.padding(start = 4.dp),
                         )
                       }
@@ -1581,7 +1577,7 @@ fun GraphInspectorBottomSheet(
                   if (uiState.savedTestSpots.isEmpty()) {
                     Text(
                       text = stringResource(R.string.inspector_spots_empty),
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (DevMode.isOn) {
@@ -1597,7 +1593,7 @@ fun GraphInspectorBottomSheet(
                       ) {
                         Text(
                           text = stringResource(R.string.inspector_restore_default_spots),
-                          fontSize = 11.sp,
+                          fontSize = 13.sp,
                           modifier = Modifier.innerPressScale(restoreInteraction),
                         )
                       }
@@ -1629,11 +1625,9 @@ fun GraphInspectorBottomSheet(
                               spot.headingDeg,
                               if (spot.travelMode == TravelMode.DRIVING) "Drive" else "Walk",
                             ),
-                          fontSize = 11.sp,
+                          fontSize = 13.sp,
                           fontWeight = FontWeight.Medium,
                           color = MaterialTheme.colorScheme.primary,
-                          maxLines = 1,
-                          overflow = TextOverflow.Ellipsis,
                           modifier = Modifier.fillMaxWidth().innerPressScale(loadInteraction),
                         )
                       }
@@ -1727,7 +1721,7 @@ fun GraphInspectorBottomSheet(
                 ) {
                   Text(
                     text = stringResource(R.string.inspector_force_overpass_error),
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                   )
@@ -1752,7 +1746,7 @@ fun GraphInspectorBottomSheet(
                           text =
                             uiState.debugForceOverpassError?.toString()
                               ?: stringResource(R.string.inspector_error_none),
-                          fontSize = 12.sp,
+                          fontSize = 13.sp,
                           fontWeight = FontWeight.Bold,
                           color =
                             if (uiState.debugForceOverpassError != null) roadColors.unverifiedText
@@ -1799,7 +1793,7 @@ fun GraphInspectorBottomSheet(
                 Text(
                   text = formatCacheStatsText(uiState),
                   fontFamily = FontFamily.Monospace,
-                  fontSize = 11.sp,
+                  fontSize = 13.sp,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = 1,
                   modifier = Modifier.testTag("inspector_cache_stats"),
@@ -1823,7 +1817,7 @@ fun GraphInspectorBottomSheet(
                   ) {
                     Text(
                       text = stringResource(R.string.inspector_clear_caches),
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       modifier = Modifier.innerPressScale(clearCachesInteraction),
                     )
                   }
@@ -1842,7 +1836,7 @@ fun GraphInspectorBottomSheet(
                       text =
                         if (uiState.isTestingOverpass) stringResource(R.string.inspector_testing_overpass)
                         else stringResource(R.string.inspector_test_overpass),
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       modifier = Modifier.innerPressScale(testOvpInteraction),
                     )
                   }
@@ -1859,7 +1853,7 @@ fun GraphInspectorBottomSheet(
                   ) {
                     Text(
                       text = stringResource(R.string.inspector_ping_overpass),
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       modifier = Modifier.innerPressScale(pingOvpInteraction),
                     )
                   }
@@ -1875,7 +1869,7 @@ fun GraphInspectorBottomSheet(
                   ) {
                     Text(
                       text = stringResource(R.string.inspector_reload_road_data),
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       modifier = Modifier.innerPressScale(reloadRoadInteraction),
                     )
                   }
@@ -1892,7 +1886,7 @@ fun GraphInspectorBottomSheet(
                   ) {
                     Text(
                       text = stringResource(R.string.settings_reset_overrides),
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       modifier = Modifier.innerPressScale(resetOvrInteraction),
                     )
                   }
@@ -1909,7 +1903,7 @@ fun GraphInspectorBottomSheet(
                       Text(
                         text = "$host · tiny=${res.tinyStatus}(${res.tinyDurationMs}ms) · road=${res.roadStatus}(${res.roadDurationMs}ms)",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
@@ -1932,7 +1926,7 @@ fun GraphInspectorBottomSheet(
                 ) {
                   Text(
                     text = "Requests (latest ${uiState.recentOverpassLogs.take(5).size})",
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                   )
@@ -1961,7 +1955,7 @@ fun GraphInspectorBottomSheet(
                           flagSuffix,
                         ),
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 10.sp,
+                      fontSize = 13.sp,
                       color = if (log.succeeded) MaterialTheme.colorScheme.onSurface else roadColors.unverifiedText,
                     )
                     val extra =
@@ -1981,7 +1975,7 @@ fun GraphInspectorBottomSheet(
                       Text(
                         text = extra,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,
                       )
@@ -2006,7 +2000,7 @@ fun GraphInspectorBottomSheet(
                   Text(
                     text =
                       "OFF-ROAD: ${offRoad.reason ?: "outside road match"} · radius=${offRoad.matchRadiusMeters.toInt()}m -> ${offRoad.searchRadiusMeters.toInt()}m",
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = roadColors.unverifiedText,
                   )
@@ -2017,7 +2011,7 @@ fun GraphInspectorBottomSheet(
                       } else {
                         "Selected: none"
                       },
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                   )
                   offRoad.candidates.forEach { c ->
@@ -2025,7 +2019,7 @@ fun GraphInspectorBottomSheet(
                       text =
                         "${c.badgeId} ${c.side.name} · way=${c.candidate.way.id} · ${displayNameOrRef(c.candidate.name)} · ${c.distanceMeters.toInt()}m closest",
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 11.sp,
+                      fontSize = 13.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
@@ -2042,7 +2036,7 @@ fun GraphInspectorBottomSheet(
                     R.string.no_features_ahead,
                     formatRoadDistance(uiState.lookaheadMeters, uiState.effectiveUnitSystem),
                   ),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 2.dp),
               )
@@ -2086,7 +2080,7 @@ fun GraphInspectorBottomSheet(
                       Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(vertical = 4.dp)) {
                         Text(
                           text = featLine,
-                          fontSize = 12.sp,
+                          fontSize = 13.sp,
                           fontWeight = FontWeight.SemiBold,
                           color = MaterialTheme.colorScheme.onSurface,
                           maxLines = 2,
@@ -2115,8 +2109,8 @@ fun GraphInspectorBottomSheet(
                       Text(
                         text = ruleConf,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 6.dp).testTag("inspector_feature_tags_${feat.index}"),
                       )
@@ -2133,7 +2127,7 @@ fun GraphInspectorBottomSheet(
                               hidden.confidence,
                             ),
                           fontFamily = FontFamily.Monospace,
-                          fontSize = 10.sp,
+                          fontSize = 13.sp,
                           color = MaterialTheme.colorScheme.onSurfaceVariant,
                           modifier = Modifier.padding(start = 10.dp).testTag("inspector_hidden_sub_${feat.index}_$hIdx"),
                         )
@@ -2143,7 +2137,7 @@ fun GraphInspectorBottomSheet(
                     if (expectsMultipleBranches(feat.type) && feat.branches.size == 1) {
                       Text(
                         text = "⚠ only 1 branch found",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = roadColors.unverifiedText,
                         modifier = Modifier.padding(start = 6.dp),
@@ -2177,7 +2171,7 @@ fun GraphInspectorBottomSheet(
                         Box(contentAlignment = Alignment.CenterStart) {
                           Text(
                             text = brLine,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             modifier = Modifier.fillMaxWidth().innerPressScale(brInteraction),
@@ -2189,8 +2183,8 @@ fun GraphInspectorBottomSheet(
                         Text(
                           text = "way=${br.wayId} ${br.osmTags.toDisplayMap()}",
                           fontFamily = FontFamily.Monospace,
-                          fontSize = 11.sp,
-                          lineHeight = 14.sp,
+                          fontSize = 13.sp,
+                          lineHeight = 16.sp,
                           color = MaterialTheme.colorScheme.onSurfaceVariant,
                           modifier = Modifier.padding(start = 16.dp).testTag("inspector_branch_tags_$brKey"),
                         )
@@ -2214,14 +2208,14 @@ fun GraphInspectorBottomSheet(
               ) {
                 Text(
                   text = stringResource(R.string.inspector_feature_census),
-                  fontSize = 12.sp,
+                  fontSize = 13.sp,
                   fontWeight = FontWeight.Bold,
                   color = MaterialTheme.colorScheme.primary,
                 )
                 if (uiState.featureCensus.isEmpty()) {
                   Text(
                     text = stringResource(R.string.inspector_census_empty),
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 } else {
@@ -2236,7 +2230,7 @@ fun GraphInspectorBottomSheet(
                       Text(
                         text = "${shortFeatureTypeName(entry.type)} × ${entry.count} · ${entry.nearestDistanceMeters.toInt()} m",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f).padding(end = 6.dp),
                       )
@@ -2251,7 +2245,7 @@ fun GraphInspectorBottomSheet(
                       ) {
                         Text(
                           text = stringResource(R.string.inspector_jump),
-                          fontSize = 11.sp,
+                          fontSize = 13.sp,
                           modifier = Modifier.innerPressScale(jumpInteraction),
                         )
                       }
@@ -2267,7 +2261,7 @@ fun GraphInspectorBottomSheet(
                       ) {
                         Text(
                           text = stringResource(R.string.inspector_spot_save_short),
-                          fontSize = 11.sp,
+                          fontSize = 13.sp,
                           modifier = Modifier.innerPressScale(saveCensusInteraction),
                         )
                       }
@@ -2291,7 +2285,7 @@ fun GraphInspectorBottomSheet(
                 ) {
                   Text(
                     text = stringResource(R.string.inspector_live_jumps_title),
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = roadColors.unverifiedText,
                   )
@@ -2299,7 +2293,7 @@ fun GraphInspectorBottomSheet(
                     Text(
                       text = jumpLine,
                       fontFamily = FontFamily.Monospace,
-                      fontSize = 10.sp,
+                      fontSize = 13.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
@@ -2416,14 +2410,14 @@ internal fun OrientationDiagnosticsCard(
     ) {
       Text(
         text = stringResource(R.string.inspector_orientation_title),
-        fontSize = 11.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
       )
       Text(
         text = "cfg=$configOrientationLabel · win=${wDp}x${hDp}dp · $sizeClassLabel",
         fontFamily = FontFamily.Monospace,
-        fontSize = 10.sp,
+        fontSize = 13.sp,
         color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
@@ -2431,13 +2425,13 @@ internal fun OrientationDiagnosticsCard(
           "requested=${orientationConstantName(reqOrientation)}($reqOrientation) · " +
             "manifest=${orientationConstantName(manifestScreenOrientation)}($manifestScreenOrientation)",
         fontFamily = FontFamily.Monospace,
-        fontSize = 10.sp,
+        fontSize = 13.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (landscapeMismatch) {
         Text(
           text = stringResource(R.string.inspector_orientation_warning),
-          fontSize = 11.sp,
+          fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
           color = roadColors.unverifiedText,
           modifier = Modifier.testTag("inspector_orientation_warning"),
@@ -2535,7 +2529,7 @@ internal fun InspectorReportFullScreenDialog(
         ) {
           Text(
             text = stringResource(R.string.inspector_report_clipboard_note),
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             color = LocalRoadColors.current.unverifiedText,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -2554,7 +2548,7 @@ internal fun InspectorReportFullScreenDialog(
           Text(
             text = reportText,
             fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             lineHeight = 16.sp,
             softWrap = true,
             color = MaterialTheme.colorScheme.onSurface,
@@ -2580,7 +2574,7 @@ internal fun DebugOverrideBadge() {
     Text(
       text = stringResource(R.string.inspector_debug_override),
       color = roadColors.unverifiedText,
-      fontSize = 10.sp,
+      fontSize = 13.sp,
       fontWeight = FontWeight.Bold,
       maxLines = 1,
     )
@@ -2595,11 +2589,9 @@ internal fun DebugTouchTelemetryLine() {
   Text(
     text = "Last touch: $action · ${latencyMs}ms · id=$controlId",
     fontFamily = FontFamily.Monospace,
-    fontSize = 11.sp,
+    fontSize = 13.sp,
     fontWeight = FontWeight.Medium,
     color = MaterialTheme.colorScheme.primary,
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis,
     modifier = Modifier.fillMaxWidth().testTag("inspector_touch_telemetry"),
   )
 }
@@ -2627,14 +2619,14 @@ internal fun InspectorTapTestSection() {
       ) {
         Text(
           text = "Tap test",
-          fontSize = 12.sp,
+          fontSize = 13.sp,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.primary,
         )
         Text(
           text = "slider=${tapTestSlider.roundToInt()}",
           fontFamily = FontFamily.Monospace,
-          fontSize = 11.sp,
+          fontSize = 13.sp,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.testTag("tap_test_slider_value"),
         )
@@ -2669,7 +2661,7 @@ internal fun InspectorTapTestSection() {
             ) {
               Text(
                 text = "#$btnNum (${tapCounts[index]})",
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 modifier = Modifier.innerPressScale(interactionSource),
@@ -2739,7 +2731,7 @@ internal fun InspectorMiniChip(
     Text(
       text = label,
       color = fg,
-      fontSize = 11.sp,
+      fontSize = 13.sp,
       fontWeight = FontWeight.SemiBold,
       maxLines = 1,
       modifier = Modifier.innerPressScale(interactionSource),

@@ -313,8 +313,6 @@ internal fun TuneSliderRow(
       fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.width(104.dp),
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
     )
     Slider(
       value = value,

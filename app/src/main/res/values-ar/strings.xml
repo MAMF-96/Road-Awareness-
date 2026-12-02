@@ -339,7 +339,6 @@
     <string name="relation_not_connected">غير متصل</string>
     <string name="action_whole_road">الطريق كاملًا</string>
     <string name="whole_road_title">الطريق كاملًا</string>
-    <string name="whole_road_counts_format">يسار: %1$d · يمين: %2$d</string>
     <string name="whole_road_horizon_label">المدى</string>
     <string name="whole_road_empty">لا شوارع أمامك ضمن المدى</string>
     <string name="whole_road_show_minor">إظهار الفرعية</string>
@@ -356,7 +355,8 @@
     <string name="settings_show_schematic">إظهار المخطط</string>
     <string name="settings_show_schematic_sub">شريط رسم التقاطعات تحت العنوان</string>
     <string name="hud_next">التالي</string>
-    <string name="hud_lr_counts">يسار %1$d · يمين %2$d</string>
+    <string name="hud_lr_counts">&#x200E;← %1$d · %2$d →&#x200E;</string>
+    <string name="hud_lr_counts_cd">%1$d شارع على اليسار و%2$d على اليمين</string>
     <string name="hud_loading_ahead">جارٍ تحميل الطريق…</string>
     <string name="hud_open_ladder">فتح قائمة الشوارع</string>
     <string name="map_label_slow_lane">طريق جانبي</string>

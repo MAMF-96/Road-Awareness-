@@ -91,7 +91,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.ui.theme.RoadSemanticColors
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
@@ -914,14 +919,7 @@ private fun CompactLadderRowItem(
             modifier = Modifier.weight(1f),
           )
           if (blocked) {
-            Text(
-              text = blockedLabel,
-              fontSize = 13.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = roadColors.blockedText,
-              maxLines = 1,
-              softWrap = false,
-            )
+            BlockedChip(text = blockedLabel)
           }
         }
       }
@@ -1050,7 +1048,6 @@ fun WholeRoadSheet(
                 text = stringResource(R.string.whole_road_show_minor),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
               )
             },
             colors =
@@ -1063,6 +1060,7 @@ fun WholeRoadSheet(
             modifier = Modifier.heightIn(min = minH).testTag("whole_road_show_minor"),
           )
         }
+        val lrCd = stringResource(R.string.hud_lr_counts_cd, leftCount, rightCount)
         // Header: Title + Left/Right counts + Close button
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -1075,15 +1073,16 @@ fun WholeRoadSheet(
               color = primaryTextColor,
               fontSize = if (sideWidth != null) 20.sp else 22.sp,
               fontWeight = FontWeight.Bold,
-              maxLines = 1,
             )
             Text(
-              text = stringResource(R.string.whole_road_counts_format, leftCount, rightCount),
+              text = stringResource(R.string.hud_lr_counts, leftCount, rightCount),
               color = secondaryTextColor,
               fontSize = 16.sp,
               fontWeight = FontWeight.Medium,
-              maxLines = 1,
-              modifier = Modifier.testTag("whole_road_counts"),
+              modifier =
+                Modifier
+                  .semantics { contentDescription = lrCd }
+                  .testTag("whole_road_counts"),
             )
           }
           if (sideWidth != null) minorChip(40.dp)
@@ -1392,6 +1391,13 @@ private fun RoadLadderRowItem(
   val distValue = distParts.firstOrNull() ?: distFull
   val distUnit = if (distParts.size > 1) distParts.drop(1).joinToString(" ") else ""
   val typeTitle = featureTypeTitle(row.featureType)
+  val showJunctionType =
+    when (row.featureType) {
+      FeatureType.FORK, FeatureType.ROUNDABOUT, FeatureType.MINI_ROUNDABOUT,
+      FeatureType.INTERCHANGE, FeatureType.CLOVERLEAF, FeatureType.DIAMOND,
+      FeatureType.TRUMPET, FeatureType.DIRECTIONAL -> true
+      else -> false
+    }
 
   val branchEntries =
     remember(row) {
@@ -1413,7 +1419,7 @@ private fun RoadLadderRowItem(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
       val innerW = maxWidth
-      val col1Width = if (isLandscape) 66.dp else 56.dp
+      val col1Width = if (isLandscape) 96.dp else 84.dp
       val gap1 = 8.dp
       val col2Size = 40.dp
       val gap2 = 10.dp
@@ -1425,41 +1431,34 @@ private fun RoadLadderRowItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gap1),
       ) {
-        // Col 1: Distance 24sp/26sp bold + unit 14sp (+ optional type label if Col 3 < 55%)
+        // Col 1: distance + unit on ONE line; junction-type label only for fork/roundabout/interchange.
         Column(
-          modifier = Modifier.width(col1Width),
+          modifier = Modifier.widthIn(min = col1Width),
           horizontalAlignment = Alignment.Start,
           verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
           Text(
-            text = distValue,
+            text =
+              buildAnnotatedString {
+                append(distValue)
+                if (distUnit.isNotBlank()) {
+                  append(" ")
+                  withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = secondaryTextColor)) { append(distUnit) }
+                }
+              },
             fontSize = metrics.distanceSp.sp,
             lineHeight = (metrics.distanceSp + 2f).sp,
             fontWeight = FontWeight.Bold,
             color = if (isNearest || row.isSelected) pinColor else primaryTextColor,
-            maxLines = 1,
             softWrap = false,
           )
-          if (distUnit.isNotBlank()) {
-            Text(
-              text = distUnit,
-              fontSize = 14.sp,
-              lineHeight = 16.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = secondaryTextColor,
-              maxLines = 1,
-              softWrap = false,
-            )
-          }
-          if (moveTypeUnderDistance) {
+          if (moveTypeUnderDistance && showJunctionType) {
             Text(
               text = typeTitle,
               fontSize = 13.sp,
               lineHeight = 16.sp,
               fontWeight = FontWeight.Medium,
               color = secondaryTextColor,
-              maxLines = 2,
-              overflow = TextOverflow.Clip,
               style = TextStyle(lineBreak = LineBreak.Simple),
             )
           }
@@ -1487,7 +1486,7 @@ private fun RoadLadderRowItem(
                   branch = entry.branch,
                   alignEndSide = entry.alignEndSide,
                   row = row,
-                  showTypeLabel = !moveTypeUnderDistance,
+                  showTypeLabel = !moveTypeUnderDistance && showJunctionType,
                   typeTitle = typeTitle,
                   showExtras = idx == 0,
                   unitSystem = unitSystem,
@@ -1517,7 +1516,7 @@ private fun RoadLadderRowItem(
             )
             CenterEventNameBlock(
               row = row,
-              showTypeLabel = !moveTypeUnderDistance,
+              showTypeLabel = !moveTypeUnderDistance && showJunctionType,
               typeTitle = typeTitle,
               metrics = metrics,
               nameOrder = nameOrder,
@@ -1659,11 +1658,11 @@ private fun VerticalBranchNameBlock(
       WordWrapNoEllipsisText(
         text = primaryLine,
         preferredSp = metrics.primarySp,
-        minSp = 14f,
+        minSp = 16f,
         fontWeight = FontWeight.Bold,
         color = primaryColor,
         fontFamily = if (BilingualName.containsArabic(primaryLine)) NotoArabicFontFamily else RobotoFontFamily,
-        maxLines = maxPrimaryLines,
+        maxLines = Int.MAX_VALUE,
         modifier = Modifier.fillMaxWidth(),
       )
     }
@@ -1674,11 +1673,11 @@ private fun VerticalBranchNameBlock(
         WordWrapNoEllipsisText(
           text = secondaryLine,
           preferredSp = metrics.secondarySp,
-          minSp = 12f,
+          minSp = 13f,
           fontWeight = FontWeight.Normal,
           color = secondaryColor,
           fontFamily = if (BilingualName.containsArabic(secondaryLine)) NotoArabicFontFamily else RobotoFontFamily,
-          maxLines = 2,
+          maxLines = Int.MAX_VALUE,
           modifier = Modifier.fillMaxWidth(),
         )
       }
@@ -1705,8 +1704,6 @@ private fun VerticalBranchNameBlock(
           lineHeight = 16.sp,
           fontWeight = FontWeight.Medium,
           color = secondaryColor,
-          maxLines = 1,
-          overflow = TextOverflow.Clip,
           style = TextStyle(lineBreak = LineBreak.Simple),
         )
         Text(
@@ -1715,15 +1712,17 @@ private fun VerticalBranchNameBlock(
           color = secondaryColor,
         )
       }
-      Text(
-        text = statusWord,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = statusTint,
-        maxLines = 1,
-        overflow = TextOverflow.Clip,
-      )
+      if (branch.status == BranchStatus.BLOCKED) {
+        BlockedChip(text = statusWord)
+      } else {
+        Text(
+          text = statusWord,
+          fontSize = 13.sp,
+          lineHeight = 16.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = statusTint,
+        )
+      }
     }
   }
 }
@@ -1762,11 +1761,11 @@ private fun CenterEventNameBlock(
       WordWrapNoEllipsisText(
         text = primaryLine,
         preferredSp = metrics.primarySp,
-        minSp = 14f,
+        minSp = 16f,
         fontWeight = FontWeight.Bold,
         color = primaryColor,
         fontFamily = if (BilingualName.containsArabic(primaryLine)) NotoArabicFontFamily else RobotoFontFamily,
-        maxLines = maxPrimaryLines,
+        maxLines = Int.MAX_VALUE,
         modifier = Modifier.fillMaxWidth(),
       )
     }
@@ -1777,11 +1776,11 @@ private fun CenterEventNameBlock(
         WordWrapNoEllipsisText(
           text = secondaryLine,
           preferredSp = metrics.secondarySp,
-          minSp = 12f,
+          minSp = 13f,
           fontWeight = FontWeight.Normal,
           color = secondaryColor,
           fontFamily = if (BilingualName.containsArabic(secondaryLine)) NotoArabicFontFamily else RobotoFontFamily,
-          maxLines = 2,
+          maxLines = Int.MAX_VALUE,
           modifier = Modifier.fillMaxWidth(),
         )
       }
@@ -1808,20 +1807,20 @@ private fun CenterEventNameBlock(
           lineHeight = 16.sp,
           fontWeight = FontWeight.Medium,
           color = secondaryColor,
-          maxLines = 1,
-          overflow = TextOverflow.Clip,
         )
         Text(text = "·", fontSize = 13.sp, color = secondaryColor)
       }
-      Text(
-        text = statusText,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = statusColor,
-        maxLines = 1,
-        overflow = TextOverflow.Clip,
-      )
+      if (isBlockedFeature) {
+        BlockedChip(text = statusText)
+      } else {
+        Text(
+          text = statusText,
+          fontSize = 13.sp,
+          lineHeight = 16.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = statusColor,
+        )
+      }
     }
   }
 }
@@ -1844,8 +1843,6 @@ private fun ExtraRowContextText(
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold,
         color = primaryColor,
-        maxLines = 2,
-        overflow = TextOverflow.Clip,
         style = TextStyle(lineBreak = LineBreak.Simple),
       )
     }
@@ -1864,8 +1861,6 @@ private fun ExtraRowContextText(
       lineHeight = 16.sp,
       fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.primary,
-      maxLines = 2,
-      overflow = TextOverflow.Clip,
       style = TextStyle(lineBreak = LineBreak.Simple),
     )
   }
@@ -1972,3 +1967,22 @@ private fun ladderTypeIcon(type: FeatureType): ImageVector =
     FeatureType.SERVICE_ROAD, FeatureType.FRONTAGE_ROAD -> Icons.Default.Home
     else -> Icons.Default.Directions
   }
+
+/** Red "Blocked" chip (audit 12): never tiny coloured text. */
+@Composable
+private fun BlockedChip(text: String, modifier: Modifier = Modifier) {
+  val c = if (LocalGlassConfig.current.isDark) RoadSemanticColors.Blocked else RoadSemanticColors.BlockedOnLight
+  Text(
+    text = text,
+    fontSize = 13.sp,
+    lineHeight = 16.sp,
+    fontWeight = FontWeight.Bold,
+    color = c,
+    softWrap = false,
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(8.dp))
+        .background(c.copy(alpha = 0.16f))
+        .padding(horizontal = 8.dp, vertical = 2.dp),
+  )
+}
