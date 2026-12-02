@@ -100,7 +100,10 @@ class ReliableDataAndSimTest {
     override suspend fun getNearestCell(mode: String, lat: Double, lon: Double): CorridorCacheEntity? =
       map.values.filter { it.mode == mode }.minByOrNull { (it.centerLat - lat) * (it.centerLat - lat) + (it.centerLon - lon) * (it.centerLon - lon) }
     override suspend fun upsertCell(entity: CorridorCacheEntity) { map[entity.cellKey] = entity }
-    override suspend fun upsertCells(entities: List<CorridorCacheEntity>) { entities.forEach { map[it.cellKey] = it } }
+    override suspend fun insertCells(entities: List<CorridorCacheEntity>) { entities.forEach { map[it.cellKey] = it } }
+    override suspend fun upsertCells(entities: List<CorridorCacheEntity>) = insertCells(entities)
+    override suspend fun deleteOlderThan(cutoffMs: Long): Int { val old = map.filterValues { it.fetchedAtMs < cutoffMs }.keys; old.forEach { map.remove(it) }; return old.size }
+    override suspend fun trimToNewest(keep: Int): Int { val old = map.values.sortedByDescending { it.fetchedAtMs }.drop(keep).map { it.cellKey }; old.forEach { map.remove(it) }; return old.size }
     override suspend fun countCells(): Int = map.size
     override suspend fun getOldestFetchedAtMs(): Long? = map.values.minOfOrNull { it.fetchedAtMs }
     override suspend fun clearAll() { map.clear() }

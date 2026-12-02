@@ -81,8 +81,22 @@ class StatusTextAndFastOverpassTest {
       map[entity.cellKey] = entity
     }
 
-    override suspend fun upsertCells(entities: List<CorridorCacheEntity>) {
+    override suspend fun insertCells(entities: List<CorridorCacheEntity>) {
       entities.forEach { map[it.cellKey] = it }
+    }
+
+    override suspend fun upsertCells(entities: List<CorridorCacheEntity>) = insertCells(entities)
+
+    override suspend fun deleteOlderThan(cutoffMs: Long): Int {
+      val old = map.filterValues { it.fetchedAtMs < cutoffMs }.keys
+      old.forEach { map.remove(it) }
+      return old.size
+    }
+
+    override suspend fun trimToNewest(keep: Int): Int {
+      val old = map.values.sortedByDescending { it.fetchedAtMs }.drop(keep).map { it.cellKey }
+      old.forEach { map.remove(it) }
+      return old.size
     }
 
     override suspend fun countCells(): Int = map.size

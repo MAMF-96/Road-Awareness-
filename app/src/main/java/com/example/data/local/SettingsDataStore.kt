@@ -83,7 +83,7 @@ data class UserSettings(
   val streetDisplayMode: StreetDisplayMode = StreetDisplayMode.MAP_LABELS,
   /** null = auto (off in portrait, on in landscape when space allows). */
   val showSchematicOverride: Boolean? = null,
-  /** Opt-in: record street names driven (device only, no GPS trail). */
+  /** Opt-in: record street names driven (device only; trips keep a simplified GPS trail). */
   val tripHistoryEnabled: Boolean = true,
 ) {
   fun showSchematic(@Suppress("UNUSED_PARAMETER") isLandscape: Boolean): Boolean = showSchematicOverride ?: true
