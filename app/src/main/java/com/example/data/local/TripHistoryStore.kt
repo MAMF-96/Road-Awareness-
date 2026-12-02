@@ -40,6 +40,8 @@ data class TripRecord(
 class TripHistoryStore(private val file: File) {
   private var cache: List<TripRecord>? = null
   private var legacyChecked = false
+  // Serialized JSON per trip (by identity): a 60 s checkpoint of the live trip must not re-encode the other trips.
+  private var encoded = java.util.IdentityHashMap<TripRecord, JSONObject>()
 
   @Synchronized
   fun load(): List<TripRecord> {
@@ -138,36 +140,13 @@ class TripHistoryStore(private val file: File) {
 
   private fun write(trips: List<TripRecord>) {
     val arr = JSONArray()
+    val fresh = java.util.IdentityHashMap<TripRecord, JSONObject>()
     for (t in trips) {
-      val segArr = JSONArray()
-      for (s in t.segments) {
-        segArr.put(
-          JSONObject().apply {
-            s.nameEn?.let { put("en", it) }
-            s.nameAr?.let { put("ar", it) }
-            put("in", s.enteredAtMs)
-            put("out", s.leftAtMs)
-            put("m", Math.round(s.distanceMeters))
-          },
-        )
-      }
-      val ptArr = JSONArray()
-      for (p in t.points) {
-        // ~0.1 m precision is plenty for a drawn trail and keeps the file small.
-        ptArr.put(Math.round(p.lat * 1e6) / 1e6)
-        ptArr.put(Math.round(p.lon * 1e6) / 1e6)
-      }
-      arr.put(
-        JSONObject().apply {
-          put("id", t.id)
-          put("s", t.startedAtMs)
-          put("e", t.endedAtMs)
-          put("m", Math.round(t.distanceMeters))
-          put("seg", segArr)
-          put("pts", ptArr)
-        },
-      )
+      val o = encoded[t] ?: encode(t)
+      fresh[t] = o
+      arr.put(o)
     }
+    encoded = fresh
     // Disk full / IO error: keep the old file and cache; never crash the caller's coroutine.
     runCatching {
       val text = JSONObject().put("v", FORMAT_VERSION).put("trips", arr).toString()
@@ -180,6 +159,35 @@ class TripHistoryStore(private val file: File) {
       }
       cache = trips
     }
+  }
+
+  private fun encode(t: TripRecord): JSONObject {
+    val segArr = JSONArray()
+    for (s in t.segments) {
+      segArr.put(
+        JSONObject().apply {
+          s.nameEn?.let { put("en", it) }
+          s.nameAr?.let { put("ar", it) }
+          put("in", s.enteredAtMs)
+          put("out", s.leftAtMs)
+          put("m", Math.round(s.distanceMeters))
+        },
+      )
+    }
+    val ptArr = JSONArray()
+    for (p in t.points) {
+      // ~0.1 m precision is plenty for a drawn trail and keeps the file small.
+      ptArr.put(Math.round(p.lat * 1e6) / 1e6)
+      ptArr.put(Math.round(p.lon * 1e6) / 1e6)
+    }
+    return JSONObject().apply {
+        put("id", t.id)
+        put("s", t.startedAtMs)
+        put("e", t.endedAtMs)
+        put("m", Math.round(t.distanceMeters))
+        put("seg", segArr)
+        put("pts", ptArr)
+      }
   }
 
   companion object {

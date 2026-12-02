@@ -19,6 +19,7 @@ import com.example.data.local.SavedPinRepository
 import com.example.data.local.SettingsRepository
 import com.example.data.local.UserSettings
 import com.example.data.model.AheadAnalysisResult
+import com.example.data.model.TileNameLabelRecord
 import com.example.data.model.AheadTimelineEntry
 import com.example.data.model.AnalysisHealthInfo
 import com.example.data.model.BandRelationCounts
@@ -379,6 +380,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   @Volatile private var lastMapFeaturesQueriedCount: Int = 0
   @Volatile private var lastFallbackTriggerPoint: GeoPoint? = null
   private val trailingBreadcrumbs = ArrayDeque<GeoPoint>()
+  private var allTileLabelsVersion: Long = Long.MIN_VALUE
+  private var allTileLabelsCache: List<TileNameLabelRecord> = emptyList()
+  private val positionSourceFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
   @Volatile private var latestUnsnappedCount: Int = 0
   @Volatile private var latestUnsnappedSamples: List<String> = emptyList()
   private var aheadPrefetchJob: Job? = null
@@ -1521,7 +1525,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   private fun recordPositionSource(source: String) {
-    val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+    if (!(DevMode.isOn && _uiState.value.isInspectorOpen)) return
+    val timeStr = synchronized(positionSourceFmt) { positionSourceFmt.format(Date()) }
     val entry = "$timeStr $source"
     _uiState.update { state ->
       state.copy(recentPositionSources = (listOf(entry) + state.recentPositionSources).take(5))
@@ -1671,7 +1676,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
    * Feeds the trip recorder (only when the user enabled trip history). [matched] gives the snapped
    * point and street name; null means no road match (raw GPS point, street unchanged).
    */
-  private fun recordTripSample(snapshot: LocationSnapshot, matched: com.example.data.model.RoadCandidate?) {
+  private fun recordTripSample(
+    snapshot: LocationSnapshot,
+    matched: com.example.data.model.RoadCandidate?,
+    useRawPoint: Boolean = false,
+  ) {
     if (!_uiState.value.settings.tripHistoryEnabled) return
     val gen = tripGen
     val name = matched?.name
@@ -1679,7 +1688,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val ended =
       tripRecorder.onSample(
         nowMs = snapshot.timestampMs,
-        point = matched?.snappedPoint ?: snapshot.point,
+        point = if (useRawPoint) snapshot.point else matched?.snappedPoint ?: snapshot.point,
         speedMps = snapshot.speedMps,
         nameEn = name?.english ?: name?.localPrimary?.takeIf { it != ar } ?: name?.ref,
         nameAr = ar,
@@ -2600,8 +2609,13 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       runAnalysis(curSnap, snapshot, mode)
     } else {
       refreshPipelineDiagnostics(curSnap)
-      recordTripSample(snapshot, null)
     }
+    // Recorded per fix (runAnalysis can be cancelled by the next fix before it reaches the end).
+    recordTripSample(
+      snapshot,
+      if (curSnap.graph.ways.isNotEmpty()) _uiState.value.matchResult?.primary else null,
+      useRawPoint = true,
+    )
 
     if (rawSavedPins.isNotEmpty()) {
       val movedFromMatrix = lastPinsMatrixOrigin?.let { GeoMath.haversineMeters(it, snapshot.point) } ?: Double.MAX_VALUE
@@ -3069,7 +3083,15 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
               previousMatchedWayId = m.primary.way.id
               selectedOffRoadWayId = null
               selectedOffRoadForwardOverride = null
-              val allTileLabels = snap.labelsByTile.values.flatten()
+              val allTileLabels =
+                if (allTileLabelsVersion == snap.version) {
+                  allTileLabelsCache
+                } else {
+                  snap.labelsByTile.values.flatten().also {
+                    allTileLabelsCache = it
+                    allTileLabelsVersion = snap.version
+                  }
+                }
               val res =
                 AheadGraphAnalyzer.analyzeAheadDetailed(
                   graph = graph,
@@ -3146,7 +3168,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                 )
               latestTrackerStats = reconciled.statsSummary
               val (unsnappedCount, unsnappedSamples) =
-                if (res.corridorWorldPoints.size >= 2) {
+                if (DevMode.isOn && _uiState.value.isInspectorOpen && res.corridorWorldPoints.size >= 2) {
                   TileEndpointPlanarizer.measureUnsnappedNearCorridor(graph, res.corridorWorldPoints, 30.0)
                 } else {
                   0 to emptyList()
@@ -3409,7 +3431,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         refreshPipelineDiagnostics(snap)
         rebuildDebugEdges(snap)
         scheduleLazyCensus(snap)
-        recordTripSample(snapshot, match.primary)
 
         if (_uiState.value.settings.arabicTtsEnabled && features.isNotEmpty()) {
           val first = features.first()

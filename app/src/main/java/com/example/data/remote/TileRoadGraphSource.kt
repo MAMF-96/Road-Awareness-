@@ -234,7 +234,7 @@ class TileRoadGraphSource(
   val mvtDecodeInfo: StateFlow<MvtDecodeStageInfo> = _mvtDecodeInfo.asStateFlow()
 
   @Volatile private var cachedVectorSource: ResolvedVectorSource? = null
-  @Volatile private var tileRowsPruned = false
+  @Volatile private var lastTileRowsPruneMs = 0L
 
   fun diskStats(): TileBinaryCodec.DiskStats = binaryCodec.getDiskStats()
 
@@ -375,10 +375,19 @@ class TileRoadGraphSource(
       // Phase A: Fast read from pre-decoded binary cache (`stitched_z14/*.bin`) and Room PBF cache
       val binaryHits = ArrayList<DecodedTileArtifact>()
       val needRoomOrNet = ArrayList<ZxyTile>()
-      val workKeys = tilesToWork.map { it.key }
+      // Room rows are only needed for tiles whose `.bin` is missing; load them lazily, once, for those.
+      val binArtifacts = HashMap<String, DecodedTileArtifact?>()
+      if (!forceRefresh) {
+        for (t in tilesToWork) {
+          binArtifacts[t.key] = readLocalOrRepair(t, mode, ignoreTtl = DebugNetworkSimulator.isOfflineBlocked())
+        }
+      }
       val cachedRowsByKey =
         if (forceRefresh) emptyMap()
-        else tileCacheDao.getTiles(workKeys).associateBy { it.tileKey }
+        else {
+          val missKeys = tilesToWork.map { it.key }.filter { binArtifacts[it] == null }
+          if (missKeys.isEmpty()) emptyMap() else tileCacheDao.getTiles(missKeys).associateBy { it.tileKey }
+        }
 
       val freshPbfRows = ArrayList<TileCacheEntity>()
       val stalePbfRows = ArrayList<TileCacheEntity>()
@@ -386,7 +395,7 @@ class TileRoadGraphSource(
 
       for (t in tilesToWork) {
         if (!forceRefresh) {
-          val binArt = readLocalOrRepair(t, mode, ignoreTtl = DebugNetworkSimulator.isOfflineBlocked())
+          val binArt = binArtifacts[t.key]
           if (binArt != null) {
             binaryHits += binArt
             val age = clockMs() - binArt.fetchedAtMs
@@ -647,8 +656,8 @@ class TileRoadGraphSource(
                       )
                     srcMutex.withLock { downloadedEntities += entity }
                     tileCacheDao.upsertTiles(listOf(entity))
-                    if (!tileRowsPruned) {
-                      tileRowsPruned = true // once per process
+                    if (nowTs - lastTileRowsPruneMs >= 60L * 60L * 1000L) {
+                      lastTileRowsPruneMs = nowTs // at most hourly
                       runCatching { tileCacheDao.deleteOlderThan(nowTs - AppConfig.CACHE_TTL_MS) }
                     }
                     val decRes = decodeEntityToArtifact(entity, mode, fromCache = false, clockMs)
