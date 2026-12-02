@@ -96,6 +96,8 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -1291,18 +1293,24 @@ internal fun HeaderNameView(
     )
     return
   }
-  val text = if (name != null && name.hasAny) inlineBilingualName(name, LocalNameOrder.current) else fallbackText
-  Text(
-    text = text,
-    fontSize = 17.sp,
-    lineHeight = 20.sp,
-    fontWeight = FontWeight.Bold,
-    color = Color.White,
-    maxLines = 2,
-    softWrap = true,
-    overflow = TextOverflow.Clip,
-    modifier = modifier.testTag("hud_road_name_line"),
-  )
+  // Arabic over English (order per setting), two lines, never dot-joined, no mid-word breaks, no ellipsis.
+  val (first, second) = if (name != null && name.hasAny) resolveDisplayLines(name, LocalNameOrder.current) else null to null
+  val lines = listOfNotNull(first, second).ifEmpty { listOf(fallbackText) }
+  Column(modifier = modifier.fillMaxWidth().testTag("hud_road_name_line")) {
+    lines.forEach { line ->
+      Text(
+        text = line,
+        fontSize = if (BilingualName.containsArabic(line)) 18.sp else 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color.White,
+        softWrap = true,
+        overflow = TextOverflow.Clip,
+        style = TextStyle(lineBreak = LineBreak.Heading),
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+  }
 }
 
 @Composable

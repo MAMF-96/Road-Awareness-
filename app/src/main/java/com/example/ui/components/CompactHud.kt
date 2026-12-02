@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import com.example.data.model.BranchStatus
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -112,8 +117,8 @@ internal fun CompactHudContent(
     }
 
   Column(
-    modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("compact_hud"),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+    modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).testTag("compact_hud"),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     // Line 1: position arrow + "EN · AR" + Driving/Walking toggle (inside the HUD row)
     Row(
@@ -253,13 +258,14 @@ internal fun CompactHudContent(
 
     if (showSchematic) {
       val schematicFeature = uiState.selectedFeature ?: uiState.features.firstOrNull { it.distanceMeters >= 0.0 }
-      val stripMax = (maxScreenHeight * (if (isLandscape) 0.26f else 0.22f))
+      // Portrait: thin strip (<= 72 dp); landscape keeps the taller illustration.
+      val stripMax = if (isLandscape) maxScreenHeight * 0.26f else 72.dp
       RoadSchematicCanvas(
         feature = schematicFeature,
         travelMode = uiState.travelMode,
         offRoadState = uiState.offRoadState,
         dividedRoadSideOffsetMeters = uiState.dividedRoadSideOffsetMeters,
-        modifier = Modifier.fillMaxWidth().heightIn(max = stripMax).height(minOf(stripMax, 140.dp)).testTag("hud_schematic_strip"),
+        modifier = Modifier.fillMaxWidth().heightIn(max = stripMax).height(if (isLandscape) minOf(stripMax, 140.dp) else stripMax).testTag("hud_schematic_strip"),
       )
     }
 
@@ -313,17 +319,27 @@ private fun HudNextCard(
     Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
   }
   val name: @Composable (Modifier) -> Unit = { mod ->
-    Text(
-      text = nameText,
-      fontSize = 18.sp,
-      lineHeight = 22.sp,
-      fontWeight = FontWeight.Bold,
-      color = Color.White,
-      softWrap = true,
-      overflow = TextOverflow.Clip,
-      style = TextStyle(lineBreak = LineBreak.Heading),
-      modifier = mod.testTag("hud_next_name"),
-    )
+    ShrinkToFitName(text = nameText, modifier = mod.testTag("hud_next_name"))
+  }
+  val branch = row.leftBranches.firstOrNull() ?: row.rightBranches.firstOrNull() ?: row.aheadBranch
+  val blocked = !row.isSlowRoadStretch && branch?.status == BranchStatus.BLOCKED
+  val entryChip: @Composable () -> Unit = {
+    if (blocked) {
+      Text(
+        text = stringResource(R.string.badge_no_entry),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFFFF7A76),
+        maxLines = 1,
+        softWrap = false,
+        modifier =
+          Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFFFF7A76).copy(alpha = 0.16f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .testTag("hud_entry_chip"),
+      )
+    }
   }
   val lrChip: @Composable () -> Unit = {
     if (leftCount + rightCount > 0) {
@@ -349,11 +365,13 @@ private fun HudNextCard(
         distance()
         arrow()
         Spacer(modifier = Modifier.weight(1f))
+        entryChip()
         lrChip()
       }
       name(Modifier.fillMaxWidth())
     }
   } else {
+    val bigText = LocalDensity.current.fontScale >= 1.3f
     Row(
       modifier = cardModifier,
       verticalAlignment = Alignment.CenterVertically,
@@ -361,9 +379,56 @@ private fun HudNextCard(
     ) {
       distance()
       arrow()
-      name(Modifier.weight(1f))
-      lrChip()
+      if (bigText) {
+        // Large font scale: L/R counts drop to a second line so the name keeps the width.
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          name(Modifier.fillMaxWidth())
+          lrChip()
+        }
+        entryChip()
+      } else {
+        name(Modifier.weight(1f))
+        entryChip()
+        lrChip()
+      }
     }
+  }
+}
+
+/** One line from 18sp down to 16sp; wraps to a 2nd line only if still too long. Never ellipsis, never mid-word. */
+@Composable
+private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, modifier: Modifier = Modifier) {
+  val measurer = rememberTextMeasurer()
+  BoxWithConstraints(modifier = modifier) {
+    val maxWidthPx = constraints.maxWidth
+    val size =
+      remember(text, maxWidthPx) {
+        var sp = 18
+        while (sp > 16) {
+          val r =
+            measurer.measure(
+              text = text,
+              style = TextStyle(fontSize = sp.sp, fontWeight = FontWeight.Bold),
+              softWrap = false,
+              maxLines = 1,
+              constraints = Constraints(maxWidth = maxWidthPx),
+            )
+          if (!r.hasVisualOverflow) break
+          sp--
+        }
+        sp
+      }
+    Text(
+      text = text,
+      fontSize = size.sp,
+      lineHeight = (size + 4).sp,
+      fontWeight = FontWeight.Bold,
+      color = Color.White,
+      maxLines = 2,
+      softWrap = true,
+      overflow = TextOverflow.Clip,
+      style = TextStyle(lineBreak = LineBreak.Heading),
+    )
   }
 }
 
@@ -376,7 +441,7 @@ private fun HudPullHandle(onOpen: () -> Unit) {
     modifier =
       Modifier
         .fillMaxWidth()
-        .heightIn(min = 48.dp)
+        .heightIn(min = 28.dp)
         .clickable(role = Role.Button, onClickLabel = label) {
           TouchTelemetry.recordControlHandled("hud_pull_handle")
           onOpen()
