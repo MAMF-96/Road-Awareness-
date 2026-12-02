@@ -28,6 +28,17 @@ class SettingsDefaultsTest {
     assertEquals(UnitPreference.METRIC, fresh.unitPreference)
     assertEquals(NameOrder.ARABIC_FIRST, fresh.nameOrder)
     assertTrue(fresh.showMinorJunctions)
+    assertFalse(fresh.performanceModeEnabled)
+    assertFalse(fresh.chaseCameraEnabled)
+
+    // Low-end device: fresh install defaults to performance mode; a saved value still wins.
+    val lowStore = PreferenceDataStoreFactory.create(scope = scope) { File(dir, "low.preferences_pb") }
+    val lowRepo = SettingsRepository(lowStore, lowStore, true)
+    val low = lowRepo.settingsFlow.first()
+    assertTrue(low.performanceModeEnabled)
+    assertFalse(low.chaseCameraEnabled)
+    lowRepo.setPerformanceModeEnabled(false)
+    assertFalse(lowRepo.settingsFlow.first().performanceModeEnabled)
 
     // A value the user already saved must win over the new defaults.
     repo.setUnitPreference(UnitPreference.AUTO)
