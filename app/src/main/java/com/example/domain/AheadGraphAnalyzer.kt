@@ -1255,6 +1255,7 @@ object AheadGraphAnalyzer {
               mapped.branches.isNotEmpty() && mapped.branches.all { it.status == BranchStatus.BLOCKED } -> BranchStatus.BLOCKED
               else -> null
             }
+          val side = sideBranchFeature(graph, mapped, mode)
           AheadTimelineEntry(
             featureIndex = mapped.index,
             type = mapped.effectiveDisplayType(),
@@ -1268,6 +1269,8 @@ object AheadGraphAnalyzer {
             branchWayIds = mapped.branches.map { it.wayId },
             continuesAsName = mapped.continuesAsName,
             forkMainName = mapped.forkMainName,
+            sideBranchType = side?.first,
+            sideBranchDistMeters = side?.second,
           )
         }
 
@@ -3277,7 +3280,7 @@ object AheadGraphAnalyzer {
     visitedWayIds: Set<Long>,
     mode: TravelMode,
   ): NextHop? {
-    data class ScoredHop(val hop: NextHop, val score: Double, val angleDiff: Double, val reasonTag: String)
+    data class ScoredHop(val hop: NextHop, val cand: ElectronicHorizon.PathCandidate)
     val candidates = mutableListOf<ScoredHop>()
     val wayIds = graph.nodeToWays[fromNodeId].orEmpty()
     val curRank = highwayRank(currentWay.tags.highway)
@@ -3296,7 +3299,6 @@ object AheadGraphAnalyzer {
 
       val hw = way.tags.highway?.lowercase()
       val sameRefOrName = hasSameRefOrName(currentWay.tags, way.tags)
-      val sameClass = hw == currentWay.tags.highway?.lowercase()
 
       // Guard: never jump onto a parallel carriageway or frontage road unless it shares same ref/name
       if (!sameRefOrName) {
@@ -3316,37 +3318,27 @@ object AheadGraphAnalyzer {
         if (status == BranchStatus.BLOCKED && !isRoadWorksWay(way)) return
         val brng = GeoMath.bearingDeg(way.points[idx], way.points[nextIdx])
         val angleDiff = GeoMath.absAngleDiff(incomingBearing, brng)
-        if (angleDiff >= 85.0) return
+        if (angleDiff >= ElectronicHorizon.MAX_TURN_DEG) return
 
-        var penalty = angleDiff
         val reasons = mutableListOf<String>()
-        if (sameRefOrName) {
-          penalty -= 32.0
-          reasons += "same_id"
-        }
-        if (sameClass) {
-          penalty -= 14.0
-          reasons += "same_class"
-        }
-        if (hw in LINK_HIGHWAYS && currentWay.tags.highway?.lowercase() !in LINK_HIGHWAYS) {
-          penalty += 22.0
-          reasons += "link_penalty"
-        }
+        if (sameRefOrName) reasons += "same_id"
+        if (highwayRank(hw) >= curRank) reasons += "same_class"
         if (reasons.isEmpty()) reasons += "straightest"
         val label = "${reasons.joinToString("+")} d=${angleDiff.toInt()}°"
-        candidates += ScoredHop(NextHop(way, idx, outForward, label), penalty, angleDiff, label)
+        candidates += ScoredHop(NextHop(way, idx, outForward, label), ElectronicHorizon.PathCandidate(sameRefOrName, highwayRank(hw), angleDiff))
       }
 
       if (idx + 1 < way.points.size) evalDir(outForward = true, nextIdx = idx + 1)
       if (idx - 1 >= 0) evalDir(outForward = false, nextIdx = idx - 1)
     }
 
-    val best = candidates.minByOrNull { it.score } ?: return null
+    val bestIdx = ElectronicHorizon.chooseMostProbable(curRank, candidates.map { it.cand }) ?: return null
+    val best = candidates[bestIdx]
     val reason =
       if (candidates.size > 1) {
-        "${best.reasonTag} (beat ${candidates.size - 1} fork)"
+        "${best.hop.reason} (beat ${candidates.size - 1} fork)"
       } else {
-        best.reasonTag
+        best.hop.reason
       }
     return best.hop.copy(reason = reason)
   }
@@ -4321,6 +4313,43 @@ object AheadGraphAnalyzer {
       working
         .filterIndexed { idx, feat -> idx !in replacedIndices && feat.distanceMeters <= maxStandaloneLookahead }
     return finalBase + addedComposites.filter { it.distanceMeters <= compositeCorridorMeters }
+  }
+
+  /** Top feature (node tag or next junction) within 300 m along the strongest non-chosen branch of a junction. */
+  private fun sideBranchFeature(graph: RoadGraph, feature: RoadFeature, mode: TravelMode): Pair<FeatureType, Double>? {
+    val nodeId = feature.anchorNodeId ?: return null
+    val br =
+      feature.branches
+        .filter { !it.isMainContinuation && it.status != BranchStatus.BLOCKED }
+        .maxWithOrNull(compareBy<RoadBranch> { highwayRank(it.osmTags.highway) }.thenBy { -abs(it.bearingDeltaDeg) })
+        ?: return null
+    val way = graph.ways[br.wayId] ?: return null
+    val idx = way.nodeIds.indexOf(nodeId)
+    if (idx < 0 || way.points.size != way.nodeIds.size) return null
+    val second = br.worldPoints.getOrNull(1) ?: return null
+    val fwdPt = way.points.getOrNull(idx + 1)
+    val backPt = way.points.getOrNull(idx - 1)
+    val forward =
+      when {
+        fwdPt == null -> false
+        backPt == null -> true
+        else -> GeoMath.haversineMeters(second, fwdPt) <= GeoMath.haversineMeters(second, backPt)
+      }
+    val hits = ArrayList<Pair<FeatureType, Double>>()
+    var dist = 0.0
+    var i = idx
+    while (true) {
+      val next = if (forward) i + 1 else i - 1
+      if (next !in way.points.indices) break
+      dist += GeoMath.haversineMeters(way.points[i], way.points[next])
+      if (dist > ElectronicHorizon.BRANCH_FEATURE_MAX_M) break
+      i = next
+      val nid = way.nodeIds[i]
+      graph.nodes[nid]?.let { n -> classifyOverpassNodeTag(n.tags)?.let { hits += it.type to dist } }
+      val others = graph.nodeToWays[nid].orEmpty().mapNotNull { graph.ways[it] }.count { it.id != way.id && isWayCountedAtNode(it, way.id, mode) }
+      if (others > 0) hits += (if (others >= 2) FeatureType.FOUR_WAY else FeatureType.T_JUNCTION) to dist
+    }
+    return ElectronicHorizon.pickBranchFeature(hits)
   }
 
   private fun findMinorSideBranch(feature: RoadFeature): RoadBranch? {

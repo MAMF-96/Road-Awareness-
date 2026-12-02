@@ -677,6 +677,9 @@ data class AheadTimelineEntry(
   val slowRoadEndDistMeters: Double? = null,
   /** Geometry of the side street (OSM way points), used to colour the street itself on the map. */
   val streetPoints: List<GeoPoint> = emptyList(),
+  /** Electronic horizon: top feature on the strongest non-chosen branch within ~300 m of this junction. */
+  val sideBranchType: FeatureType? = null,
+  val sideBranchDistMeters: Double? = null,
 )
 
 @Immutable

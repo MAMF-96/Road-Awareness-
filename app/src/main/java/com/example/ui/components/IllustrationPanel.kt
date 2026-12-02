@@ -852,6 +852,16 @@ internal fun RoadAheadTimelineSection(
                   overflow = TextOverflow.Clip,
                 )
               }
+              if (entry.sideBranchType != null && entry.sideBranchDistMeters != null) {
+                Text(
+                  text = "↳ ${featureTypeTitle(entry.sideBranchType)} · ${entry.sideBranchDistMeters.toInt()} m",
+                  fontSize = 12.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.testTag("side_branch_hint_$idx"),
+                )
+              }
             }
 
             if (isFoundEntry) {
