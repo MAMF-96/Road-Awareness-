@@ -1,5 +1,7 @@
 package com.example
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
@@ -85,5 +87,7 @@ class SearchHitSavedAsPinTest {
     assertNotNull("picked local hit must be saved to Pins", pin)
     assertEquals(hit.toSearchPlaceResult().placeId, pin!!.placeId)
     assertEquals(hit, vm.uiState.value.activeFoundRoad)
+    // Leaked view models keep the pipeline running and slow every later test in this JVM.
+    vm.viewModelScope.cancel()
   }
 }

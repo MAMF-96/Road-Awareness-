@@ -1,5 +1,7 @@
 package com.example
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.test.assertIsDisplayed
@@ -896,6 +898,8 @@ class WorldwideAndPipelineTest {
       sawLoading = pipelineRan()
     }
     assertTrue("Picking a spot must trigger corridor pipeline fetch", sawLoading)
+    // Leaked view models keep the pipeline running and slow every later test in this JVM.
+    vm.viewModelScope.cancel()
   }
 
   private fun jsonResponse(req: okhttp3.Request, code: Int, body: String): Response =

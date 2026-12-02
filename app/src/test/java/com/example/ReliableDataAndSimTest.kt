@@ -1,5 +1,7 @@
 package com.example
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.test.assertIsDisplayed
@@ -482,6 +484,8 @@ class ReliableDataAndSimTest {
     val reset = vm.uiState.value
     assertFalse(reset.hasAnyDebugOverride)
     assertFalse(DebugNetworkSimulator.state.value.hasAnyActive)
+    // Leaked view models keep the pipeline running and slow every later test in this JVM.
+    vm.viewModelScope.cancel()
   }
 
   private fun makeSyntheticMvtTile(
@@ -853,6 +857,8 @@ class ReliableDataAndSimTest {
     val snapAfterDrive = vm.currentGraphSnapshot()
     assertSame("Switching Walking -> Driving must return exact same RoadGraph object", snapBefore.graph, snapAfterDrive.graph)
     assertEquals(snapBefore.version, snapAfterDrive.version)
+    // Leaked view models keep the pipeline running and slow every later test in this JVM.
+    vm.viewModelScope.cancel()
   }
 
   // Minimal MVT protobuf v2 encoder for testing z14 `transportation` + `transportation_name` layers

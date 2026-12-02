@@ -1,5 +1,7 @@
 package com.example
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import android.app.Application
 import android.os.Looper
 import androidx.compose.foundation.background
@@ -760,6 +762,8 @@ class FixPass3Test {
     Shadows.shadowOf(Looper.getMainLooper()).idle()
     val afterBurstCount = SpatialGraphIndex.computeLocalStatsCalls.get()
     assertEquals("Throttling (>=2s) must prevent repeated computeLocalStats calls within 2s", afterOpenCount, afterBurstCount)
+    // Leaked view models keep the pipeline running and slow every later test in this JVM.
+    vm.viewModelScope.cancel()
   }
 
   private fun <T> androidx.compose.ui.semantics.SemanticsConfiguration.getOrNull(

@@ -1,5 +1,7 @@
 package com.example
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import android.app.Application
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -795,5 +797,7 @@ class LayoutResponsivenessTest {
     assertTrue("Sliding heading must enforce mock mode ON", vm.uiState.value.isMockModeActive)
     assertEquals(147.0, vm.uiState.value.location?.headingDeg ?: -1.0, 0.5)
     assertEquals(true, vm.uiState.value.location?.isMock)
+    // Leaked view models keep the pipeline running and slow every later test in this JVM.
+    vm.viewModelScope.cancel()
   }
 }
