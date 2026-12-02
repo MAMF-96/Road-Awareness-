@@ -14,7 +14,6 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.text.TextUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1676,17 +1675,7 @@ private fun syncHudLayers(
   val streetLabelKeyItems = mutableListOf<Any?>()
   val currentStreetBadges = LinkedHashSet<String>()
   if (labelsMode && !(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
-    // Fixed horizon (not speed-based); the camera pin range limits what is actually on screen.
-    val horizon = uiState.settings.horizonDistanceMeters
-    val maxM = maxPinDistanceMeters?.let { minOf(it, horizon) } ?: horizon
-    val specs =
-      StreetLabelPlanner.collect(
-        features = uiState.features,
-        timelineEntries = uiState.timelineEntries,
-        maxMeters = maxM,
-        maxLabels = 4,
-        minSameSideGapMeters = BADGE_SAME_SIDE_GAP_M,
-      )
+    val specs = build.streetLabelSpecs
     StreetLabelTelemetry.shown = specs.size
     StreetLabelTelemetry.hidden = 0
     StreetLabelTelemetry.collisions = 0
@@ -2037,6 +2026,8 @@ private class HudFeatureBuild(val maxPinDistanceMeters: Double?) {
   val landmarkKeyItems = mutableListOf<Any>()
   /** Image id -> bitmap factory; added on main via ensureHudImage (factory runs only for a new id). */
   val images = ArrayList<Pair<String, () -> Bitmap>>()
+  /** Street-badge specs (pure data work, so off main too); empty unless map labels are on. */
+  var streetLabelSpecs: List<StreetLabelPlanner.LabelSpec> = emptyList()
 }
 
 /** Main thread only: reads the live map projection. */
@@ -2087,6 +2078,17 @@ private fun buildHudFeatures(
       null
     }
   val b = HudFeatureBuild(maxPinDistanceMeters)
+  if (labelsMode && !(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
+    val horizon = uiState.settings.horizonDistanceMeters
+    b.streetLabelSpecs =
+      StreetLabelPlanner.collect(
+        features = uiState.features,
+        timelineEntries = uiState.timelineEntries,
+        maxMeters = maxPinDistanceMeters?.let { minOf(it, horizon) } ?: horizon,
+        maxLabels = 4,
+        minSameSideGapMeters = BADGE_SAME_SIDE_GAP_M,
+      )
+  }
   if (offRoad.isOffRoad && offRoad.selectedCandidate == null) {
     offRoad.candidates.forEachIndexed { idx, cand ->
       val colorInt = RoadColors.pinColorForIndex(idx + 1).toArgb()
