@@ -369,8 +369,8 @@ class LayoutResponsivenessTest {
     assertTrue("Edge-to-edge map must fill root ($mapWidth x $mapHeight vs ${rootBounds.width} x ${rootBounds.height})",
       abs(mapHeight - rootBounds.height) <= 2f && abs(mapWidth - rootBounds.width) <= 2f)
 
-    // 2. Side panel 34% width in the default Map-labels mode (clamped 260..520dp); never taller than the screen
-    val expectedWidth = (rootBounds.width * 0.34f).coerceIn(260f, 520f)
+    // 2. Side panel 34% width in the default Map-labels mode (clamped 260..520dp, up to 600dp when width >= 960dp); never taller than the screen
+    val expectedWidth = (rootBounds.width * 0.34f).coerceIn(260f, if (rootBounds.width >= 960f) 600f else 520f)
     assertTrue("Side panel width (${panelBounds.width}) expected ~$expectedWidth", abs(panelBounds.width - expectedWidth) <= 3f)
     assertTrue("Side panel must fit on screen (${panelBounds.bottom} <= ${rootBounds.height})", panelBounds.bottom <= rootBounds.height + 1f)
     assertTrue("NEXT card must sit inside the panel", nextBounds.bottom <= panelBounds.bottom + 1f)
@@ -531,6 +531,25 @@ class LayoutResponsivenessTest {
       themePreference = ThemePreference.DARK,
       withPin = true,
     )
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w1024dp-h600dp")
+  fun carHeadUnit_1024x600_nextCardAndPullHandleFit() {
+    verifyLandscapeViewport(
+      panelSideSetting = LandscapePanelSide.LEFT,
+      expectLeftSide = true,
+      expectTablet = false,
+      themePreference = ThemePreference.DARK,
+    )
+    val root = composeRule.onNodeWithTag("map_area_root").fetchSemanticsNode().boundsInRoot
+    val panel = composeRule.onNodeWithTag("illustration_panel").fetchSemanticsNode().boundsInRoot
+    val next = composeRule.onNodeWithTag("hud_next_card").fetchSemanticsNode().boundsInRoot
+    val handle = composeRule.onNodeWithTag("hud_pull_handle").fetchSemanticsNode().boundsInRoot
+    assertTrue("Panel bottom (${panel.bottom}) <= screen height (${root.height})", panel.bottom <= root.height + 1f)
+    assertTrue("NEXT card inside screen", next.top >= 0f && next.bottom <= root.height + 1f && next.right <= root.width + 1f)
+    assertTrue("Pull handle inside screen and panel", handle.top >= 0f && handle.bottom <= root.height + 1f && handle.bottom <= panel.bottom + 1f)
+    assertTrue("Pull handle >= 56dp tall on wide screens (${handle.height})", handle.height >= 55f)
   }
 
   @Test
