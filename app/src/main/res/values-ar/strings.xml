@@ -428,4 +428,22 @@
     <string name="dev_mode_cancel">إلغاء</string>
     <string name="dev_mode_on">خيارات المطوّر شغالة. اضغط مطوّلاً على الإعدادات لصفحة الـ debug.</string>
     <string name="dev_mode_off">خيارات المطوّر اتقفلت</string>
+    <string name="recenter_state_following">يتتبّع موقعك</string>
+    <string name="recenter_state_free">الخريطة حرّة</string>
+    <plurals name="floating_pins_count_desc">
+        <item quantity="zero">الدبابيس المحفوظة، %d</item>
+        <item quantity="one">الدبابيس المحفوظة، دبوس واحد</item>
+        <item quantity="two">الدبابيس المحفوظة، دبوسان</item>
+        <item quantity="few">الدبابيس المحفوظة، %d دبابيس</item>
+        <item quantity="many">الدبابيس المحفوظة، %d دبوسًا</item>
+        <item quantity="other">الدبابيس المحفوظة، %d دبوس</item>
+    </plurals>
+    <plurals name="floating_trips_count_desc">
+        <item quantity="zero">سجل الرحلات، %d</item>
+        <item quantity="one">سجل الرحلات، رحلة واحدة</item>
+        <item quantity="two">سجل الرحلات، رحلتان</item>
+        <item quantity="few">سجل الرحلات، %d رحلات</item>
+        <item quantity="many">سجل الرحلات، %d رحلة</item>
+        <item quantity="other">سجل الرحلات، %d رحلة</item>
+    </plurals>
 </resources>
