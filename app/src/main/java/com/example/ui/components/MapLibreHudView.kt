@@ -142,8 +142,10 @@ private const val LYR_LANDMARKS = "lyr_landmarks_ahead"
 private const val LYR_PINS = "lyr_feature_pins"
 private const val IMG_MOCK_LOCK = "img_user_mock_lock"
 private const val IMG_USER_CHEVRON = "img_user_chevron"
+// Above 60 deg the view reaches toward the horizon and MapLibre loads far more tiles:
+// std::bad_alloc on the render thread with the chase camera (field crash). Never go higher.
 private val MAX_MAPLIBRE_TILT: Double =
-  runCatching { MapLibreConstants.MAXIMUM_TILT.toDouble() }.getOrDefault(60.0)
+  minOf(60.0, runCatching { MapLibreConstants.MAXIMUM_TILT.toDouble() }.getOrDefault(60.0))
 
 private val mapLibreInitialized = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -373,6 +375,8 @@ private fun MapLibreHudViewInternal(
       if (isMapDestroyed || mapView.isDestroyed) return@getMapAsync
       mapInstance = map
       map.setMaxPitchPreference(MAX_MAPLIBRE_TILT)
+      // Fewer low-zoom parent tiles kept around (default 4): less native memory while driving.
+      map.setPrefetchZoomDelta(2)
       map.uiSettings.apply {
         isCompassEnabled = false
         isLogoEnabled = false
@@ -1470,6 +1474,9 @@ private class HudSyncCache {
   var lastDebugEdgesKey: Any? = null
   var lastLandmarksKey: Any? = null
   val registeredStreetBadges = LinkedHashSet<String>()
+  /** Pin / landmark / saved-pin images added to the style -> sync counter when last used. */
+  val dynamicImages = HashMap<String, Long>()
+  var syncCounter = 0L
   var previousStreetBadges: Set<String> = emptySet()
   /** Last anchor per street badge (side|name): small re-analysis jitter must not move the badge. */
   val streetBadgeAnchors = HashMap<String, GeoPoint>()
@@ -1504,6 +1511,8 @@ private fun syncHudLayers(
 ) {
   if (!style.isFullyLoaded) return
   val cache = synchronized(hudSyncCaches) { hudSyncCaches.getOrPut(style) { HudSyncCache() } }
+  cache.syncCounter++
+  pruneHudImages(style, cache)
   val hideBuildings = uiState.settings.performanceModeEnabled || uiState.isEffectiveLowQuality
   val themeLayerKey = Triple(isMapDark, hideBuildings, uiState.isOverviewMode)
   if (cache.lastThemeLayerKey != themeLayerKey) {
@@ -1683,9 +1692,7 @@ private fun syncHudLayers(
       val pinPt = safePoint(cand.closestPoint)
       if (pinPt != null) {
         val iconId = "pin_${cand.badgeId}_${colorInt}_$themeKey"
-        if (style.getImage(iconId) == null) {
-          style.addImage(iconId, createPinBitmap(context, cand.badgeId, colorInt, isMapDark))
-        }
+        ensureHudImage(style, cache, iconId) { createPinBitmap(context, cand.badgeId, colorInt, isMapDark) }
         val pf = Feature.fromGeometry(pinPt)
         pf.addStringProperty("iconId", iconId)
         pf.addNumberProperty("offroadWayId", cand.candidate.way.id)
@@ -1769,9 +1776,7 @@ private fun syncHudLayers(
           val pinLoc = branch.departurePoint ?: branch.worldPoints.firstOrNull() ?: feat.anchor
           val pinPt = safePoint(pinLoc) ?: return@forEach
           val iconId = "pin_${branch.badgeId}_${colorInt}_$themeKey"
-          if (style.getImage(iconId) == null) {
-            style.addImage(iconId, createPinBitmap(context, branch.badgeId, colorInt, isMapDark))
-          }
+          ensureHudImage(style, cache, iconId) { createPinBitmap(context, branch.badgeId, colorInt, isMapDark) }
           val f = Feature.fromGeometry(pinPt)
           f.addStringProperty("iconId", iconId)
           f.addNumberProperty("featureIndex", feat.index)
@@ -1785,9 +1790,7 @@ private fun syncHudLayers(
           val overflowPt = GeoMath.offsetPoint(basePt, uiState.location?.headingDeg ?: 0.0, 14.0)
           safePoint(overflowPt)?.let { ovPt ->
             val iconId = "pin_ovf_${overflowCount}_${colorInt}_$themeKey"
-            if (style.getImage(iconId) == null) {
-              style.addImage(iconId, createPinBitmap(context, overflowLabel, colorInt, isMapDark))
-            }
+            ensureHudImage(style, cache, iconId) { createPinBitmap(context, overflowLabel, colorInt, isMapDark) }
             val of = Feature.fromGeometry(ovPt)
             of.addStringProperty("iconId", iconId)
             of.addNumberProperty("featureIndex", feat.index)
@@ -1799,9 +1802,7 @@ private fun syncHudLayers(
         val pinPt = safePoint(feat.anchor) ?: return@forEach
         val label = "${feat.index}"
         val iconId = "pin_${label}_${colorInt}_$themeKey"
-        if (style.getImage(iconId) == null) {
-          style.addImage(iconId, createPinBitmap(context, label, colorInt, isMapDark))
-        }
+        ensureHudImage(style, cache, iconId) { createPinBitmap(context, label, colorInt, isMapDark) }
         val f = Feature.fromGeometry(pinPt)
         f.addStringProperty("iconId", iconId)
         f.addNumberProperty("featureIndex", feat.index)
@@ -1831,9 +1832,7 @@ private fun syncHudLayers(
           else -> "\u2022"
         }
       val iconId = "pin_tl_${label.hashCode()}_${neutralColor}_$themeKey"
-      if (style.getImage(iconId) == null) {
-        style.addImage(iconId, createPinBitmap(context, label, neutralColor, isMapDark))
-      }
+      ensureHudImage(style, cache, iconId) { createPinBitmap(context, label, neutralColor, isMapDark) }
       val f = Feature.fromGeometry(ePt)
       f.addStringProperty("iconId", iconId)
       pinFeatures += f
@@ -2103,9 +2102,7 @@ private fun syncHudLayers(
       val pinPt = safePoint(pin.point) ?: return@forEach
       val labelText = pin.mapLabelText(uiState.settings.nameOrder)
       val iconId = "saved_pin_${pin.id}_${labelText.hashCode()}_$themeKey"
-      if (style.getImage(iconId) == null) {
-        style.addImage(iconId, createSavedPinWithCapsuleBitmap(context, labelText, purpleInt, isMapDark))
-      }
+      ensureHudImage(style, cache, iconId) { createSavedPinWithCapsuleBitmap(context, labelText, purpleInt, isMapDark) }
       val pf = Feature.fromGeometry(pinPt)
       pf.addNumberProperty("savedPinId", pin.id)
       pf.addStringProperty("iconId", iconId)
@@ -2148,9 +2145,7 @@ private fun syncHudLayers(
           .joinToString("\n")
           .ifBlank { activeFound.name.ref ?: activeFound.placeType }
       val iconId = "found_pin_${activeFound.id}_${foundTitle.hashCode()}_$themeKey"
-      if (style.getImage(iconId) == null) {
-        style.addImage(iconId, createSavedPinWithCapsuleBitmap(context, foundTitle, purpleInt, isMapDark))
-      }
+      ensureHudImage(style, cache, iconId) { createSavedPinWithCapsuleBitmap(context, foundTitle, purpleInt, isMapDark) }
       val pf = Feature.fromGeometry(entryPt)
       pf.addStringProperty("iconId", iconId)
       style.getSourceAs<GeoJsonSource>(SRC_FOUND_PIN)?.setGeoJson(FeatureCollection.fromFeatures(listOf(pf)))
@@ -2225,9 +2220,7 @@ private fun syncHudLayers(
       val lmPt = safePoint(lm.point) ?: return@forEach
       val title = lm.name.primaryText ?: return@forEach
       val iconId = "lm_${lm.id}_${title.hashCode()}_$themeKey"
-      if (style.getImage(iconId) == null) {
-        style.addImage(iconId, createLandmarkBadgeBitmap(context, title, isMapDark))
-      }
+      ensureHudImage(style, cache, iconId) { createLandmarkBadgeBitmap(context, title, isMapDark) }
       landmarkFeatures += Feature.fromGeometry(lmPt).apply {
         addStringProperty("iconId", iconId)
       }
@@ -2712,3 +2705,18 @@ private fun buildRasterStyleJson(tileUrlTemplate: String): String =
     ]
   }
   """.trimIndent()
+
+/** Adds a style image once per style (no getImage copy per sync) and marks it used for [pruneHudImages]. */
+private inline fun ensureHudImage(style: Style, cache: HudSyncCache, id: String, make: () -> android.graphics.Bitmap) {
+  if (cache.dynamicImages.put(id, cache.syncCounter) == null) style.addImage(id, make())
+}
+
+/** Native image memory grew without bound on long drives: drop images no sync has used for a while. */
+private fun pruneHudImages(style: Style, cache: HudSyncCache) {
+  if (cache.dynamicImages.size <= 64) return
+  val stale = cache.dynamicImages.filterValues { cache.syncCounter - it > 20 }.keys
+  for (id in stale) {
+    runCatching { style.removeImage(id) }
+    cache.dynamicImages.remove(id)
+  }
+}
