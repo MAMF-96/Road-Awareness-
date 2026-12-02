@@ -97,10 +97,13 @@ class SettingsRepository internal constructor(
   private val store: DataStore<Preferences>,
   /** Last live/mock position. Production: file under noBackupFilesDir, so it never reaches cloud backup. */
   private val positionStore: DataStore<Preferences> = store,
+  /** Low-end device: fresh-install defaults become performance mode on, chase camera off. */
+  private val lowEndDevice: Boolean = false,
 ) {
   constructor(context: Context) : this(
     context.applicationContext.settingsDataStore,
     positionDataStore(context.applicationContext),
+    com.example.util.DeviceClass.isLowEnd(context),
   )
 
   private val keyTheme = stringPreferencesKey("theme_preference")
@@ -226,7 +229,7 @@ class SettingsRepository internal constructor(
         chaseCameraDistance =
           runCatching { ChaseCameraDistance.valueOf(prefs[keyChaseCameraDistance] ?: ChaseCameraDistance.CLOSE.name) }
             .getOrDefault(ChaseCameraDistance.CLOSE),
-        performanceModeEnabled = prefs[keyPerformanceMode] ?: false,
+        performanceModeEnabled = prefs[keyPerformanceMode] ?: lowEndDevice,
         keepScreenOn = prefs[keyKeepScreenOn] ?: true,
         backgroundTrackingWhileDriving = prefs[keyBackgroundTrackingWhileDriving] ?: true,
         ladderTextSize =

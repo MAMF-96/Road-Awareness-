@@ -437,4 +437,5 @@
         <item quantity="one">Trip history, %d</item>
         <item quantity="other">Trip history, %d</item>
     </plurals>
+    <string name="settings_low_memory_detected">Low-memory device detected</string>
 </resources>

@@ -445,4 +445,5 @@
         <item quantity="many">سجل الرحلات، %d رحلة</item>
         <item quantity="other">سجل الرحلات، %d رحلة</item>
     </plurals>
+    <string name="settings_low_memory_detected">تم اكتشاف جهاز بذاكرة منخفضة</string>
 </resources>

@@ -377,6 +377,13 @@ fun SettingsBottomSheet(
           onCheckedChange = onTogglePerformanceMode,
           switchTestTag = "performance_mode_switch",
         )
+        if (com.example.util.DeviceClass.isLowEnd(LocalContext.current)) {
+          Text(
+            text = stringResource(R.string.settings_low_memory_detected),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
 
         SettingsSwitchRow(
           title = stringResource(R.string.settings_keep_screen_on),

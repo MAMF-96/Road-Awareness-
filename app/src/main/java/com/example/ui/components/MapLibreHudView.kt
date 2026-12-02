@@ -375,9 +375,11 @@ private fun MapLibreHudViewInternal(
     mapView.getMapAsync { map ->
       if (isMapDestroyed || mapView.isDestroyed) return@getMapAsync
       mapInstance = map
-      map.setMaxPitchPreference(MAX_MAPLIBRE_TILT)
+      val lean = com.example.util.DeviceClass.isLowEnd(context) || uiState.settings.performanceModeEnabled
+      map.setMaxPitchPreference(if (lean) minOf(45.0, MAX_MAPLIBRE_TILT) else MAX_MAPLIBRE_TILT)
       // Fewer low-zoom parent tiles kept around (default 4): less native memory while driving.
-      map.setPrefetchZoomDelta(2)
+      map.setPrefetchZoomDelta(if (lean) 0 else 2)
+      if (lean) runCatching { mapView.setMaximumFps(30) }
       map.uiSettings.apply {
         isCompassEnabled = false
         isLogoEnabled = false
