@@ -255,6 +255,11 @@
     <string name="status_updating">Updating</string>
 
     <!-- Phase 5 & 6: Horizon, Timeline, Landmarks & Find on my road -->
+    <string name="settings_show_passed">Show passed streets</string>
+    <string name="settings_show_passed_sub">In the whole-road list, also show streets passed in the last kilometer, dimmed</string>
+    <string name="passed_ago">Passed %1$s ago</string>
+    <string name="passed_side_left">Left</string>
+    <string name="passed_side_right">Right</string>
     <string name="settings_show_minor_junctions">Show minor junctions</string>
     <string name="settings_show_minor_junctions_sub">Include unnamed service roads, driveways and parking lanes along the road</string>
     <string name="settings_landmarks_ahead">Landmarks ahead</string>
@@ -379,6 +384,8 @@
     <string name="trip_history_title">Trip history</string>
     <string name="trip_history_sub">Record your trips (streets and GPS trail) on this phone only</string>
     <string name="trip_history_empty">No trips recorded yet. Your drives appear here</string>
+    <string name="trip_history_search">Search by street name</string>
+    <string name="trip_history_no_match">No trips match this street</string>
     <string name="trip_history_clear">Clear history</string>
     <string name="trip_history_open">Open trip history</string>
     <string name="trip_history_clear_confirm">Delete all recorded trips from this phone?</string>

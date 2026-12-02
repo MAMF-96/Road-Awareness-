@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -51,6 +52,17 @@ import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LocalRoadColors
 import java.text.DateFormat
 import java.util.Date
+
+/** Trips having any recorded street (EN or AR) matching [query]; blank query returns all. Uses search normalization. */
+fun filterTripsByStreet(trips: List<TripRecord>, query: String): List<TripRecord> {
+  val q = com.example.domain.LocalRoadSearchIndex.normalizeSearchText(query)
+  if (q.isEmpty()) return trips
+  return trips.filter { t ->
+    t.segments.any { s ->
+      listOfNotNull(s.nameEn, s.nameAr).any { com.example.domain.LocalRoadSearchIndex.normalizeSearchText(it).contains(q) }
+    }
+  }
+}
 
 /** Trip history screen: recorded trips, newest first. Tapping one shows it on the map. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,6 +111,8 @@ private fun TripListContent(
   val dateFmt = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
   val arFirst = isArabicFirst()
   val unnamed = stringResource(R.string.trip_unnamed_road)
+  var query by rememberSaveable { mutableStateOf("") }
+  val shown = remember(trips, query) { filterTripsByStreet(trips, query) }
   Column(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -119,16 +133,26 @@ private fun TripListContent(
         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
       }
     }
-    if (trips.isEmpty()) {
+    if (trips.isNotEmpty()) {
+      OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        singleLine = true,
+        label = { Text(stringResource(R.string.trip_history_search), fontSize = 14.sp) },
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp),
+        modifier = Modifier.fillMaxWidth().testTag("trip_history_search"),
+      )
+    }
+    if (shown.isEmpty()) {
       Text(
-        text = stringResource(R.string.trip_history_empty),
+        text = stringResource(if (trips.isEmpty()) R.string.trip_history_empty else R.string.trip_history_no_match),
         fontSize = 16.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(vertical = 24.dp).testTag("trip_history_empty"),
       )
     } else {
       LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-        items(trips, key = { it.id }) { trip ->
+        items(shown, key = { it.id }) { trip ->
           Column(
             modifier =
               Modifier

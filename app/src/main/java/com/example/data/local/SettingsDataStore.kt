@@ -64,6 +64,7 @@ data class UserSettings(
   val horizonDistanceMeters: Double = AppConfig.DRIVING_DEFAULT_HORIZON_M,
   val showMinorJunctions: Boolean = true,
   val countSlowLaneStreets: Boolean = true,
+  val showPassedStreets: Boolean = false,
   val landmarksAheadEnabled: Boolean = true,
   val recentSearches: List<String> = emptyList(),
   val ladderOrder: LadderOrder = LadderOrder.NEAREST_AT_TOP,
@@ -131,6 +132,7 @@ class SettingsRepository internal constructor(
   private val keyLandscapePanelSide = stringPreferencesKey("landscape_panel_side")
   private val keyShowMinorJunctions = booleanPreferencesKey("show_minor_junctions")
   private val keyCountSlowLane = booleanPreferencesKey("count_slow_lane_streets")
+  private val keyShowPassedStreets = booleanPreferencesKey("show_passed_streets")
   private val keyLandmarksAheadEnabled = booleanPreferencesKey("landmarks_ahead_enabled")
   private val keyRecentSearches = stringPreferencesKey("recent_searches_json")
   private val keyLadderOrder = stringPreferencesKey("ladder_order")
@@ -222,6 +224,7 @@ class SettingsRepository internal constructor(
         horizonDistanceMeters = AppConfig.DRIVING_DEFAULT_HORIZON_M,
         showMinorJunctions = prefs[keyShowMinorJunctions] ?: true,
         countSlowLaneStreets = prefs[keyCountSlowLane] ?: true,
+        showPassedStreets = prefs[keyShowPassedStreets] ?: false,
         landmarksAheadEnabled = prefs[keyLandmarksAheadEnabled] ?: true,
         recentSearches = decodeRecentSearches(prefs[keyRecentSearches]),
         ladderOrder =
@@ -367,6 +370,10 @@ class SettingsRepository internal constructor(
 
   suspend fun setCountSlowLaneStreets(enabled: Boolean) {
     store.edit { it[keyCountSlowLane] = enabled }
+  }
+
+  suspend fun setShowPassedStreets(enabled: Boolean) {
+    store.edit { it[keyShowPassedStreets] = enabled }
   }
 
   suspend fun setShowMinorJunctions(enabled: Boolean) {

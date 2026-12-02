@@ -255,6 +255,11 @@
     <string name="status_updating">جارٍ التحديث</string>
 
     <!-- Phase 5 & 6: Horizon, Timeline, Landmarks & Find on my road -->
+    <string name="settings_show_passed">إظهار الشوارع اللي عديتها</string>
+    <string name="settings_show_passed_sub">في قايمة الطريق كله، اعرض كمان الشوارع اللي عديتها في آخر كيلومتر بشكل باهت</string>
+    <string name="passed_ago">عديت من %1$s</string>
+    <string name="passed_side_left">يسار</string>
+    <string name="passed_side_right">يمين</string>
     <string name="settings_show_minor_junctions">إظهار التفرعات الفرعية</string>
     <string name="settings_show_minor_junctions_sub">تضمين طرق الخدمة غير المسماة ومداخل المباني وممرات الانتظار على الطريق</string>
     <string name="settings_landmarks_ahead">المعالم البارزة أمامك</string>
@@ -379,6 +384,8 @@
     <string name="trip_history_title">سجل الرحلات</string>
     <string name="trip_history_sub">تسجيل رحلاتك (الشوارع ومسار GPS) على الموبايل ده بس</string>
     <string name="trip_history_empty">مفيش رحلات متسجلة. مشاويرك هتظهر هنا</string>
+    <string name="trip_history_search">ابحث باسم الشارع</string>
+    <string name="trip_history_no_match">مفيش رحلات على الشارع ده</string>
     <string name="trip_history_clear">مسح السجل</string>
     <string name="trip_history_open">فتح سجل الرحلات</string>
     <string name="trip_history_clear_confirm">تمسح كل الرحلات المتسجلة من الموبايل ده؟</string>

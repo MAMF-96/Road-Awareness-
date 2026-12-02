@@ -79,6 +79,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -188,6 +189,8 @@ data class RoadLadderRow(
   val spanBeyondLoaded: Boolean = false,
   /** Sharp curve / hairpin angle in degrees. */
   val curveAngleDeg: Double? = null,
+  /** Street already passed this many meters ago (dimmed row; never NEXT, never counted). */
+  val passedMetersAgo: Double? = null,
 )
 
 private data class LadderDisplayMetrics(
@@ -449,7 +452,7 @@ object RoadLadderBuilder {
     var leftCount = 0
     var rightCount = 0
     for (r in rows) {
-      if (r.isLoadingContinues) continue
+      if (r.isLoadingContinues || r.passedMetersAgo != null) continue
       leftCount += r.leftBranches.size
       rightCount += r.rightBranches.size
     }
@@ -474,6 +477,7 @@ object RoadLadderBuilder {
     selectedFeatureIndex: Int,
     ladderOrder: LadderOrder,
     horizonStoppedAtUnloadedBorder: Boolean = false,
+    passedStreets: List<RoadLadderRow> = emptyList(),
   ): LadderBuildResult {
     val raw =
       buildRows(
@@ -557,8 +561,15 @@ object RoadLadderBuilder {
         LadderOrder.NEAREST_AT_BOTTOM -> withLoading.asReversed()
         LadderOrder.NEAREST_AT_TOP -> withLoading
       }
+    // Passed streets sit behind the nearest row: before it (nearest at top) or after it (nearest at bottom).
+    val passedAsc = passedStreets.filter { it.passedMetersAgo != null }.sortedBy { it.distanceMeters }
+    val withPassed =
+      when (ladderOrder) {
+        LadderOrder.NEAREST_AT_TOP -> passedAsc + ordered
+        LadderOrder.NEAREST_AT_BOTTOM -> ordered + passedAsc.asReversed()
+      }
     return LadderBuildResult(
-      rows = ordered,
+      rows = withPassed,
       sideMarks = sideMarks,
       droppedPassed = droppedPassed,
     )
@@ -589,13 +600,13 @@ object RoadLadderBuilder {
   }
 
   fun healthLine(result: LadderBuildResult): String {
-    val first = result.rows.filterNot { it.isLoadingContinues }.minByOrNull { it.distanceMeters }
+    val first = result.rows.filterNot { it.isLoadingContinues || it.passedMetersAgo != null }.minByOrNull { it.distanceMeters }
     val firstName =
       first?.let { r ->
         (r.centerName ?: r.leftBranches.firstOrNull()?.name ?: r.rightBranches.firstOrNull()?.name)?.primaryText
       } ?: "-"
     val firstDist = first?.distanceMeters?.let { "${it.toInt()}" } ?: "-"
-    val rowCount = result.rows.count { !it.isLoadingContinues }
+    val rowCount = result.rows.count { !it.isLoadingContinues && it.passedMetersAgo == null }
     return "Ladder: first=$firstName @$firstDist, rows=$rowCount, dropped(passed)=${result.droppedPassed}, sideMarks=${result.sideMarks.size}"
   }
 }
@@ -976,6 +987,36 @@ private fun CompactLadderRowItem(
 }
 
 @Composable
+private fun PassedStreetRow(
+  row: RoadLadderRow,
+  unitSystem: UnitSystem,
+  nameOrder: NameOrder,
+  primaryColor: Color,
+  secondaryColor: Color,
+) {
+  val branch = (row.leftBranches + row.rightBranches).firstOrNull()
+  val name = branch?.name?.primaryText ?: row.centerName?.primaryText ?: stringResource(R.string.trip_unnamed_road)
+  val side = if (row.leftBranches.isNotEmpty()) RelativeDirection.LEFT else RelativeDirection.RIGHT
+  val sideLabel = stringResource(if (side == RelativeDirection.LEFT) R.string.passed_side_left else R.string.passed_side_right)
+  Column(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
+        .alpha(0.5f)
+        .padding(horizontal = 16.dp, vertical = 6.dp)
+        .testTag("ladder_passed_${row.id}"),
+  ) {
+    Text(text = "$sideLabel  $name", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = primaryColor, maxLines = 2, overflow = TextOverflow.Clip)
+    Text(
+      text = stringResource(R.string.passed_ago, formatRoadDistance(row.passedMetersAgo ?: 0.0, unitSystem)),
+      fontSize = 14.sp,
+      color = secondaryColor,
+    )
+  }
+}
+
+@Composable
 fun WholeRoadSheet(
   features: List<RoadFeature>,
   timelineEntries: List<AheadTimelineEntry>,
@@ -994,6 +1035,8 @@ fun WholeRoadSheet(
   modifier: Modifier = Modifier,
   countSlowLane: Boolean = true,
   onToggleCountSlowLane: (Boolean) -> Unit = {},
+  /** Passed streets to show dimmed (empty when the setting is off). */
+  passedStreets: List<RoadLadderRow> = emptyList(),
   /** Landscape: side sheet of this width on the HUD panel side (map stays visible); null = top sheet. */
   landscapeSheetWidthDp: Dp? = null,
   landscapeOnLeft: Boolean = true,
@@ -1003,18 +1046,19 @@ fun WholeRoadSheet(
 
   val isDark = LocalGlassConfig.current.isDark
   val rowsAsc =
-    remember(features, timelineEntries, selectedFeatureIndex, horizonStoppedAtUnloadedBorder) {
+    remember(features, timelineEntries, selectedFeatureIndex, horizonStoppedAtUnloadedBorder, passedStreets) {
       RoadLadderBuilder.buildLadder(
         features = features,
         timelineEntries = timelineEntries,
         selectedFeatureIndex = selectedFeatureIndex,
         ladderOrder = LadderOrder.NEAREST_AT_TOP,
         horizonStoppedAtUnloadedBorder = horizonStoppedAtUnloadedBorder,
+        passedStreets = passedStreets,
       ).rows
     }
   val (leftCount, rightCount) = remember(rowsAsc) { RoadLadderBuilder.countLeftRight(rowsAsc) }
   val nearestRowId = remember(rowsAsc) {
-    rowsAsc.filterNot { it.isLoadingContinues }.minByOrNull { it.distanceMeters }?.id
+    rowsAsc.filterNot { it.isLoadingContinues || it.passedMetersAgo != null }.minByOrNull { it.distanceMeters }?.id
   }
   val metrics = remember(textSize, isLandscape, windowWidthDp) {
     resolveLadderMetrics(
@@ -1193,6 +1237,10 @@ fun WholeRoadSheet(
             verticalArrangement = Arrangement.spacedBy(if (sideWidth != null) 2.dp else 8.dp),
           ) {
             itemsIndexed(rowsAsc, key = { _, row -> "wr_${row.id}" }) { index, row ->
+              if (row.passedMetersAgo != null) {
+                PassedStreetRow(row, unitSystem, nameOrder, primaryTextColor, secondaryTextColor)
+                return@itemsIndexed
+              }
               val prevTickBucket =
                 if (index > 0) (rowsAsc[index - 1].distanceMeters / 500.0).toInt() * 500 else 0
               val currTickBucket = (row.distanceMeters / 500.0).toInt() * 500

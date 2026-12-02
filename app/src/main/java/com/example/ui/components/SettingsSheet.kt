@@ -161,6 +161,7 @@ fun SettingsBottomSheet(
   onSelectLandscapePanelSide: (LandscapePanelSide) -> Unit = {},
   onSelectUnitPreference: (UnitPreference) -> Unit = {},
   onToggleShowMinorJunctions: (Boolean) -> Unit = {},
+  onToggleShowPassedStreets: (Boolean) -> Unit = {},
   onToggleLandmarksAhead: (Boolean) -> Unit = {},
   onSelectLadderOrder: (LadderOrder) -> Unit = {},
   onSelectStreetDisplay: (com.example.data.model.StreetDisplayMode) -> Unit = {},
@@ -498,6 +499,14 @@ fun SettingsBottomSheet(
           checked = uiState.settings.showMinorJunctions,
           onCheckedChange = onToggleShowMinorJunctions,
           switchTestTag = "show_minor_junctions_switch",
+        )
+
+        SettingsSwitchRow(
+          title = stringResource(R.string.settings_show_passed),
+          subtitle = stringResource(R.string.settings_show_passed_sub),
+          checked = uiState.settings.showPassedStreets,
+          onCheckedChange = onToggleShowPassedStreets,
+          switchTestTag = "show_passed_streets_switch",
         )
 
         SettingsSwitchRow(
