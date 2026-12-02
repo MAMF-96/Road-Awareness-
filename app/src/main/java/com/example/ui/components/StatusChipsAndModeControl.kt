@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.ExploreOff
 import androidx.compose.material.icons.filled.GpsNotFixed
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Map
@@ -131,27 +132,32 @@ import com.example.ui.theme.LocalRoadColors
 import com.example.ui.theme.RoadColors
 import kotlin.math.roundToInt
 
+private enum class BannerTone { Neutral, Warning, Error }
+
 /**
- * Floating status chips rendered directly BELOW the top card over the map, only when conditions apply.
+ * ONE status banner under the HUD. Shows only the highest-priority state:
+ * no location permission > GPS searching > road data failed > offline > low GPS accuracy > updating
+ * (then dev/low-priority states). Stage names are never shown here (DevMode panels only).
  */
 @Composable
 fun FloatingStatusChipsStrip(
   uiState: RoadHudUiState,
   onGrantLocationClick: () -> Unit,
   modifier: Modifier = Modifier,
+  onRetryRoadData: () -> Unit = {},
+  onDownloadArea: () -> Unit = {},
 ) {
-  val roadColors = LocalRoadColors.current
   val acc = uiState.location?.accuracyMeters
-  val poorGps =
-    uiState.debugPoorGps ||
-      (!uiState.hasLocationPermission && !uiState.isMockModeActive) ||
-      (!uiState.isMockModeActive && (uiState.location == null || uiState.isGpsSearching)) ||
-      (acc != null && acc > 15f && !uiState.isMockModeActive)
+  val mock = uiState.isMockModeActive
+  val noPermission = !uiState.hasLocationPermission && !mock
+  val gpsSearching = !mock && !noPermission && (uiState.location == null || uiState.isGpsSearching)
+  val lowAccuracy = uiState.debugPoorGps || (acc != null && acc > 15f && !mock)
+  val roadFailed = uiState.roadDataFailedStage != null
   val isOffline = uiState.debugOffline || uiState.showOfflineChipAfter5s
   val showSourceChips = DevMode.isOn && uiState.settings.showDataSourceChips
   val isSlowData = showSourceChips && uiState.showSlowDataChipAfter5s
   val isBasicData = showSourceChips && uiState.isUsingBasicTileData
-  val isUpdatingStale = uiState.isUpdatingStaleData && !isOffline && !isSlowData
+  val isUpdatingStale = uiState.isUpdatingStaleData
   // Show "Uncertain" only when it lasts (>= 2.5 s); one-fix wobbles made it blink while driving.
   val rawUncertain = uiState.matchResult.isUncertain
   val sustainedUncertain by androidx.compose.runtime.produceState(initialValue = false, rawUncertain) {
@@ -163,176 +169,122 @@ fun FloatingStatusChipsStrip(
     }
   }
   val isUncertain = uiState.debugUncertain || sustainedUncertain
-  val isOffRoad = uiState.offRoadState.isOffRoad
 
-  val hasAny =
-    isOffRoad ||
-      poorGps ||
-      isOffline ||
-      (isSlowData && !isOffline) ||
-      isUpdatingStale ||
-      (isBasicData && !isOffline) ||
-      isUncertain
+  val roadColors = LocalRoadColors.current
+  val accuracyLabel =
+    stringResource(R.string.gps_accuracy_format, if (uiState.debugPoorGps) 28 else (acc ?: 0f).roundToInt())
+  val locationNeeded = stringResource(R.string.status_location_needed)
+  val grantLabel = stringResource(R.string.action_grant_location)
+  val findingGps = stringResource(R.string.status_gps_finding)
+  val roadFailedText = stringResource(R.string.status_road_data_failed)
+  val retryLabel = stringResource(R.string.action_retry)
+  val offlineText = stringResource(R.string.status_offline_cached)
+  val downloadLabel = stringResource(R.string.action_download_area)
+  val updatingText = stringResource(R.string.status_updating)
+  val slowText = stringResource(R.string.status_slow_data)
+  val basicText = stringResource(R.string.status_basic_data)
+  val offRoadText = stringResource(R.string.status_off_road)
+  val uncertainText = stringResource(R.string.status_uncertain)
 
-  if (!hasAny) return
+  val text: String
+  val icon: ImageVector
+  val tone: BannerTone
+  val tag: String
+  var actionLabel: String? = null
+  var action: () -> Unit = {}
+  when {
+    noPermission -> {
+      text = locationNeeded; icon = Icons.Default.LocationOff
+      tone = BannerTone.Error; tag = "grant_location_chip"
+      actionLabel = grantLabel; action = onGrantLocationClick
+    }
+    gpsSearching -> {
+      text = findingGps; icon = Icons.Default.GpsNotFixed
+      tone = BannerTone.Warning; tag = "bad_gps_chip"
+    }
+    roadFailed -> {
+      text = roadFailedText; icon = Icons.Default.Warning
+      tone = BannerTone.Error; tag = "road_data_failed_chip"
+      actionLabel = retryLabel; action = onRetryRoadData
+    }
+    isOffline -> {
+      text = offlineText; icon = Icons.Default.CloudOff
+      tone = BannerTone.Warning; tag = "offline_chip"
+      actionLabel = downloadLabel; action = onDownloadArea
+    }
+    lowAccuracy -> {
+      text = accuracyLabel; icon = Icons.Default.GpsNotFixed
+      tone = BannerTone.Warning; tag = "bad_gps_chip"
+    }
+    isUpdatingStale -> {
+      text = updatingText; icon = Icons.Default.Sync
+      tone = BannerTone.Neutral; tag = "updating_data_chip"
+    }
+    isSlowData -> {
+      text = slowText; icon = Icons.Default.HourglassTop
+      tone = BannerTone.Neutral; tag = "slow_data_chip"
+    }
+    isBasicData -> {
+      text = basicText; icon = Icons.Default.Info
+      tone = BannerTone.Neutral; tag = "basic_data_chip"
+    }
+    uiState.offRoadState.isOffRoad -> {
+      text = offRoadText; icon = Icons.Default.ExploreOff
+      tone = BannerTone.Warning; tag = "off_road_chip"
+    }
+    isUncertain -> {
+      text = uncertainText; icon = Icons.Default.Warning
+      tone = BannerTone.Warning; tag = "uncertain_chip"
+    }
+    else -> return
+  }
+  val fg =
+    when (tone) {
+      BannerTone.Error -> Color(0xFFFF8A80)
+      BannerTone.Warning -> roadColors.unverifiedText
+      BannerTone.Neutral -> MaterialTheme.colorScheme.onSurface
+    }
+  val bg =
+    when (tone) {
+      BannerTone.Error -> Color(0xFF5A1F1F)
+      BannerTone.Warning -> roadColors.unverifiedBg
+      BannerTone.Neutral -> MaterialTheme.colorScheme.surfaceVariant
+    }
 
+  // One chip style: 32dp high, 12dp radius, 13sp medium.
+  val shape = RoundedCornerShape(12.dp)
   Row(
-    modifier = modifier.testTag("floating_status_chips_row"),
+    modifier =
+      modifier
+        .testTag("floating_status_chips_row")
+        .heightIn(min = 32.dp)
+        .clip(shape)
+        .background(bg)
+        .border(1.dp, fg.copy(alpha = 0.30f), shape)
+        .padding(start = 10.dp, end = if (actionLabel != null) 4.dp else 10.dp)
+        .testTag(tag),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(5.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    if (isOffRoad) {
-      InlineStatusChip(
-        icon = Icons.Default.ExploreOff,
-        label = stringResource(R.string.status_off_road),
-        fg = roadColors.unverifiedText,
-        bg = roadColors.unverifiedBg,
-        modifier = Modifier.testTag("off_road_chip"),
-      )
-    }
-
-    if (poorGps) {
-      val label =
-        when {
-          !uiState.hasLocationPermission && !uiState.isMockModeActive -> stringResource(R.string.status_gps_denied)
-          uiState.debugPoorGps -> stringResource(R.string.gps_accuracy_format, 28)
-          acc != null && acc > 15f -> stringResource(R.string.gps_accuracy_format, acc.roundToInt())
-          else -> stringResource(R.string.status_gps_searching)
-        }
-      InlineStatusChip(
-        icon = Icons.Default.GpsNotFixed,
-        label = label,
-        fg = roadColors.unverifiedText,
-        bg = roadColors.unverifiedBg,
-        onClick =
-          if (!uiState.hasLocationPermission && !uiState.isMockModeActive) onGrantLocationClick
-          else null,
+    Icon(imageVector = icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+    Text(text = text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    if (actionLabel != null) {
+      Box(
         modifier =
-          Modifier.testTag(
-            if (!uiState.hasLocationPermission && !uiState.isMockModeActive) "grant_location_chip"
-            else "bad_gps_chip",
-          ),
-      )
-    }
-
-    if (isOffline) {
-      InlineStatusChip(
-        icon = Icons.Default.CloudOff,
-        label = stringResource(R.string.status_offline_cached),
-        fg = roadColors.unverifiedText,
-        bg = roadColors.unverifiedBg,
-        modifier = Modifier.testTag("offline_chip"),
-      )
-    }
-
-    if (isSlowData && !isOffline) {
-      InlineStatusChip(
-        icon = Icons.Default.HourglassTop,
-        label = stringResource(R.string.status_slow_data),
-        fg = roadColors.unverifiedText,
-        bg = roadColors.unverifiedBg,
-        modifier = Modifier.testTag("slow_data_chip"),
-      )
-    }
-
-    if (isUpdatingStale) {
-      InlineStatusChip(
-        icon = Icons.Default.Sync,
-        label = stringResource(R.string.status_updating),
-        fg = MaterialTheme.colorScheme.primary,
-        bg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-        modifier = Modifier.testTag("updating_data_chip"),
-      )
-    }
-
-    if (isBasicData && !isOffline) {
-      InlineStatusChip(
-        icon = Icons.Default.Info,
-        label = stringResource(R.string.status_basic_data),
-        fg = roadColors.unverifiedText,
-        bg = roadColors.unverifiedBg,
-        modifier = Modifier.testTag("basic_data_chip"),
-      )
-    }
-
-    if (isUncertain) {
-      InlineStatusChip(
-        icon = Icons.Default.Warning,
-        label = stringResource(R.string.status_uncertain),
-        fg = roadColors.unverifiedText,
-        bg = roadColors.unverifiedBg,
-        modifier = Modifier.testTag("uncertain_chip"),
-      )
-    }
-  }
-}
-
-@Composable
-internal fun InlineStatusChip(
-  icon: ImageVector,
-  label: String,
-  fg: Color,
-  bg: Color,
-  onClick: (() -> Unit)? = null,
-  modifier: Modifier = Modifier,
-) {
-  val glass = LocalGlassConfig.current
-  val chipBody: @Composable (Modifier, Color) -> Unit = { innerMod, tintOverlay ->
-    if (!glass.isDark) {
-      GlassSurface(
-        shape = CircleShape,
-        withShadow = true,
-        tintOverlay = bg.copy(alpha = 0.28f).let { base ->
-          if (tintOverlay != Color.Transparent) tintOverlay else base
-        },
-        modifier = innerMod,
+          Modifier
+            .heightIn(min = 48.dp)
+            .defaultMinSize(minWidth = 48.dp)
+            .clickable(role = Role.Button) {
+              TouchTelemetry.recordControlHandled("status_banner_action")
+              action()
+            }
+            .padding(horizontal = 8.dp)
+            .testTag("status_banner_action"),
+        contentAlignment = Alignment.Center,
       ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-          Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(13.dp))
-          Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
-      }
-    } else {
-      Row(
-        modifier =
-          innerMod
-            .clip(CircleShape)
-            .background(if (tintOverlay != Color.Transparent) tintOverlay else bg)
-            .border(1.dp, fg.copy(alpha = 0.30f), CircleShape)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-      ) {
-        Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(13.dp))
-        Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(text = actionLabel, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
       }
     }
-  }
-
-  if (onClick != null) {
-    val interactionSource = rememberPressHapticInteractionSource()
-    val pressed by interactionSource.collectIsPressedAsState()
-    val tint = if (pressed) fg.copy(alpha = 0.28f) else Color.Transparent
-    Button(
-      onClick = {
-        TouchTelemetry.recordControlHandled("grant_location_chip")
-        onClick()
-      },
-      interactionSource = interactionSource,
-      shape = CircleShape,
-      colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = fg),
-      elevation = null,
-      contentPadding = PaddingValues(0.dp),
-      modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-    ) {
-      chipBody(Modifier.innerPressScale(interactionSource), tint)
-    }
-  } else {
-    chipBody(modifier, Color.Transparent)
   }
 }
 

@@ -11,6 +11,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -148,7 +150,7 @@ import kotlinx.coroutines.delay
 fun SettingsBottomSheet(
   uiState: RoadHudUiState,
   onSelectTheme: (ThemePreference) -> Unit,
-  onSelectPanelStyle: (PanelStyle) -> Unit = {},
+  @Suppress("UNUSED_PARAMETER") onSelectPanelStyle: (PanelStyle) -> Unit = {}, // UI is always dark; kept for call-site compatibility
   onToggleExperimentalBlur: (Boolean) -> Unit,
   onToggleReduceTransparency: (Boolean) -> Unit,
   onToggleArabicTts: (Boolean) -> Unit,
@@ -207,8 +209,11 @@ fun SettingsBottomSheet(
         fontWeight = FontWeight.Bold,
       )
 
-      // Appearance: Theme + Experimental Glass Blur + Reduce Transparency
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      // Map / Display / Ladder / Data & offline / Advanced (collapsed)
+      SettingsSection(
+        title = stringResource(R.string.settings_section_map),
+        tag = "settings_section_map",
+      ) {
         Text(
           text = stringResource(R.string.settings_theme),
           fontSize = 16.sp,
@@ -240,7 +245,76 @@ fun SettingsBottomSheet(
         }
 
         Text(
-          text = stringResource(R.string.settings_panel_style),
+          text = stringResource(R.string.settings_street_display),
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          val sdm = uiState.settings.streetDisplayMode
+          ThemeOptionChip(
+            label = stringResource(R.string.street_display_map_labels),
+            selected = sdm == com.example.data.model.StreetDisplayMode.MAP_LABELS,
+            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.MAP_LABELS) },
+            modifier = Modifier.weight(1f).testTag("street_display_map"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.street_display_ladder),
+            selected = sdm == com.example.data.model.StreetDisplayMode.LADDER,
+            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.LADDER) },
+            modifier = Modifier.weight(1f).testTag("street_display_ladder"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.street_display_both),
+            selected = sdm == com.example.data.model.StreetDisplayMode.BOTH,
+            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.BOTH) },
+            modifier = Modifier.weight(1f).testTag("street_display_both"),
+          )
+        }
+
+      }
+
+      SettingsSection(
+        title = stringResource(R.string.settings_section_display),
+        tag = "settings_section_display",
+      ) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = stringResource(R.string.settings_units),
+          fontSize = 16.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          ThemeOptionChip(
+            label = stringResource(R.string.units_auto),
+            selected = uiState.settings.unitPreference == UnitPreference.AUTO,
+            onClick = { onSelectUnitPreference(UnitPreference.AUTO) },
+            modifier = Modifier.weight(1f).testTag("units_auto_chip"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.units_metric),
+            selected = uiState.settings.unitPreference == UnitPreference.METRIC,
+            onClick = { onSelectUnitPreference(UnitPreference.METRIC) },
+            modifier = Modifier.weight(1f).testTag("units_metric_chip"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.units_imperial),
+            selected = uiState.settings.unitPreference == UnitPreference.IMPERIAL,
+            onClick = { onSelectUnitPreference(UnitPreference.IMPERIAL) },
+            modifier = Modifier.weight(1f).testTag("units_imperial_chip"),
+          )
+        }
+      }
+
+        Text(
+          text = stringResource(R.string.settings_landscape_panel_side),
           fontSize = 14.sp,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
@@ -250,19 +324,268 @@ fun SettingsBottomSheet(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           ThemeOptionChip(
-            label = stringResource(R.string.panel_style_always_dark),
-            selected = uiState.settings.panelStyle == PanelStyle.ALWAYS_DARK,
-            onClick = { onSelectPanelStyle(PanelStyle.ALWAYS_DARK) },
-            modifier = Modifier.weight(1f).testTag("panel_style_always_dark_chip"),
+            label = stringResource(R.string.side_left),
+            selected = effectiveLandscapeSide == LandscapePanelSide.LEFT,
+            onClick = { onSelectLandscapePanelSide(LandscapePanelSide.LEFT) },
+            modifier = Modifier.weight(1f).testTag("layout_side_left"),
           )
           ThemeOptionChip(
-            label = stringResource(R.string.panel_style_follow_map),
-            selected = uiState.settings.panelStyle == PanelStyle.FOLLOW_MAP,
-            onClick = { onSelectPanelStyle(PanelStyle.FOLLOW_MAP) },
-            modifier = Modifier.weight(1f).testTag("panel_style_follow_map_chip"),
+            label = stringResource(R.string.side_right),
+            selected = effectiveLandscapeSide == LandscapePanelSide.RIGHT,
+            onClick = { onSelectLandscapePanelSide(LandscapePanelSide.RIGHT) },
+            modifier = Modifier.weight(1f).testTag("layout_side_right"),
           )
         }
 
+        Text(
+          text = stringResource(R.string.settings_ladder_text_size),
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          ThemeOptionChip(
+            label = stringResource(R.string.text_size_normal),
+            selected = uiState.settings.ladderTextSize == LadderTextSize.NORMAL,
+            onClick = { onSelectLadderTextSize(LadderTextSize.NORMAL) },
+            modifier = Modifier.weight(1f).testTag("ladder_text_normal"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.text_size_large),
+            selected = uiState.settings.ladderTextSize == LadderTextSize.LARGE,
+            onClick = { onSelectLadderTextSize(LadderTextSize.LARGE) },
+            modifier = Modifier.weight(1f).testTag("ladder_text_large"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.text_size_extra_large),
+            selected = uiState.settings.ladderTextSize == LadderTextSize.EXTRA_LARGE,
+            onClick = { onSelectLadderTextSize(LadderTextSize.EXTRA_LARGE) },
+            modifier = Modifier.weight(1f).testTag("ladder_text_xl"),
+          )
+        }
+
+        Text(
+          text = stringResource(R.string.settings_name_order),
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          ThemeOptionChip(
+            label = stringResource(R.string.name_order_auto),
+            selected = uiState.settings.nameOrder == NameOrder.AUTO,
+            onClick = { onSelectNameOrder(NameOrder.AUTO) },
+            modifier = Modifier.weight(1f).testTag("name_order_auto"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.name_order_ar_first),
+            selected = uiState.settings.nameOrder == NameOrder.ARABIC_FIRST,
+            onClick = { onSelectNameOrder(NameOrder.ARABIC_FIRST) },
+            modifier = Modifier.weight(1f).testTag("name_order_ar"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.name_order_en_first),
+            selected = uiState.settings.nameOrder == NameOrder.ENGLISH_FIRST,
+            onClick = { onSelectNameOrder(NameOrder.ENGLISH_FIRST) },
+            modifier = Modifier.weight(1f).testTag("name_order_en"),
+          )
+        }
+
+        SettingsSwitchRow(
+          title = stringResource(R.string.settings_keep_screen_on),
+          subtitle = stringResource(R.string.settings_keep_screen_on_sub),
+          checked = uiState.settings.keepScreenOn,
+          onCheckedChange = onToggleKeepScreenOn,
+          switchTestTag = "keep_screen_on_switch",
+        )
+
+        // Optional Arabic TTS (Default OFF)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = stringResource(R.string.settings_tts_title),
+              fontSize = 17.sp,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+              text = stringResource(R.string.settings_tts_subtitle),
+              fontSize = 13.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          val ttsInteraction = rememberPressHapticInteractionSource()
+          Switch(
+            checked = uiState.settings.arabicTtsEnabled,
+            onCheckedChange = {
+              TouchTelemetry.recordControlHandled("tts_switch")
+              onToggleArabicTts(it)
+            },
+            interactionSource = ttsInteraction,
+            modifier = Modifier.testTag("tts_switch"),
+          )
+        }
+      }
+
+      SettingsSection(
+        title = stringResource(R.string.settings_section_ladder),
+        tag = "settings_section_ladder",
+      ) {
+        Text(
+          text = stringResource(R.string.ladder_order_label),
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          ThemeOptionChip(
+            label = stringResource(R.string.ladder_nearest_bottom),
+            selected = uiState.settings.ladderOrder == LadderOrder.NEAREST_AT_BOTTOM,
+            onClick = { onSelectLadderOrder(LadderOrder.NEAREST_AT_BOTTOM) },
+            modifier = Modifier.weight(1f).testTag("ladder_order_bottom"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.ladder_nearest_top),
+            selected = uiState.settings.ladderOrder == LadderOrder.NEAREST_AT_TOP,
+            onClick = { onSelectLadderOrder(LadderOrder.NEAREST_AT_TOP) },
+            modifier = Modifier.weight(1f).testTag("ladder_order_top"),
+          )
+        }
+
+        Text(
+          text = stringResource(R.string.settings_show_schematic),
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          val cfg = LocalConfiguration.current
+          val schematicOn = uiState.settings.showSchematic(isLandscape = cfg.screenWidthDp > cfg.screenHeightDp)
+          ThemeOptionChip(
+            label = stringResource(R.string.toggle_on),
+            selected = schematicOn,
+            onClick = { onSetShowSchematic(true) },
+            modifier = Modifier.weight(1f).testTag("show_schematic_on"),
+          )
+          ThemeOptionChip(
+            label = stringResource(R.string.toggle_off),
+            selected = !schematicOn,
+            onClick = { onSetShowSchematic(false) },
+            modifier = Modifier.weight(1f).testTag("show_schematic_off"),
+          )
+        }
+
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsSwitchRow(
+          title = stringResource(R.string.settings_show_minor_junctions),
+          subtitle = stringResource(R.string.settings_show_minor_junctions_sub),
+          checked = uiState.settings.showMinorJunctions,
+          onCheckedChange = onToggleShowMinorJunctions,
+          switchTestTag = "show_minor_junctions_switch",
+        )
+
+        SettingsSwitchRow(
+          title = stringResource(R.string.settings_landmarks_ahead),
+          subtitle = stringResource(R.string.settings_landmarks_ahead_sub),
+          checked = uiState.settings.landmarksAheadEnabled,
+          onCheckedChange = onToggleLandmarksAhead,
+          switchTestTag = "landmarks_ahead_switch",
+        )
+      }
+      }
+
+      SettingsSection(
+        title = stringResource(R.string.settings_section_data),
+        tag = "settings_section_data",
+      ) {
+        SettingsSwitchRow(
+          title = stringResource(R.string.settings_background_tracking),
+          subtitle = stringResource(R.string.settings_background_tracking_sub),
+          checked = uiState.settings.backgroundTrackingWhileDriving,
+          onCheckedChange = onToggleBackgroundTracking,
+          switchTestTag = "background_tracking_switch",
+        )
+
+        // Offline areas: roads + map around the current position (pinned tiles survive Clear cache).
+        val offlineCtx = LocalContext.current
+        val offlineMgr = remember { com.example.data.offline.OfflineRegionManager.getInstance(offlineCtx) }
+        val offlineState by offlineMgr.state.collectAsState()
+        val offlineTileUrlInfo by offlineMgr.tileSource.tileUrlInfo.collectAsState()
+        OfflineRegionsSection(
+          center = uiState.location?.point,
+          state = offlineState,
+          onDownload = { radiusKm, name ->
+            uiState.location?.point?.let { offlineMgr.downloadAround(it, radiusKm, name) }
+          },
+          onCancel = { offlineMgr.cancel() },
+          onResume = { offlineMgr.resume(it) },
+          onDelete = { offlineMgr.delete(it) },
+          currentTileTemplate = offlineTileUrlInfo.template,
+        )
+
+        // Trip history (opt-in, device only): recording switch + entry to its own screen.
+        TripHistorySection(
+          enabled = uiState.settings.tripHistoryEnabled,
+          onToggle = onToggleTripHistory,
+          onOpen = onOpenTripHistory,
+        )
+
+        // Cache clear
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = formatCacheStatsText(uiState),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("settings_cache_stats"),
+          )
+          val clearCacheInteraction = rememberPressHapticInteractionSource()
+          OutlinedButton(
+            onClick = {
+              TouchTelemetry.recordControlHandled("clear_cache_button")
+              onClearCache()
+            },
+            interactionSource = clearCacheInteraction,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("clear_cache_button"),
+          ) {
+            Row(
+              modifier = Modifier.innerPressScale(clearCacheInteraction),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(Icons.Default.DeleteSweep, contentDescription = null)
+              Text(
+                text = stringResource(R.string.settings_clear_cache),
+                modifier = Modifier.padding(start = 6.dp),
+              )
+            }
+          }
+        }
+      }
+
+      SettingsSection(
+        title = stringResource(R.string.settings_section_advanced),
+        tag = "settings_section_advanced",
+        initiallyExpanded = false,
+      ) {
         SettingsSwitchRow(
           title = stringResource(R.string.settings_chase_camera_title),
           subtitle = stringResource(R.string.settings_chase_camera_sub),
@@ -385,476 +708,129 @@ fun SettingsBottomSheet(
           )
         }
 
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_keep_screen_on),
-          subtitle = stringResource(R.string.settings_keep_screen_on_sub),
-          checked = uiState.settings.keepScreenOn,
-          onCheckedChange = onToggleKeepScreenOn,
-          switchTestTag = "keep_screen_on_switch",
-        )
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_background_tracking),
-          subtitle = stringResource(R.string.settings_background_tracking_sub),
-          checked = uiState.settings.backgroundTrackingWhileDriving,
-          onCheckedChange = onToggleBackgroundTracking,
-          switchTestTag = "background_tracking_switch",
-        )
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Units: Auto / Metric / Imperial
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = stringResource(R.string.settings_units),
-          fontSize = 16.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.units_auto),
-            selected = uiState.settings.unitPreference == UnitPreference.AUTO,
-            onClick = { onSelectUnitPreference(UnitPreference.AUTO) },
-            modifier = Modifier.weight(1f).testTag("units_auto_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.units_metric),
-            selected = uiState.settings.unitPreference == UnitPreference.METRIC,
-            onClick = { onSelectUnitPreference(UnitPreference.METRIC) },
-            modifier = Modifier.weight(1f).testTag("units_metric_chip"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.units_imperial),
-            selected = uiState.settings.unitPreference == UnitPreference.IMPERIAL,
-            onClick = { onSelectUnitPreference(UnitPreference.IMPERIAL) },
-            modifier = Modifier.weight(1f).testTag("units_imperial_chip"),
-          )
-        }
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Minor junctions + landmarks ahead
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_show_minor_junctions),
-          subtitle = stringResource(R.string.settings_show_minor_junctions_sub),
-          checked = uiState.settings.showMinorJunctions,
-          onCheckedChange = onToggleShowMinorJunctions,
-          switchTestTag = "show_minor_junctions_switch",
-        )
-
-        SettingsSwitchRow(
-          title = stringResource(R.string.settings_landmarks_ahead),
-          subtitle = stringResource(R.string.settings_landmarks_ahead_sub),
-          checked = uiState.settings.landmarksAheadEnabled,
-          onCheckedChange = onToggleLandmarksAhead,
-          switchTestTag = "landmarks_ahead_switch",
-        )
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Layout: Landscape panel side (Left / Right)
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = stringResource(R.string.settings_layout_title),
-          fontSize = 16.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-          text = stringResource(R.string.settings_landscape_panel_side),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.side_left),
-            selected = effectiveLandscapeSide == LandscapePanelSide.LEFT,
-            onClick = { onSelectLandscapePanelSide(LandscapePanelSide.LEFT) },
-            modifier = Modifier.weight(1f).testTag("layout_side_left"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.side_right),
-            selected = effectiveLandscapeSide == LandscapePanelSide.RIGHT,
-            onClick = { onSelectLandscapePanelSide(LandscapePanelSide.RIGHT) },
-            modifier = Modifier.weight(1f).testTag("layout_side_right"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_street_display),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          val sdm = uiState.settings.streetDisplayMode
-          ThemeOptionChip(
-            label = stringResource(R.string.street_display_map_labels),
-            selected = sdm == com.example.data.model.StreetDisplayMode.MAP_LABELS,
-            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.MAP_LABELS) },
-            modifier = Modifier.weight(1f).testTag("street_display_map"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.street_display_ladder),
-            selected = sdm == com.example.data.model.StreetDisplayMode.LADDER,
-            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.LADDER) },
-            modifier = Modifier.weight(1f).testTag("street_display_ladder"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.street_display_both),
-            selected = sdm == com.example.data.model.StreetDisplayMode.BOTH,
-            onClick = { onSelectStreetDisplay(com.example.data.model.StreetDisplayMode.BOTH) },
-            modifier = Modifier.weight(1f).testTag("street_display_both"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_show_schematic),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          val cfg = LocalConfiguration.current
-          val schematicOn = uiState.settings.showSchematic(isLandscape = cfg.screenWidthDp > cfg.screenHeightDp)
-          ThemeOptionChip(
-            label = stringResource(R.string.toggle_on),
-            selected = schematicOn,
-            onClick = { onSetShowSchematic(true) },
-            modifier = Modifier.weight(1f).testTag("show_schematic_on"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.toggle_off),
-            selected = !schematicOn,
-            onClick = { onSetShowSchematic(false) },
-            modifier = Modifier.weight(1f).testTag("show_schematic_off"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.ladder_order_label),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.ladder_nearest_bottom),
-            selected = uiState.settings.ladderOrder == LadderOrder.NEAREST_AT_BOTTOM,
-            onClick = { onSelectLadderOrder(LadderOrder.NEAREST_AT_BOTTOM) },
-            modifier = Modifier.weight(1f).testTag("ladder_order_bottom"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.ladder_nearest_top),
-            selected = uiState.settings.ladderOrder == LadderOrder.NEAREST_AT_TOP,
-            onClick = { onSelectLadderOrder(LadderOrder.NEAREST_AT_TOP) },
-            modifier = Modifier.weight(1f).testTag("ladder_order_top"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_ladder_text_size),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.text_size_normal),
-            selected = uiState.settings.ladderTextSize == LadderTextSize.NORMAL,
-            onClick = { onSelectLadderTextSize(LadderTextSize.NORMAL) },
-            modifier = Modifier.weight(1f).testTag("ladder_text_normal"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.text_size_large),
-            selected = uiState.settings.ladderTextSize == LadderTextSize.LARGE,
-            onClick = { onSelectLadderTextSize(LadderTextSize.LARGE) },
-            modifier = Modifier.weight(1f).testTag("ladder_text_large"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.text_size_extra_large),
-            selected = uiState.settings.ladderTextSize == LadderTextSize.EXTRA_LARGE,
-            onClick = { onSelectLadderTextSize(LadderTextSize.EXTRA_LARGE) },
-            modifier = Modifier.weight(1f).testTag("ladder_text_xl"),
-          )
-        }
-
-        Text(
-          text = stringResource(R.string.settings_name_order),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          ThemeOptionChip(
-            label = stringResource(R.string.name_order_auto),
-            selected = uiState.settings.nameOrder == NameOrder.AUTO,
-            onClick = { onSelectNameOrder(NameOrder.AUTO) },
-            modifier = Modifier.weight(1f).testTag("name_order_auto"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.name_order_ar_first),
-            selected = uiState.settings.nameOrder == NameOrder.ARABIC_FIRST,
-            onClick = { onSelectNameOrder(NameOrder.ARABIC_FIRST) },
-            modifier = Modifier.weight(1f).testTag("name_order_ar"),
-          )
-          ThemeOptionChip(
-            label = stringResource(R.string.name_order_en_first),
-            selected = uiState.settings.nameOrder == NameOrder.ENGLISH_FIRST,
-            onClick = { onSelectNameOrder(NameOrder.ENGLISH_FIRST) },
-            modifier = Modifier.weight(1f).testTag("name_order_en"),
-          )
-        }
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Optional Arabic TTS (Default OFF)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = stringResource(R.string.settings_tts_title),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
-          Text(
-            text = stringResource(R.string.settings_tts_subtitle),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        val ttsInteraction = rememberPressHapticInteractionSource()
-        Switch(
-          checked = uiState.settings.arabicTtsEnabled,
-          onCheckedChange = {
-            TouchTelemetry.recordControlHandled("tts_switch")
-            onToggleArabicTts(it)
-          },
-          interactionSource = ttsInteraction,
-          modifier = Modifier.testTag("tts_switch"),
-        )
-      }
 
       // Debug-only Developer section (not compiled into release UI)
       if (DevMode.isOn) {
-        HorizontalDivider(color = roadColors.divider)
 
-        Column(
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.testTag("settings_developer_section"),
-        ) {
-          Text(
-            text = stringResource(R.string.settings_developer_title),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.settings_show_inspector),
-            subtitle = stringResource(R.string.settings_inspector_subtitle),
-            checked = uiState.isInspectorOpen,
-            onCheckedChange = onToggleShowInspector,
-            switchTestTag = "show_inspector_switch",
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.settings_mock_mode),
-            subtitle = null,
-            checked = uiState.isMockModeActive,
-            onCheckedChange = onToggleMockMode,
-            switchTestTag = "mock_mode_switch",
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.settings_offline_mode),
-            subtitle = null,
-            checked = uiState.debugOffline,
-            onCheckedChange = onOfflineOverrideChange,
-            switchTestTag = "settings_offline_switch",
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.inspector_show_graph_edges),
-            subtitle = null,
-            checked = uiState.settings.showGraphEdges,
-            onCheckedChange = onToggleShowGraphEdges,
-            switchTestTag = "inspector_show_graph_edges",
-          )
-
-          SettingsSwitchRow(
-            title = stringResource(R.string.settings_show_data_source_chips),
-            subtitle = null,
-            checked = uiState.settings.showDataSourceChips,
-            onCheckedChange = onToggleShowDataSourceChips,
-            switchTestTag = "show_data_source_chips_switch",
-          )
-
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.testTag("settings_developer_section"),
+          ) {
             Text(
-              text = stringResource(R.string.settings_dev_orientation),
-              fontSize = 14.sp,
+              text = stringResource(R.string.settings_developer_title),
+              fontSize = 16.sp,
               fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface,
+              color = MaterialTheme.colorScheme.primary,
             )
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.settings_show_inspector),
+              subtitle = stringResource(R.string.settings_inspector_subtitle),
+              checked = uiState.isInspectorOpen,
+              onCheckedChange = onToggleShowInspector,
+              switchTestTag = "show_inspector_switch",
+            )
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.settings_mock_mode),
+              subtitle = null,
+              checked = uiState.isMockModeActive,
+              onCheckedChange = onToggleMockMode,
+              switchTestTag = "mock_mode_switch",
+            )
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.settings_offline_mode),
+              subtitle = null,
+              checked = uiState.debugOffline,
+              onCheckedChange = onOfflineOverrideChange,
+              switchTestTag = "settings_offline_switch",
+            )
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.inspector_show_graph_edges),
+              subtitle = null,
+              checked = uiState.settings.showGraphEdges,
+              onCheckedChange = onToggleShowGraphEdges,
+              switchTestTag = "inspector_show_graph_edges",
+            )
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.settings_show_data_source_chips),
+              subtitle = null,
+              checked = uiState.settings.showDataSourceChips,
+              onCheckedChange = onToggleShowDataSourceChips,
+              switchTestTag = "show_data_source_chips_switch",
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text(
+                text = stringResource(R.string.settings_dev_orientation),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                ThemeOptionChip(
+                  label = stringResource(R.string.orientation_auto),
+                  selected = uiState.settings.developerOrientation == DeveloperOrientation.AUTO,
+                  onClick = { onSelectDeveloperOrientation(DeveloperOrientation.AUTO) },
+                  modifier = Modifier.weight(1f).testTag("dev_orientation_auto"),
+                )
+                ThemeOptionChip(
+                  label = stringResource(R.string.orientation_landscape),
+                  selected = uiState.settings.developerOrientation == DeveloperOrientation.LANDSCAPE,
+                  onClick = { onSelectDeveloperOrientation(DeveloperOrientation.LANDSCAPE) },
+                  modifier = Modifier.weight(1f).testTag("dev_orientation_landscape"),
+                )
+                ThemeOptionChip(
+                  label = stringResource(R.string.orientation_portrait),
+                  selected = uiState.settings.developerOrientation == DeveloperOrientation.PORTRAIT,
+                  onClick = { onSelectDeveloperOrientation(DeveloperOrientation.PORTRAIT) },
+                  modifier = Modifier.weight(1f).testTag("dev_orientation_portrait"),
+                )
+              }
+            }
+
+            val resetInteraction = rememberPressHapticInteractionSource()
+            OutlinedButton(
+              onClick = {
+                TouchTelemetry.recordControlHandled("reset_overrides_button")
+                onResetDebugOverrides()
+              },
+              enabled = uiState.hasAnyDebugOverride,
+              interactionSource = resetInteraction,
+              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reset_overrides_button"),
             ) {
-              ThemeOptionChip(
-                label = stringResource(R.string.orientation_auto),
-                selected = uiState.settings.developerOrientation == DeveloperOrientation.AUTO,
-                onClick = { onSelectDeveloperOrientation(DeveloperOrientation.AUTO) },
-                modifier = Modifier.weight(1f).testTag("dev_orientation_auto"),
-              )
-              ThemeOptionChip(
-                label = stringResource(R.string.orientation_landscape),
-                selected = uiState.settings.developerOrientation == DeveloperOrientation.LANDSCAPE,
-                onClick = { onSelectDeveloperOrientation(DeveloperOrientation.LANDSCAPE) },
-                modifier = Modifier.weight(1f).testTag("dev_orientation_landscape"),
-              )
-              ThemeOptionChip(
-                label = stringResource(R.string.orientation_portrait),
-                selected = uiState.settings.developerOrientation == DeveloperOrientation.PORTRAIT,
-                onClick = { onSelectDeveloperOrientation(DeveloperOrientation.PORTRAIT) },
-                modifier = Modifier.weight(1f).testTag("dev_orientation_portrait"),
+              Text(
+                text = stringResource(R.string.settings_reset_overrides),
+                modifier = Modifier.innerPressScale(resetInteraction),
               )
             }
           }
+      }
 
-          val resetInteraction = rememberPressHapticInteractionSource()
-          OutlinedButton(
-            onClick = {
-              TouchTelemetry.recordControlHandled("reset_overrides_button")
-              onResetDebugOverrides()
-            },
-            enabled = uiState.hasAnyDebugOverride,
-            interactionSource = resetInteraction,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reset_overrides_button"),
-          ) {
+        // Last crash / ANR, visible in release builds too so a field drive can be diagnosed from a screenshot.
+        uiState.lastExitSummary
+          ?.lines()
+          // Normal exits (user swiped away, update) are not problems: keep crashes, ANRs and caught errors.
+          ?.filter { it.startsWith("Crash:") || it.startsWith("Caught error:") || "| ANR" in it || "| CRASH" in it }
+          ?.joinToString("\n")
+          ?.takeIf { DevMode.isOn && it.isNotBlank() }
+          ?.let { exitSummary ->
+          androidx.compose.foundation.text.selection.SelectionContainer {
             Text(
-              text = stringResource(R.string.settings_reset_overrides),
-              modifier = Modifier.innerPressScale(resetInteraction),
+              text = stringResource(R.string.inspector_last_exit) + "\n" + exitSummary,
+              fontSize = 13.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.fillMaxWidth().testTag("settings_last_exit"),
             )
           }
         }
       }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Cache clear
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = formatCacheStatsText(uiState),
-          fontSize = 13.sp,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("settings_cache_stats"),
-        )
-        val clearCacheInteraction = rememberPressHapticInteractionSource()
-        OutlinedButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("clear_cache_button")
-            onClearCache()
-          },
-          interactionSource = clearCacheInteraction,
-          modifier = Modifier.heightIn(min = 48.dp).testTag("clear_cache_button"),
-        ) {
-          Row(
-            modifier = Modifier.innerPressScale(clearCacheInteraction),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(Icons.Default.DeleteSweep, contentDescription = null)
-            Text(
-              text = stringResource(R.string.settings_clear_cache),
-              modifier = Modifier.padding(start = 6.dp),
-            )
-          }
-        }
-      }
-
-      // Last crash / ANR, visible in release builds too so a field drive can be diagnosed from a screenshot.
-      uiState.lastExitSummary
-        ?.lines()
-        // Normal exits (user swiped away, update) are not problems: keep crashes, ANRs and caught errors.
-        ?.filter { it.startsWith("Crash:") || it.startsWith("Caught error:") || "| ANR" in it || "| CRASH" in it }
-        ?.joinToString("\n")
-        ?.takeIf { DevMode.isOn && it.isNotBlank() }
-        ?.let { exitSummary ->
-        androidx.compose.foundation.text.selection.SelectionContainer {
-          Text(
-            text = stringResource(R.string.inspector_last_exit) + "\n" + exitSummary,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().testTag("settings_last_exit"),
-          )
-        }
-      }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Offline areas: roads + map around the current position (pinned tiles survive Clear cache).
-      val offlineCtx = LocalContext.current
-      val offlineMgr = remember { com.example.data.offline.OfflineRegionManager.getInstance(offlineCtx) }
-      val offlineState by offlineMgr.state.collectAsState()
-      val offlineTileUrlInfo by offlineMgr.tileSource.tileUrlInfo.collectAsState()
-      OfflineRegionsSection(
-        center = uiState.location?.point,
-        state = offlineState,
-        onDownload = { radiusKm, name ->
-          uiState.location?.point?.let { offlineMgr.downloadAround(it, radiusKm, name) }
-        },
-        onCancel = { offlineMgr.cancel() },
-        onResume = { offlineMgr.resume(it) },
-        onDelete = { offlineMgr.delete(it) },
-        currentTileTemplate = offlineTileUrlInfo.template,
-      )
-
-      HorizontalDivider(color = roadColors.divider)
-
-      // Trip history (opt-in, device only): recording switch + entry to its own screen.
-      TripHistorySection(
-        enabled = uiState.settings.tripHistoryEnabled,
-        onToggle = onToggleTripHistory,
-        onOpen = onOpenTripHistory,
-      )
-
-      HorizontalDivider(color = roadColors.divider)
 
       // Build identity: which code is actually running (version + git commit).
       // Tapping it 7 times opens the developer-options password (release / Play tester builds).
@@ -864,6 +840,49 @@ fun SettingsBottomSheet(
 
       Spacer(modifier = Modifier.height(16.dp))
     }
+  }
+}
+
+/** Collapsible settings group: 48dp header row toggles the content. */
+@Composable
+private fun SettingsSection(
+  title: String,
+  tag: String,
+  initiallyExpanded: Boolean = true,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  var expanded by rememberSaveable(tag) { mutableStateOf(initiallyExpanded) }
+  Column(modifier = Modifier.fillMaxWidth().testTag(tag)) {
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .clickable(role = Role.Button) { expanded = !expanded }
+          .testTag(tag + "_header"),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        text = title,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Icon(
+        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    if (expanded) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+      )
+    }
+    HorizontalDivider(color = LocalRoadColors.current.divider)
   }
 }
 
@@ -981,16 +1000,15 @@ internal fun ThemeOptionChip(
         disabledContentColor = fg,
       ),
     elevation = null,
-    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-    modifier = modifier.height(48.dp),
+    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    modifier = modifier.heightIn(min = 48.dp),
   ) {
     Text(
       text = label,
       color = fg,
       fontWeight = FontWeight.SemiBold,
       fontSize = 14.sp,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
+      textAlign = androidx.compose.ui.text.style.TextAlign.Center,
       modifier = Modifier.innerPressScale(interactionSource),
     )
   }

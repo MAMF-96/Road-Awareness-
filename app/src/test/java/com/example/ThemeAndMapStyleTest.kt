@@ -120,7 +120,8 @@ class ThemeAndMapStyleTest {
     repo.setPanelStyle(PanelStyle.FOLLOW_MAP)
     val updated = repo.settingsFlow.first()
     assertEquals(ThemePreference.LIGHT, updated.themePreference)
-    assertEquals(PanelStyle.FOLLOW_MAP, updated.panelStyle)
+    // UI is always dark: a saved FOLLOW_MAP value is ignored.
+    assertEquals(PanelStyle.ALWAYS_DARK, updated.panelStyle)
 
     repo.setPanelStyle(PanelStyle.ALWAYS_DARK)
     assertEquals(PanelStyle.ALWAYS_DARK, repo.settingsFlow.first().panelStyle)
@@ -179,6 +180,11 @@ class ThemeAndMapStyleTest {
     composeRule.onNodeWithText("Show schematic").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("show_schematic_on").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("show_schematic_off").performScrollTo().assertIsDisplayed()
+
+    composeRule.onNodeWithTag("panel_style_always_dark_chip").assertDoesNotExist()
+    composeRule.onNodeWithTag("panel_style_follow_map_chip").assertDoesNotExist()
+    composeRule.onNodeWithTag("settings_section_advanced_header").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("chase_camera_switch").assertDoesNotExist()
 
     composeRule.onNodeWithTag("theme_dark_chip").performScrollTo().performClick()
     composeRule.onNodeWithTag("street_display_both").performScrollTo().performClick()
