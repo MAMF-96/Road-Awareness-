@@ -740,8 +740,9 @@ fun RoadAwarenessScreenContent(
       )
 
       // Fix Pass 4 / B: side panel <= 28% width (Ladder/Both: <= 38%); map edge-to-edge behind glass.
-      val panelWidthFraction = if (uiState.settings.streetDisplayMode.showsLadderPanel) 0.38f else 0.28f
-      val landscapePanelWidthDp = (totalWidth * panelWidthFraction).coerceIn(200.dp, 520.dp)
+      // 0.28 left ~215 dp on a phone: the NEXT street name broke mid-word ("Unname / d street").
+      val panelWidthFraction = if (uiState.settings.streetDisplayMode.showsLadderPanel) 0.38f else 0.34f
+      val landscapePanelWidthDp = (totalWidth * panelWidthFraction).coerceIn(260.dp, 520.dp)
       val landscapePanelWidthPx = with(density) { landscapePanelWidthDp.toPx() }
       val panelLeftPosDp = safeLeftDp + 8.dp
       val panelRightPosDp = (totalWidth - safeRightDp - 8.dp - landscapePanelWidthDp).coerceAtLeast(safeLeftDp)

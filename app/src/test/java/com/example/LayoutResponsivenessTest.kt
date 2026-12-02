@@ -369,8 +369,8 @@ class LayoutResponsivenessTest {
     assertTrue("Edge-to-edge map must fill root ($mapWidth x $mapHeight vs ${rootBounds.width} x ${rootBounds.height})",
       abs(mapHeight - rootBounds.height) <= 2f && abs(mapWidth - rootBounds.width) <= 2f)
 
-    // 2. Side panel <= 28% width in the default Map-labels mode (clamped 200..520dp); never taller than the screen
-    val expectedWidth = (rootBounds.width * 0.28f).coerceIn(200f, 520f)
+    // 2. Side panel 34% width in the default Map-labels mode (clamped 260..520dp); never taller than the screen
+    val expectedWidth = (rootBounds.width * 0.34f).coerceIn(260f, 520f)
     assertTrue("Side panel width (${panelBounds.width}) expected ~$expectedWidth", abs(panelBounds.width - expectedWidth) <= 3f)
     assertTrue("Side panel must fit on screen (${panelBounds.bottom} <= ${rootBounds.height})", panelBounds.bottom <= rootBounds.height + 1f)
     assertTrue("NEXT card must sit inside the panel", nextBounds.bottom <= panelBounds.bottom + 1f)

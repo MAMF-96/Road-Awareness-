@@ -588,9 +588,9 @@ class FixPass2Test {
     }
 
     composeRule.waitForIdle()
-    // Fix Pass 4 / B: landscape side panel <= 28% width in default (Map labels) mode; thin HUD with NEXT card.
+    // Landscape side panel <= 34% width in default (Map labels) mode (28% broke street names mid-word); thin HUD with NEXT card.
     val panelBounds = composeRule.onNodeWithTag("illustration_panel").fetchSemanticsNode().boundsInRoot
-    assertTrue("Panel width (${panelBounds.width}) should be <= 28% of 1280", panelBounds.width <= 1280f * 0.28f + 1f)
+    assertTrue("Panel width (${panelBounds.width}) should be <= 34% of 1280", panelBounds.width <= 1280f * 0.34f + 1f)
     composeRule.onNodeWithTag("compact_hud").assertIsDisplayed()
     composeRule.onNodeWithTag("hud_next_card").assertIsDisplayed()
     composeRule.onNodeWithTag("hud_pull_handle").performClick()

@@ -88,8 +88,9 @@ class ThemeAndMapStyleTest {
   fun glassTokens_darkOverLightMap_maintainsMinimum88PercentOpacity() {
     assertTrue(GlassTokens.DarkOverLightFillTop.alpha in 0.65f..0.78f)
     assertTrue(GlassTokens.DarkOverLightFillBottom.alpha in 0.65f..0.78f)
-    assertTrue(GlassTokens.DarkOverLightCardFillTop.alpha in 0.65f..0.78f)
-    assertTrue(GlassTokens.DarkOverLightCardFillBottom.alpha in 0.65f..0.78f)
+    // The info card holds street names: near-opaque so map lines don't show through it.
+    assertTrue(GlassTokens.DarkOverLightCardFillTop.alpha >= 0.88f)
+    assertTrue(GlassTokens.DarkOverLightCardFillBottom.alpha >= 0.85f)
   }
 
   @Test

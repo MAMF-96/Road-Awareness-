@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -159,6 +160,7 @@ internal fun CompactHudContent(
     if (nextRow != null) {
       HudNextCard(
         row = nextRow,
+        stacked = isLandscape,
         leftCount = leftNear,
         rightCount = rightNear,
         unitText = formatRoadDistance(nextRow.distanceMeters, unit),
@@ -267,6 +269,8 @@ internal fun CompactHudContent(
 @Composable
 private fun HudNextCard(
   row: RoadLadderRow,
+  /** Narrow side panel (landscape): distance row on top, the name gets the full card width below. */
+  stacked: Boolean,
   leftCount: Int,
   rightCount: Int,
   unitText: String,
@@ -282,19 +286,17 @@ private fun HudNextCard(
       else -> Icons.Default.Navigation
     }
   val nextLabel = stringResource(R.string.hud_next)
-  Row(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .clip(RoundedCornerShape(10.dp))
-        .background(Color.White.copy(alpha = 0.08f))
-        .clickable(onClick = onClick)
-        .padding(horizontal = 6.dp, vertical = 4.dp)
-        .semantics { contentDescription = "$nextLabel $unitText $nameText" }
-        .testTag("hud_next_card"),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
+  val cardModifier =
+    Modifier
+      .fillMaxWidth()
+      .heightIn(min = 48.dp)
+      .clip(RoundedCornerShape(12.dp))
+      .background(Color.White.copy(alpha = 0.08f))
+      .clickable(onClick = onClick)
+      .padding(horizontal = 8.dp, vertical = 6.dp)
+      .semantics { contentDescription = "$nextLabel $unitText $nameText" }
+      .testTag("hud_next_card")
+  val distance: @Composable () -> Unit = {
     Text(
       text = unitText,
       fontSize = 24.sp,
@@ -305,18 +307,24 @@ private fun HudNextCard(
       softWrap = false,
       modifier = Modifier.widthIn(min = 64.dp).testTag("hud_next_distance"),
     )
+  }
+  val arrow: @Composable () -> Unit = {
     Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+  }
+  val name: @Composable (Modifier) -> Unit = { mod ->
     Text(
       text = nameText,
       fontSize = 18.sp,
-      lineHeight = 21.sp,
+      lineHeight = 22.sp,
       fontWeight = FontWeight.Bold,
       color = Color.White,
       softWrap = true,
       overflow = TextOverflow.Clip,
-      style = TextStyle(lineBreak = LineBreak.Simple),
-      modifier = Modifier.weight(1f).testTag("hud_next_name"),
+      style = TextStyle(lineBreak = LineBreak.Heading),
+      modifier = mod.testTag("hud_next_name"),
     )
+  }
+  val lrChip: @Composable () -> Unit = {
     if (leftCount + rightCount > 0) {
       Text(
         text = stringResource(R.string.hud_lr_counts, leftCount, rightCount),
@@ -332,6 +340,28 @@ private fun HudNextCard(
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .testTag("hud_lr_chip"),
       )
+    }
+  }
+  if (stacked) {
+    Column(modifier = cardModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        distance()
+        arrow()
+        Spacer(modifier = Modifier.weight(1f))
+        lrChip()
+      }
+      name(Modifier.fillMaxWidth())
+    }
+  } else {
+    Row(
+      modifier = cardModifier,
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      distance()
+      arrow()
+      name(Modifier.weight(1f))
+      lrChip()
     }
   }
 }

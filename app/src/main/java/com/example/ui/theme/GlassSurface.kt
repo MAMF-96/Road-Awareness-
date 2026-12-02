@@ -64,8 +64,9 @@ object GlassTokens {
   // Dark iOS liquid glass (~70-74% opacity) over both dark & light maps with subtle borders
   val DarkFillTop = Color(0xBD121821) // 74%
   val DarkFillBottom = Color(0xB3121821) // 70%
-  val DarkCardFillTop = Color(0xBD121821) // 74%
-  val DarkCardFillBottom = Color(0xB30E141C) // 70%
+  // The info card carries street names: map lines showing through made it hard to read (landscape field screenshot).
+  val DarkCardFillTop = Color(0xE6121821) // 90%
+  val DarkCardFillBottom = Color(0xE00E141C) // 88%
   val DarkInnerFillTop = Color(0xA61C2534) // 65%
   val DarkInnerFillBottom = Color(0x9E161E2B) // 62%
   val DarkBorderTopLeft = Color(0x2EFFFFFF) // 18%
@@ -78,8 +79,8 @@ object GlassTokens {
   // Dark glass gradients over light map (~70-74% opacity)
   val DarkOverLightFillTop = Color(0xBD121821) // 74%
   val DarkOverLightFillBottom = Color(0xB30E141C) // 70%
-  val DarkOverLightCardFillTop = Color(0xBD121821) // 74%
-  val DarkOverLightCardFillBottom = Color(0xB30E141C) // 70%
+  val DarkOverLightCardFillTop = Color(0xE6121821) // 90%
+  val DarkOverLightCardFillBottom = Color(0xE00E141C) // 88%
   val DarkOverLightInnerFillTop = Color(0xA61C2534) // 65%
   val DarkOverLightInnerFillBottom = Color(0x9E161E2B) // 62%
   val DarkOverLightSoftShadowColor = Color(0x3D000000) // ~24% black
