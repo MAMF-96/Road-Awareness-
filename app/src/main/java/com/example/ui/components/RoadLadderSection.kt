@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.AbsoluteAlignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -96,6 +97,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -780,6 +782,13 @@ fun inlineBilingualName(name: BilingualName?, nameOrder: NameOrder = NameOrder.E
 
 const val UNNAMED_STREET_BILINGUAL = "Unnamed street · شارع بلا اسم"
 
+/** Same names as [inlineBilingualName] but one per line (NEXT card). Unnamed -> two lines too. */
+fun stackedBilingualName(name: BilingualName?, nameOrder: NameOrder = NameOrder.ENGLISH_FIRST): String {
+  if (name == null || !name.hasAny) return UNNAMED_STREET_BILINGUAL.replace(" · ", "\n")
+  val (first, second) = resolveDisplayLines(name, nameOrder)
+  return listOfNotNull(first, second).joinToString("\n").ifBlank { UNNAMED_STREET_BILINGUAL.replace(" · ", "\n") }
+}
+
 private fun rowPrimaryBranch(row: RoadLadderRow): Pair<RoadLadderBranch?, RelativeDirection> =
   when {
     row.leftBranches.isNotEmpty() -> row.leftBranches.first() to RelativeDirection.LEFT
@@ -945,8 +954,12 @@ fun WholeRoadSheet(
   onToggleShowMinor: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
+  /** Landscape: side sheet of this width on the HUD panel side (map stays visible); null = top sheet. */
+  landscapeSheetWidthDp: Dp? = null,
+  landscapeOnLeft: Boolean = true,
 ) {
   BackHandler(onBack = onDismiss)
+  val sideWidth = landscapeSheetWidthDp.takeIf { isLandscape }
 
   val isDark = LocalGlassConfig.current.isDark
   val rowsAsc =
@@ -987,22 +1000,27 @@ fun WholeRoadSheet(
     modifier =
       modifier
         .fillMaxSize()
-        .background(Color.Black.copy(alpha = 0.40f))
+        .background(if (sideWidth != null) Color.Transparent else Color.Black.copy(alpha = 0.40f))
         .clickable(onClick = onDismiss),
-    contentAlignment = Alignment.TopCenter,
+    contentAlignment =
+      when {
+        sideWidth == null -> Alignment.TopCenter
+        landscapeOnLeft -> AbsoluteAlignment.TopLeft
+        else -> AbsoluteAlignment.TopRight
+      },
   ) {
     val sheetMaxH = maxHeight * 0.60f
     Surface(
-      shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+      shape = if (sideWidth != null) RoundedCornerShape(16.dp) else RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
       color = surfaceColor,
       tonalElevation = 8.dp,
       modifier =
         Modifier
           .windowInsetsPadding(WindowInsets.safeDrawing)
-          .padding(horizontal = 8.dp)
-          .widthIn(max = 840.dp)
-          .fillMaxWidth()
-          .heightIn(max = sheetMaxH)
+          .then(
+            if (sideWidth != null) Modifier.padding(8.dp).width(sideWidth).fillMaxHeight()
+            else Modifier.padding(horizontal = 8.dp).widthIn(max = 840.dp).fillMaxWidth().heightIn(max = sheetMaxH),
+          )
           .pointerInput(Unit) {
             awaitPointerEventScope {
               while (true) {
@@ -1028,7 +1046,7 @@ fun WholeRoadSheet(
             Text(
               text = stringResource(R.string.whole_road_title),
               color = primaryTextColor,
-              fontSize = 22.sp,
+              fontSize = if (sideWidth != null) 20.sp else 22.sp,
               fontWeight = FontWeight.Bold,
               maxLines = 1,
             )
@@ -1041,6 +1059,7 @@ fun WholeRoadSheet(
               modifier = Modifier.testTag("whole_road_counts"),
             )
           }
+          if (sideWidth != null) minorChip(40.dp)
           IconButton(
             onClick = {
               TouchTelemetry.recordControlHandled("whole_road_close_button")
@@ -1048,7 +1067,7 @@ fun WholeRoadSheet(
             },
             modifier =
               Modifier
-                .defaultMinSize(minWidth = 56.dp, minHeight = 56.dp)
+                .defaultMinSize(minWidth = if (sideWidth != null) 44.dp else 56.dp, minHeight = if (sideWidth != null) 44.dp else 56.dp)
                 .testTag("whole_road_close_button"),
           ) {
             Icon(
@@ -1060,12 +1079,7 @@ fun WholeRoadSheet(
           }
         }
 
-        // Show minor toggle
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val minorChip: @Composable (Dp) -> Unit = { minH ->
           FilterChip(
             selected = showMinorJunctions,
             onClick = {
@@ -1087,8 +1101,15 @@ fun WholeRoadSheet(
                 containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
                 labelColor = primaryTextColor,
               ),
-            modifier = Modifier.heightIn(min = 56.dp).testTag("whole_road_show_minor"),
+            modifier = Modifier.heightIn(min = minH).testTag("whole_road_show_minor"),
           )
+        }
+        if (sideWidth == null) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) { minorChip(56.dp) }
         }
 
         if (isDividedRoad) {
@@ -1113,7 +1134,7 @@ fun WholeRoadSheet(
         } else {
           LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("whole_road_list"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (sideWidth != null) 2.dp else 8.dp),
           ) {
             itemsIndexed(rowsAsc, key = { _, row -> "wr_${row.id}" }) { index, row ->
               val prevTickBucket =
@@ -1127,23 +1148,36 @@ fun WholeRoadSheet(
                 )
               }
 
-              RoadLadderRowItem(
-                row = row,
-                rowIndex = index,
-                isNearest = row.id == nearestRowId,
-                unitSystem = unitSystem,
-                metrics = metrics,
-                nameOrder = nameOrder,
-                isLandscape = isLandscape,
-                compactMode = false,
-                onClick = {
-                  row.featureIndex?.let { idx ->
-                    TouchTelemetry.recordControlHandled("whole_road_row_${row.id}")
-                    onSelectFeature(idx)
-                    onDismiss()
-                  }
-                },
-              )
+              val onRowClick = {
+                row.featureIndex?.let { idx ->
+                  TouchTelemetry.recordControlHandled("whole_road_row_${row.id}")
+                  onSelectFeature(idx)
+                  onDismiss()
+                }
+                Unit
+              }
+              if (sideWidth != null) {
+                CompactLadderRowItem(
+                  row = row,
+                  isNearest = row.id == nearestRowId,
+                  unitSystem = unitSystem,
+                  nameOrder = nameOrder,
+                  nameSp = 16f,
+                  onClick = onRowClick,
+                )
+              } else {
+                RoadLadderRowItem(
+                  row = row,
+                  rowIndex = index,
+                  isNearest = row.id == nearestRowId,
+                  unitSystem = unitSystem,
+                  metrics = metrics,
+                  nameOrder = nameOrder,
+                  isLandscape = isLandscape,
+                  compactMode = false,
+                  onClick = onRowClick,
+                )
+              }
             }
           }
         }

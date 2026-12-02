@@ -185,7 +185,7 @@ internal fun CompactHudContent(
                 else -> com.example.data.model.RelativeDirection.AHEAD
               }
             val ord = if (br != null) sideOrdinalLabel(brSide, br.name, nextRow.distanceMeters) else null
-            val title = if (br != null) inlineBilingualName(br.name.takeIf { it.hasAny } ?: nextRow.centerName, nameOrder) else ladderRowTitle(nextRow, nameOrder)
+            val title = if (br != null) stackedBilingualName(br.name.takeIf { it.hasAny } ?: nextRow.centerName, nameOrder) else if (nextRow.centerName?.hasAny == true) stackedBilingualName(nextRow.centerName, nameOrder) else ladderRowTitle(nextRow, nameOrder)
             val note = ladderRowNote(nextRow, unit)
             sidePlated(ord, if (note != null) "$title · $note" else title)
           },
@@ -259,13 +259,13 @@ internal fun CompactHudContent(
     if (showSchematic) {
       val schematicFeature = uiState.selectedFeature ?: uiState.features.firstOrNull { it.distanceMeters >= 0.0 }
       // Portrait: thin strip (<= 72 dp); landscape keeps the taller illustration.
-      val stripMax = if (isLandscape) maxScreenHeight * 0.26f else 72.dp
+      val stripMax = if (isLandscape) minOf(maxScreenHeight * 0.26f, 110.dp) else 72.dp
       RoadSchematicCanvas(
         feature = schematicFeature,
         travelMode = uiState.travelMode,
         offRoadState = uiState.offRoadState,
         dividedRoadSideOffsetMeters = uiState.dividedRoadSideOffsetMeters,
-        modifier = Modifier.fillMaxWidth().heightIn(max = stripMax).height(if (isLandscape) minOf(stripMax, 140.dp) else stripMax).testTag("hud_schematic_strip"),
+        modifier = Modifier.fillMaxWidth().heightIn(max = stripMax).height(stripMax).testTag("hud_schematic_strip"),
       )
     }
 
@@ -399,6 +399,7 @@ private fun HudNextCard(
 @Composable
 private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, modifier: Modifier = Modifier) {
   val measurer = rememberTextMeasurer()
+  val nameLines = text.text.count { it == '\n' } + 1 // stacked names: each line must fit on its own
   BoxWithConstraints(modifier = modifier) {
     val maxWidthPx = constraints.maxWidth
     val size =
@@ -410,7 +411,7 @@ private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, modi
               text = text,
               style = TextStyle(fontSize = sp.sp, fontWeight = FontWeight.Bold),
               softWrap = false,
-              maxLines = 1,
+              maxLines = nameLines,
               constraints = Constraints(maxWidth = maxWidthPx),
             )
           if (!r.hasVisualOverflow) break
@@ -424,7 +425,7 @@ private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, modi
       lineHeight = (size + 4).sp,
       fontWeight = FontWeight.Bold,
       color = Color.White,
-      maxLines = 2,
+      maxLines = nameLines * 2,
       softWrap = true,
       overflow = TextOverflow.Clip,
       style = TextStyle(lineBreak = LineBreak.Heading),

@@ -742,7 +742,11 @@ fun RoadAwarenessScreenContent(
       // 0.28 left ~215 dp on a phone: the NEXT street name broke mid-word ("Unname / d street").
       val panelWidthFraction = if (uiState.settings.streetDisplayMode.showsLadderPanel) 0.38f else 0.34f
       val landscapePanelWidthDp = (totalWidth * panelWidthFraction).coerceIn(260.dp, 520.dp)
-      val landscapePanelWidthPx = with(density) { landscapePanelWidthDp.toPx() }
+      // Landscape Whole road = side sheet on the panel side: >= 360 dp, <= 45% of the width (360 wins on phones).
+      val wholeRoadSheetWidthDp = maxOf(landscapePanelWidthDp, 360.dp).coerceAtMost(maxOf(totalWidth * 0.45f, 360.dp))
+      val wholeRoadSideOpen = isLandscape && uiState.isWholeRoadOpen
+      // Camera keeps the car in the map area left free by the sheet (it covers the HUD panel).
+      val landscapePanelWidthPx = with(density) { (if (wholeRoadSideOpen) maxOf(landscapePanelWidthDp, wholeRoadSheetWidthDp) else landscapePanelWidthDp).toPx() }
       val panelLeftPosDp = safeLeftDp + 8.dp
       val panelRightPosDp = (totalWidth - safeRightDp - 8.dp - landscapePanelWidthDp).coerceAtLeast(safeLeftDp)
       val animatedPanelXDp = panelLeftPosDp + (panelRightPosDp - panelLeftPosDp) * swapProgress
@@ -886,7 +890,7 @@ fun RoadAwarenessScreenContent(
                   onToggleOverview = onToggleOverview,
                   windowWidthDp = winWidthDp,
                   onOpenWholeRoad = { onOpenWholeRoad(true) },
-                  modifier = Modifier.fillMaxSize(),
+                  modifier = Modifier.fillMaxWidth(), // wraps its height unless expanded / error (see IllustrationPanel)
                 )
               }
             }
@@ -1595,6 +1599,8 @@ fun RoadAwarenessScreenContent(
           onSelectFeature = onSelectFeature,
           onToggleShowMinor = onToggleShowMinorJunctions,
           onDismiss = { onOpenWholeRoad(false) },
+          landscapeSheetWidthDp = wholeRoadSheetWidthDp,
+          landscapeOnLeft = panelOnLeft,
         )
       }
 
