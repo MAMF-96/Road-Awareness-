@@ -441,7 +441,7 @@ private fun HudPullHandle(onOpen: () -> Unit) {
     modifier =
       Modifier
         .fillMaxWidth()
-        .heightIn(min = 28.dp)
+        .heightIn(min = 48.dp) // only way into the ladder: full in-car touch target (audit 17)
         .clickable(role = Role.Button, onClickLabel = label) {
           TouchTelemetry.recordControlHandled("hud_pull_handle")
           onOpen()
