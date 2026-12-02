@@ -18,6 +18,7 @@ import com.example.data.model.DeveloperOrientation
 import com.example.data.model.LadderOrder
 import com.example.data.model.LadderTextSize
 import com.example.data.model.LandscapePanelSide
+import com.example.data.model.MapService
 import com.example.data.model.NameOrder
 import com.example.data.model.PanelStyle
 import com.example.data.model.QualitySetting
@@ -91,6 +92,11 @@ data class UserSettings(
   val onboardingDone: Boolean = false,
   /** One-time "download your home area" prompt already shown. */
   val homeAreaPromptDone: Boolean = false,
+  val mapService: MapService = MapService.OPENFREEMAP,
+  /** User-supplied Protomaps API key; never hardcoded or committed. */
+  val protomapsApiKey: String = "",
+  /** Original name of the imported .pmtiles file (the copy lives at ProtomapsConfig.importFile), null when none. */
+  val protomapsFileName: String? = null,
 ) {
   fun showSchematic(@Suppress("UNUSED_PARAMETER") isLandscape: Boolean): Boolean = showSchematicOverride ?: true
 }
@@ -159,6 +165,9 @@ class SettingsRepository internal constructor(
   private val keyTripHistory = booleanPreferencesKey("trip_history_enabled")
   private val keyOnboardingDone = booleanPreferencesKey("onboarding_done")
   private val keyHomeAreaPromptDone = booleanPreferencesKey("home_area_prompt_done")
+  private val keyMapService = stringPreferencesKey("map_service")
+  private val keyProtomapsApiKey = stringPreferencesKey("protomaps_api_key")
+  private val keyProtomapsFileName = stringPreferencesKey("protomaps_file_name")
 
   /** One-time move of position keys out of the backed-up store; no-op when both stores are the same. */
   private suspend fun migrateLegacyPosition() {
@@ -265,6 +274,9 @@ class SettingsRepository internal constructor(
         tripHistoryEnabled = prefs[keyTripHistory] ?: true,
         onboardingDone = prefs[keyOnboardingDone] ?: false,
         homeAreaPromptDone = prefs[keyHomeAreaPromptDone] ?: false,
+        mapService = runCatching { MapService.valueOf(prefs[keyMapService] ?: MapService.OPENFREEMAP.name) }.getOrDefault(MapService.OPENFREEMAP),
+        protomapsApiKey = prefs[keyProtomapsApiKey] ?: "",
+        protomapsFileName = prefs[keyProtomapsFileName],
       )
     }
 
@@ -406,6 +418,18 @@ class SettingsRepository internal constructor(
 
   suspend fun setTripHistoryEnabled(enabled: Boolean) {
     store.edit { it[keyTripHistory] = enabled }
+  }
+
+  suspend fun setMapService(service: MapService) {
+    store.edit { it[keyMapService] = service.name }
+  }
+
+  suspend fun setProtomapsApiKey(key: String) {
+    store.edit { it[keyProtomapsApiKey] = key }
+  }
+
+  suspend fun setProtomapsFileName(name: String?) {
+    store.edit { if (name == null) it.remove(keyProtomapsFileName) else it[keyProtomapsFileName] = name }
   }
 
   suspend fun setShowSchematic(enabled: Boolean) {

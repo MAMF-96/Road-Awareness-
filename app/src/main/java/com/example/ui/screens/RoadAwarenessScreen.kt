@@ -125,6 +125,7 @@ import com.example.ui.components.IllustrationPanel
 import com.example.ui.components.LocalNameOrder
 import com.example.ui.components.MapLibreHudView
 import com.example.ui.components.TripDetailPanel
+import com.example.ui.components.MapServiceActions
 import com.example.ui.components.TripHistorySheet
 import com.example.ui.components.PinCalloutCard
 import com.example.ui.components.PinsBottomSheet
@@ -433,6 +434,13 @@ fun RoadAwarenessScreen(
     onSelectLadderOrder = { viewModel.setLadderOrder(it) },
     onSelectStreetDisplay = { viewModel.setStreetDisplayMode(it) },
     onSetShowSchematic = { viewModel.setShowSchematic(it) },
+    mapServiceActions =
+      MapServiceActions(
+        onSelect = { viewModel.setMapService(it) },
+        onApiKey = { viewModel.setProtomapsApiKey(it) },
+        onImport = { viewModel.importPmtiles(it) },
+        onRemoveFile = { viewModel.removePmtiles() },
+      ),
     onToggleTripHistory = { viewModel.setTripHistoryEnabled(it) },
     onClearTripHistory = { viewModel.clearTripHistory() },
     onOpenTripHistory = { viewModel.openTripHistory(it) },
@@ -601,6 +609,7 @@ fun RoadAwarenessScreenContent(
   onSelectLadderOrder: (LadderOrder) -> Unit = {},
   onSelectStreetDisplay: (com.example.data.model.StreetDisplayMode) -> Unit = {},
   onSetShowSchematic: (Boolean) -> Unit = {},
+  mapServiceActions: MapServiceActions = MapServiceActions(),
   onToggleTripHistory: (Boolean) -> Unit = {},
   onClearTripHistory: () -> Unit = {},
   onOpenTripHistory: (Boolean) -> Unit = {},
@@ -1570,6 +1579,7 @@ fun RoadAwarenessScreenContent(
           onSelectLadderOrder = onSelectLadderOrder,
           onSelectStreetDisplay = onSelectStreetDisplay,
           onSetShowSchematic = onSetShowSchematic,
+          mapServiceActions = mapServiceActions,
           onToggleTripHistory = onToggleTripHistory,
           onClearTripHistory = onClearTripHistory,
           onOpenTripHistory = { onOpenTripHistory(true) },

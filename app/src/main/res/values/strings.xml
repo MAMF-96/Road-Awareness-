@@ -471,4 +471,12 @@
     <string name="onboarding_3_title">Location and offline</string>
     <string name="onboarding_3_body">Allow location so the app can follow you. Tip: download your area in Settings to keep working without internet.</string>
     <string name="onboarding_page_of">Page %1$d of %2$d</string>
+    <string name="map_service_title">Map service</string>
+    <string name="map_service_openfreemap">OpenFreeMap (default)</string>
+    <string name="map_service_protomaps">Protomaps</string>
+    <string name="protomaps_api_key">Protomaps API key</string>
+    <string name="protomaps_import_file">Import .pmtiles file</string>
+    <string name="protomaps_remove_file">Remove file</string>
+    <string name="protomaps_file_current">Imported file: %1$s</string>
+    <string name="map_service_note">If the selected service fails, the app switches to the other one for this session. Offline map downloads always use OpenFreeMap.</string>
 </resources>

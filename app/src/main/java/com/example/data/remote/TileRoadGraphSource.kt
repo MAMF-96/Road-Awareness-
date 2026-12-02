@@ -13,6 +13,7 @@ import com.example.data.model.GeoPoint
 import com.example.data.model.GraphDataSource
 import com.example.data.model.LiveMapVectorFeature
 import com.example.data.model.LoadedTileBounds
+import com.example.data.model.MapService
 import com.example.data.model.MvtDecodeStageInfo
 import com.example.data.model.NearbyTileLabelDiagnostic
 import com.example.data.model.OsmNode
@@ -110,6 +111,7 @@ private data class ResolvedVectorSource(
   val scheme: String = "xyz",
   val fetchedAtMs: Long = 0L,
   val howResolved: String = "style->tilejson",
+  val service: MapService = MapService.OPENFREEMAP,
 )
 
 private class NameLabelIndex private constructor(
@@ -331,6 +333,7 @@ class TileRoadGraphSource(
   ): Flow<Result<CorridorGraphUpdate>> =
     channelFlow {
       val startMs = clockMs()
+      val roadServiceAtStart = MapServiceRuntime.roadService()
       if (forceRefresh) {
         invalidateTileJsonCache()
       }
@@ -587,6 +590,7 @@ class TileRoadGraphSource(
             )
           )
           if (localHitsCount == 0 && alreadyInMemoryFreshKeys.isEmpty()) {
+            MapServiceRuntime.reportFailure(roadServiceAtStart, err.message ?: "style fetch failed")
             send(Result.failure(err))
           }
           return@channelFlow
@@ -785,6 +789,7 @@ class TileRoadGraphSource(
       appendLog(log)
 
       if (netOkCount.get() == 0 && localHitsCount == 0 && alreadyInMemoryFreshKeys.isEmpty()) {
+        MapServiceRuntime.reportFailure(roadServiceAtStart, ProtomapsConfig.redact(failures.firstOrNull() ?: "Tile fetch failed"))
         send(Result.failure(IOException(failures.firstOrNull() ?: "Tile fetch failed")))
       }
     }.flowOn(Dispatchers.IO)
@@ -984,7 +989,7 @@ class TileRoadGraphSource(
         for (t in needNet) report(OfflineTileResult.Failed(t.key, "offline", isNetworkError = true))
         return@withContext
       }
-      val resolved = resolveVectorSource(forceNetwork = false)
+      val resolved = resolveVectorSource(forceNetwork = false, service = MapService.OPENFREEMAP)
       val firstSrc = resolved.getOrNull()
       if (firstSrc == null || !firstSrc.hasTransportationLayer) {
         val reason =
@@ -1043,7 +1048,7 @@ class TileRoadGraphSource(
               false
             } else {
               invalidateTileJsonCache()
-              val re = resolveVectorSource(forceNetwork = true).getOrNull()
+              val re = resolveVectorSource(forceNetwork = true, service = MapService.OPENFREEMAP).getOrNull()
               if (re != null) srcRef.set(re)
               re == null
             }
@@ -1145,12 +1150,43 @@ class TileRoadGraphSource(
       .build()
 
   private fun appendLog(log: OverpassRequestLog) {
-    _requestLogs.value = (listOf(log) + _requestLogs.value).take(12)
+    _requestLogs.value = (listOf(log.copy(endpoint = ProtomapsConfig.redact(log.endpoint))) + _requestLogs.value).take(12)
   }
 
-  private fun resolveVectorSource(forceNetwork: Boolean = false): Result<ResolvedVectorSource> {
+  /** Offline-area downloads pass OPENFREEMAP explicitly; everything else follows the live road service. */
+  private fun resolveVectorSource(
+    forceNetwork: Boolean = false,
+    service: MapService = MapServiceRuntime.roadService(),
+  ): Result<ResolvedVectorSource> {
+    if (service == MapService.PROTOMAPS) {
+      val key = MapServiceRuntime.state.value.apiKey
+      val template = ProtomapsConfig.tileUrlTemplate(key)
+      val now = clockMs()
+      _tileUrlInfo.value =
+        TileUrlResolutionInfo(
+          ok = true,
+          howResolved = "protomaps",
+          template = ProtomapsConfig.redact(template),
+          scheme = "xyz",
+          fetchedAtMs = now,
+          reason = null,
+        )
+      return Result.success(
+        ResolvedVectorSource(
+          tileUrlTemplate = template,
+          maxZoom = ProtomapsConfig.TILES_MAX_ZOOM,
+          hasTransportationLayer = true,
+          diagnosticError = null,
+          fetchedAtMs = now,
+          howResolved = "protomaps",
+          service = MapService.PROTOMAPS,
+        )
+      )
+    }
     val cached = cachedVectorSource
-    if (!forceNetwork && cached != null && (clockMs() - cached.fetchedAtMs) < AppConfig.TILEJSON_TTL_MS) {
+    if (!forceNetwork && cached != null && cached.service == service &&
+      (clockMs() - cached.fetchedAtMs) < AppConfig.TILEJSON_TTL_MS
+    ) {
       return Result.success(cached)
     }
     styleCacheDir.mkdirs()
@@ -1391,9 +1427,9 @@ class TileRoadGraphSource(
             z = entity.z,
             x = entity.x,
             y = entity.y,
-            layerFilter = setOf("transportation", "transportation_name", "poi"),
+            layerFilter = setOf("transportation", "transportation_name", "poi", ProtomapsSchema.ROADS_LAYER),
           )
-        val tile = dec.tile
+        val tile = ProtomapsSchema.normalize(dec.tile)
         val ext = tile.layers.values.firstOrNull()?.extent ?: 4096
         val layerCounts = LinkedHashMap<String, Int>()
         val samples = mutableListOf<String>()
@@ -1465,11 +1501,11 @@ class TileRoadGraphSource(
             z = ent.z,
             x = ent.x,
             y = ent.y,
-            layerFilter = setOf("transportation", "transportation_name"),
+            layerFilter = setOf("transportation", "transportation_name", ProtomapsSchema.ROADS_LAYER),
           )
         }.fold(
           onSuccess = { res ->
-            decodedTiles += res.tile
+            decodedTiles += ProtomapsSchema.normalize(res.tile)
             gunzipSum += res.gunzipMs
             decodeSum += res.decodeMs
           },
@@ -1549,14 +1585,22 @@ class TileRoadGraphSource(
             geometries = f.geometries,
           )
         }
+      val roadsFeats =
+        features.filter { it.layerName == ProtomapsSchema.ROADS_LAYER }.map { f ->
+          MvtDecoder.MvtFeature(id = 0L, geomType = MvtDecoder.GeomType.LINESTRING, tags = f.tags, geometries = f.geometries)
+        }
       val layers = HashMap<String, MvtDecoder.MvtLayer>()
+      if (roadsFeats.isNotEmpty()) {
+        layers[ProtomapsSchema.ROADS_LAYER] = MvtDecoder.MvtLayer(ProtomapsSchema.ROADS_LAYER, 4096, roadsFeats)
+      }
       if (labelFeats.isNotEmpty()) {
         layers["transportation_name"] = MvtDecoder.MvtLayer("transportation_name", 4096, labelFeats)
       }
       if (transFeats.isNotEmpty()) {
         layers["transportation"] = MvtDecoder.MvtLayer("transportation", 4096, transFeats)
       }
-      val syntheticTile = MvtDecoder.MvtTile(z = AppConfig.TILE_GRAPH_ZOOM, x = 0, y = 0, layers = layers)
+      val syntheticTile =
+        ProtomapsSchema.normalize(MvtDecoder.MvtTile(z = AppConfig.TILE_GRAPH_ZOOM, x = 0, y = 0, layers = layers))
       return buildRoadGraphFromDecodedTiles(
         tiles = listOf(syntheticTile),
         mode = TravelMode.DRIVING,

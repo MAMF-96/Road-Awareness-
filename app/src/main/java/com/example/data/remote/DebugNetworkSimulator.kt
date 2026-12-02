@@ -154,6 +154,7 @@ object DebugNetworkSimulator {
     if (host.contains("nominatim") || host.contains("valhalla")) return false
     return req.header("X-Road-Tile-Request") != null ||
       host.contains("openfreemap") ||
+      host.contains("protomaps") ||
       host.contains("tile.openstreetmap.org") ||
       path.endsWith(".pbf") ||
       path.endsWith(".mvt") ||

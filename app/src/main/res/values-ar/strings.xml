@@ -479,4 +479,12 @@
     <string name="onboarding_3_title">الموقع وبدون إنترنت</string>
     <string name="onboarding_3_body">اسمح بالموقع ليتابعك التطبيق. نصيحة: نزّل منطقتك من الإعدادات لتعمل بدون إنترنت.</string>
     <string name="onboarding_page_of">صفحة %1$d من %2$d</string>
+    <string name="map_service_title">خدمة الخريطة</string>
+    <string name="map_service_openfreemap">OpenFreeMap (الافتراضي)</string>
+    <string name="map_service_protomaps">Protomaps</string>
+    <string name="protomaps_api_key">مفتاح Protomaps API</string>
+    <string name="protomaps_import_file">استيراد ملف .pmtiles</string>
+    <string name="protomaps_remove_file">حذف الملف</string>
+    <string name="protomaps_file_current">الملف المستورد: %1$s</string>
+    <string name="map_service_note">إذا فشلت الخدمة المختارة يتحول التطبيق إلى الأخرى في هذه الجلسة. تنزيل الخرائط دون اتصال يستخدم OpenFreeMap دائمًا.</string>
 </resources>

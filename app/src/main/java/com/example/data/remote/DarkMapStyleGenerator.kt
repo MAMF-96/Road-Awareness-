@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import android.content.Context
 import com.example.config.AppConfig
+import com.example.data.model.MapService
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -76,7 +77,50 @@ object DarkMapStyleGenerator {
   suspend fun loadOrBuildDarkStyle(context: Context): StyleLoadResult =
     loadStyleForTheme(context, isDark = true)
 
-  suspend fun loadStyleForTheme(context: Context, isDark: Boolean): StyleLoadResult =
+  /** Protomaps when it is the effective display service and usable, else the OpenFreeMap pipeline below. */
+  suspend fun loadStyleForTheme(context: Context, isDark: Boolean): StyleLoadResult {
+    val st = MapServiceRuntime.state.value
+    if (st.display == MapService.PROTOMAPS) loadProtomapsStyle(st, isDark)?.let { return it }
+    val r = loadOpenFreeMapStyle(context, isDark)
+    val notice = MapServiceRuntime.state.value.notice
+    return if (notice != null && r.diagnosticError == null) r.copy(diagnosticError = notice) else r
+  }
+
+  /** Null when Protomaps is unusable right now (failure already reported), so the caller falls back. */
+  private suspend fun loadProtomapsStyle(st: MapServiceRuntime.State, isDark: Boolean): StyleLoadResult? =
+    withContext(Dispatchers.IO) {
+      val lang = if (Locale.getDefault().language == "ar") "ar" else "en"
+      val path = st.pmtilesPath
+      val json =
+        if (path != null) {
+          ProtomapsStyle.buildJson(ProtomapsConfig.pmtilesUrl(path), null, isDark, lang)
+        } else {
+          val probeError = probeProtomapsTiles(st.apiKey)
+          if (probeError != null) {
+            MapServiceRuntime.reportFailure(MapService.PROTOMAPS, probeError)
+            return@withContext null
+          }
+          fetchLightStyleJson(ProtomapsConfig.hostedStyleUrl(isDark, lang, st.apiKey)).getOrNull()
+            ?.takeIf { it.contains("\"layers\"") }
+            ?: ProtomapsStyle.buildJson(null, ProtomapsConfig.tileUrlTemplate(st.apiKey), isDark, lang)
+        }
+      StyleLoadResult(
+        darkStyleJson = if (isDark) json else null,
+        lightFallbackJson = json,
+        diagnosticError = null,
+        softLightStyleJson = if (!isDark) json else null,
+      )
+    }
+
+  /** Fetches the world tile (z0) once; returns an error text (key rejected, timeout, ...) or null when tiles are served. */
+  private fun probeProtomapsTiles(apiKey: String): String? =
+    runCatching {
+      val url = ProtomapsConfig.tileUrlTemplate(apiKey).replace("{z}", "0").replace("{x}", "0").replace("{y}", "0")
+      val req = Request.Builder().url(url).header("User-Agent", AppConfig.USER_AGENT).get().build()
+      httpClient.newCall(req).execute().use { resp -> if (resp.isSuccessful) null else "HTTP ${resp.code}" }
+    }.getOrElse { it.message ?: it::class.java.simpleName }
+
+  private suspend fun loadOpenFreeMapStyle(context: Context, isDark: Boolean): StyleLoadResult =
     withContext(Dispatchers.IO) {
       val dir = File(context.filesDir, CACHE_DIR).apply { mkdirs() }
       val darkFile = File(dir, DARK_JSON_FILE)
@@ -142,11 +186,11 @@ object DarkMapStyleGenerator {
       )
     }
 
-  private fun fetchLightStyleJson(): Result<String> =
+  private fun fetchLightStyleJson(url: String = AppConfig.MAP_STYLE_LIGHT_URL): Result<String> =
     runCatching {
       val req =
         Request.Builder()
-          .url(AppConfig.MAP_STYLE_LIGHT_URL)
+          .url(url)
           .header("User-Agent", AppConfig.USER_AGENT)
           .get()
           .build()
