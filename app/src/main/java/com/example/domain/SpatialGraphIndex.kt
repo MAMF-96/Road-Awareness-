@@ -23,6 +23,14 @@ class SpatialGraphIndex private constructor(
   val edgeCount: Int get() = graph.ways.size
   val nodeCount: Int get() = graph.nodes.size
 
+  /** Position of each way in [graph].ways iteration order, so query hits can be put back into full-scan order. */
+  internal val wayOrdinal: Map<Long, Int> by lazy {
+    val m = HashMap<Long, Int>(graph.ways.size * 2)
+    var i = 0
+    for (way in graph.ways.values) m[way.id] = i++
+    m
+  }
+
   data class WayBbox(
     val minLat: Double,
     val maxLat: Double,

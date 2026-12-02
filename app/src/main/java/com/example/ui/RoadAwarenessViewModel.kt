@@ -3074,6 +3074,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                   budgetMs = budgetMs,
                   shouldAbort = { !isActive },
                   tileLabels = allTileLabels,
+                  spatialIndex = snap.index,
+                  graphVersion = snap.version,
                   onChunkPublished = { chunkRes ->
                     if (isActive &&
                       chunkRes.analysisHealth.chunkCountPublished <= 2 &&
