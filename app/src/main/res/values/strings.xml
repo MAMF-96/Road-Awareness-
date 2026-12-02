@@ -421,4 +421,11 @@
     <string name="offline_empty">No downloaded areas</string>
     <string name="offline_attribution">Map data © OpenStreetMap contributors, tiles OpenFreeMap</string>
     <string name="offline_results_caption">Offline results from downloaded areas</string>
+    <string name="dev_mode_password_title">Developer options</string>
+    <string name="dev_mode_password_label">Password</string>
+    <string name="dev_mode_password_wrong">Wrong password</string>
+    <string name="dev_mode_unlock">Unlock</string>
+    <string name="dev_mode_cancel">Cancel</string>
+    <string name="dev_mode_on">Developer options on. Long-press Settings for the debug page.</string>
+    <string name="dev_mode_off">Developer options off</string>
 </resources>

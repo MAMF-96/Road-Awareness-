@@ -421,4 +421,11 @@
     <string name="offline_empty">لا توجد مناطق منزّلة</string>
     <string name="offline_attribution">بيانات الخريطة © مساهمو OpenStreetMap، المربعات OpenFreeMap</string>
     <string name="offline_results_caption">نتائج بدون إنترنت من المناطق المنزّلة</string>
+    <string name="dev_mode_password_title">خيارات المطوّر</string>
+    <string name="dev_mode_password_label">كلمة السر</string>
+    <string name="dev_mode_password_wrong">كلمة السر غلط</string>
+    <string name="dev_mode_unlock">فتح</string>
+    <string name="dev_mode_cancel">إلغاء</string>
+    <string name="dev_mode_on">خيارات المطوّر شغالة. اضغط مطوّلاً على الإعدادات لصفحة الـ debug.</string>
+    <string name="dev_mode_off">خيارات المطوّر اتقفلت</string>
 </resources>

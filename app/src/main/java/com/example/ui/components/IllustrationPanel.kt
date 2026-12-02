@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.util.DevMode
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -445,7 +446,7 @@ internal fun PortraitAndTabletCardContent(
               item(key = "non_branching") { NonBranchingDetailRow(feature = selectedFeature, unitSystem = uiState.effectiveUnitSystem) }
             }
             else -> {
-              val simSelectable = BuildConfig.DEBUG && uiState.isMockModeActive
+              val simSelectable = DevMode.isOn && uiState.isMockModeActive
               items(selectedFeature.branches, key = { "${it.badgeId}_${it.wayId}" }) { branch ->
                 val isSimSelected = simSelectable && uiState.selectedSimulationBranchWayId == branch.wayId
                 val isFoundBranch = isFoundBranchMatch(branch, uiState.activeFoundRoad)
@@ -642,10 +643,10 @@ internal fun PortraitEmptyOrErrorRow(
         }
       }
     }
-    uiState.showLadderLoadingSkeleton || uiState.isLoadingGraph || (!uiState.hasConfirmedGraphData && !(BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null) && uiState.pipelineDiagnostics.stages.none { it.isEmptyArea }) -> {
+    uiState.showLadderLoadingSkeleton || uiState.isLoadingGraph || (!uiState.hasConfirmedGraphData && !(DevMode.isOn && uiState.isMockModeActive && uiState.location == null) && uiState.pipelineDiagnostics.stages.none { it.isEmptyArea }) -> {
       PanelRowsSkeleton(count = if (uiState.showLadderLoadingSkeleton) 4 else 2)
     }
-    BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null -> {
+    DevMode.isOn && uiState.isMockModeActive && uiState.location == null -> {
       Spacer(modifier = Modifier.height(4.dp))
     }
     uiState.pipelineDiagnostics.stages.any { it.isEmptyArea } -> {
@@ -1013,7 +1014,7 @@ internal fun FeatureHeaderTitle(
       // Failure renders ONE single localized line inside the body row, never duplicated in title.
       Spacer(modifier = modifier.height(2.dp))
     }
-    BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null && !uiState.isLoadingGraph -> {
+    DevMode.isOn && uiState.isMockModeActive && uiState.location == null && !uiState.isLoadingGraph -> {
       Spacer(modifier = modifier.height(2.dp))
     }
     uiState.isLoadingGraph || !uiState.hasConfirmedGraphData -> {
@@ -1219,7 +1220,7 @@ internal fun HeaderRoadNameSlot(
         modifier = modifier.testTag("header_road_name_slot"),
       )
     }
-    BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null -> {
+    DevMode.isOn && uiState.isMockModeActive && uiState.location == null -> {
       val promptInteraction = rememberPressHapticInteractionSource()
       TextButton(
         onClick = {

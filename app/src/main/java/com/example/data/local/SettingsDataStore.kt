@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import com.example.util.DevMode
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -175,7 +176,7 @@ class SettingsRepository internal constructor(
         runCatching { TravelMode.valueOf(prefs[keyTravelMode] ?: TravelMode.DRIVING.name) }
           .getOrDefault(TravelMode.DRIVING)
       val devOrientation =
-        if (BuildConfig.DEBUG) {
+        if (DevMode.isOn) {
           runCatching {
             DeveloperOrientation.valueOf(prefs[keyDeveloperOrientation] ?: DeveloperOrientation.AUTO.name)
           }.getOrDefault(DeveloperOrientation.AUTO)
@@ -183,7 +184,7 @@ class SettingsRepository internal constructor(
           DeveloperOrientation.AUTO
         }
       val spots =
-        if (BuildConfig.DEBUG) decodeSpots(prefs[keySavedTestSpots]) else emptyList()
+        if (DevMode.isOn) decodeSpots(prefs[keySavedTestSpots]) else emptyList()
       val panelSide =
         prefs[keyLandscapePanelSide]?.let { raw ->
           runCatching { LandscapePanelSide.valueOf(raw) }.getOrNull()
@@ -196,9 +197,9 @@ class SettingsRepository internal constructor(
         unitPreference = unitPref,
         arabicTtsEnabled = prefs[keyArabicTts] ?: false,
         travelMode = mode,
-        showGraphInspector = if (BuildConfig.DEBUG) (prefs[keyShowInspector] ?: false) else false,
-        showGraphEdges = if (BuildConfig.DEBUG) (prefs[keyShowGraphEdges] ?: false) else false,
-        mockLocationEnabled = if (BuildConfig.DEBUG) (prefs[keyMockLocation] ?: true) else false,
+        showGraphInspector = if (DevMode.isOn) (prefs[keyShowInspector] ?: false) else false,
+        showGraphEdges = if (DevMode.isOn) (prefs[keyShowGraphEdges] ?: false) else false,
+        mockLocationEnabled = if (DevMode.isOn) (prefs[keyMockLocation] ?: BuildConfig.DEBUG) else false,
         // Both options were removed from Settings; ignore any value saved by older builds.
         experimentalBlurEnabled = false,
         reduceTransparencyEnabled = false,
@@ -209,7 +210,7 @@ class SettingsRepository internal constructor(
         lastLiveLon = pos[keyLastLiveLon],
         mockSpeedKmh = (prefs[keyMockSpeedKmh] ?: 30.0).coerceIn(0.0, 120.0),
         mockAccuracyMeters = (prefs[keyMockAccuracyMeters] ?: 3.0f).coerceIn(3.0f, 50.0f),
-        mockJitterEnabled = if (BuildConfig.DEBUG) (prefs[keyMockJitterEnabled] ?: false) else false,
+        mockJitterEnabled = if (DevMode.isOn) (prefs[keyMockJitterEnabled] ?: false) else false,
         savedTestSpots = spots,
         testSpotsSeeded = prefs[keyTestSpotsSeeded] ?: false,
         developerOrientation = devOrientation,
@@ -237,7 +238,7 @@ class SettingsRepository internal constructor(
         nameOrder =
           runCatching { NameOrder.valueOf(prefs[keyNameOrder] ?: NameOrder.ARABIC_FIRST.name) }
             .getOrDefault(NameOrder.ARABIC_FIRST),
-        showDataSourceChips = if (BuildConfig.DEBUG) (prefs[keyShowDataSourceChips] ?: false) else false,
+        showDataSourceChips = if (DevMode.isOn) (prefs[keyShowDataSourceChips] ?: false) else false,
         qualitySetting =
           runCatching { QualitySetting.valueOf(prefs[keyQualitySetting] ?: QualitySetting.AUTO.name) }
             .getOrDefault(QualitySetting.AUTO),
@@ -342,7 +343,7 @@ class SettingsRepository internal constructor(
   }
 
   suspend fun seedTestSpotsOnceIfNeeded(seedSpots: List<TestSpot>) {
-    if (!BuildConfig.DEBUG) return
+    if (!DevMode.isOn) return
     store.edit { prefs ->
       if (prefs[keyTestSpotsSeeded] == true) return@edit
       val existing = decodeSpots(prefs[keySavedTestSpots])

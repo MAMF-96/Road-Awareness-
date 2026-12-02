@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.util.DevMode
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -639,7 +640,7 @@ fun GraphInspectorBottomSheet(
             }
           }
 
-          if (BuildConfig.DEBUG) {
+          if (DevMode.isOn) {
             DebugTouchTelemetryLine()
           }
         }
@@ -925,7 +926,7 @@ fun GraphInspectorBottomSheet(
               }
             }
 
-            if (BuildConfig.DEBUG && uiState.pipelineDiagnostics.stages.isNotEmpty()) {
+            if (DevMode.isOn && uiState.pipelineDiagnostics.stages.isNotEmpty()) {
               val summaryPrefix = stringResource(R.string.inspector_pipeline_summary_prefix)
               val summaryAnnotated =
                 buildAnnotatedString {
@@ -1322,7 +1323,7 @@ fun GraphInspectorBottomSheet(
               }
             }
 
-            if (BuildConfig.DEBUG) {
+            if (DevMode.isOn) {
               DebugTouchTelemetryLine()
               InspectorTapTestSection()
             }
@@ -1583,7 +1584,7 @@ fun GraphInspectorBottomSheet(
                       fontSize = 11.sp,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (BuildConfig.DEBUG) {
+                    if (DevMode.isOn) {
                       val restoreInteraction = rememberPressHapticInteractionSource()
                       OutlinedButton(
                         onClick = {

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.util.DevMode
 import android.os.SystemClock
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -455,7 +456,7 @@ private fun MapLibreHudViewInternal(
             if (savedPinId != null) {
               currentOnSavedPinClick(savedPinId)
               true
-            } else if (BuildConfig.DEBUG && currentUiState.isMockModeActive && map.cameraPosition.zoom < 12.0) {
+            } else if (DevMode.isOn && currentUiState.isMockModeActive && map.cameraPosition.zoom < 12.0) {
               val nextZoom = (map.cameraPosition.zoom + 4.0).coerceAtMost(15.5)
               map.animateCamera(
                 CameraUpdateFactory.newLatLngZoom(latLng, nextZoom),
@@ -465,7 +466,7 @@ private fun MapLibreHudViewInternal(
               true
             } else {
               currentOnMapTap(GeoPoint(latLng.latitude, latLng.longitude))
-              currentUiState.isInspectorOpen || (BuildConfig.DEBUG && currentUiState.isMockModeActive)
+              currentUiState.isInspectorOpen || (DevMode.isOn && currentUiState.isMockModeActive)
             }
           }
         }
@@ -1538,7 +1539,7 @@ private fun syncHudLayers(
   val renderHeading = (uiState.displayHeadingDeg ?: loc?.headingDeg)?.takeIf { it.isFinite() }
   val pt = renderPoint?.let(::safePoint)
   val hasValidUser = pt != null && renderPoint != null && renderHeading != null
-  val mockBadgeOn = BuildConfig.DEBUG && uiState.isMockModeActive
+  val mockBadgeOn = DevMode.isOn && uiState.isMockModeActive
 
   val userModeKey = Triple(hasValidUser, chaseActive, mockBadgeOn)
   if (cache.lastUserLayerModeKey != userModeKey) {
@@ -2191,7 +2192,7 @@ private fun syncHudLayers(
   }
 
   // 6) Part C: Developer "Show graph edges on map" overlay (light map: teal/magenta/black; dark map: cyan/magenta/white)
-  val showDebugEdges = BuildConfig.DEBUG && uiState.settings.showGraphEdges && uiState.debugGraphEdges.isNotEmpty()
+  val showDebugEdges = DevMode.isOn && uiState.settings.showGraphEdges && uiState.debugGraphEdges.isNotEmpty()
   val debugEdgesKey = if (showDebugEdges) Pair(isMapDark, uiState.debugGraphEdges) else isMapDark
   if (cache.lastDebugEdgesKey != debugEdgesKey) {
     cache.lastDebugEdgesKey = debugEdgesKey

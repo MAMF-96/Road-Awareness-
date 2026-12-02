@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.util.DevMode
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -284,7 +285,7 @@ internal fun LandscapeSidePanelContent(
                 item(key = "non_branching") { NonBranchingDetailRow(feature = selectedFeature, unitSystem = uiState.effectiveUnitSystem) }
               }
               else -> {
-                val simSelectable = BuildConfig.DEBUG && uiState.isMockModeActive
+                val simSelectable = DevMode.isOn && uiState.isMockModeActive
                 items(selectedFeature.branches, key = { "${it.badgeId}_${it.wayId}" }) { branch ->
                   val isSimSelected = simSelectable && uiState.selectedSimulationBranchWayId == branch.wayId
                   val isFoundBranch = isFoundBranchMatch(branch, uiState.activeFoundRoad)
@@ -501,10 +502,10 @@ internal fun LandscapeEmptyOrErrorRow(
         }
       }
     }
-    uiState.showLadderLoadingSkeleton || uiState.isLoadingGraph || (!uiState.hasConfirmedGraphData && !(BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null) && uiState.pipelineDiagnostics.stages.none { it.isEmptyArea }) -> {
+    uiState.showLadderLoadingSkeleton || uiState.isLoadingGraph || (!uiState.hasConfirmedGraphData && !(DevMode.isOn && uiState.isMockModeActive && uiState.location == null) && uiState.pipelineDiagnostics.stages.none { it.isEmptyArea }) -> {
       PanelRowsSkeleton(count = if (uiState.showLadderLoadingSkeleton) 4 else 2)
     }
-    BuildConfig.DEBUG && uiState.isMockModeActive && uiState.location == null -> {
+    DevMode.isOn && uiState.isMockModeActive && uiState.location == null -> {
       Spacer(modifier = Modifier.height(4.dp))
     }
     uiState.pipelineDiagnostics.stages.any { it.isEmptyArea } -> {

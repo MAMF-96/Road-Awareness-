@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.util.DevMode
 import com.example.BuildConfig
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -38,7 +39,7 @@ object DebugNetworkSimulator {
   @Volatile var delayRangeMsOverride: LongRange? = null
 
   fun update(transform: (DebugNetworkSimState) -> DebugNetworkSimState) {
-    if (!BuildConfig.DEBUG) return
+    if (!DevMode.isOn) return
     _state.value = transform(_state.value)
   }
 
@@ -64,17 +65,17 @@ object DebugNetworkSimulator {
   }
 
   fun reset() {
-    if (!BuildConfig.DEBUG) return
+    if (!DevMode.isOn) return
     _state.value = DebugNetworkSimState()
   }
 
-  fun isOfflineBlocked(): Boolean = BuildConfig.DEBUG && _state.value.offline
+  fun isOfflineBlocked(): Boolean = DevMode.isOn && _state.value.offline
 
-  fun isTilesBlocked(): Boolean = BuildConfig.DEBUG && (_state.value.offline || _state.value.blockTiles)
+  fun isTilesBlocked(): Boolean = DevMode.isOn && (_state.value.offline || _state.value.blockTiles)
 
   val interceptor: Interceptor = Interceptor { chain ->
     val req = chain.request()
-    if (!BuildConfig.DEBUG) {
+    if (!DevMode.isOn) {
       return@Interceptor chain.proceed(req)
     }
 

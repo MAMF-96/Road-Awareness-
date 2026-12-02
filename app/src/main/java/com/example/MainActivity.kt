@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.util.DevMode
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
   @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
   override fun onCreate(savedInstanceState: Bundle?) {
     CrashDiagnostics.install(applicationContext)
+    DevMode.init(applicationContext)
     if (BuildConfig.DEBUG) {
       StrictMode.setThreadPolicy(
         StrictMode.ThreadPolicy.Builder()
@@ -111,7 +113,7 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      if (BuildConfig.DEBUG) {
+      if (DevMode.isOn) {
         LaunchedEffect(uiState.settings.developerOrientation) {
           val target =
             when (uiState.settings.developerOrientation) {

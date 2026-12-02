@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.util.DevMode
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -142,7 +143,7 @@ fun FloatingStatusChipsStrip(
       (!uiState.isMockModeActive && (uiState.location == null || uiState.isGpsSearching)) ||
       (acc != null && acc > 15f && !uiState.isMockModeActive)
   val isOffline = uiState.debugOffline || uiState.showOfflineChipAfter5s
-  val showSourceChips = BuildConfig.DEBUG && uiState.settings.showDataSourceChips
+  val showSourceChips = DevMode.isOn && uiState.settings.showDataSourceChips
   val isSlowData = showSourceChips && uiState.showSlowDataChipAfter5s
   val isBasicData = showSourceChips && uiState.isUsingBasicTileData
   val isUpdatingStale = uiState.isUpdatingStaleData && !isOffline && !isSlowData

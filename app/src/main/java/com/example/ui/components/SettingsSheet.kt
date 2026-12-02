@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.util.DevMode
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -683,7 +684,7 @@ fun SettingsBottomSheet(
       }
 
       // Debug-only Developer section (not compiled into release UI)
-      if (BuildConfig.DEBUG) {
+      if (DevMode.isOn) {
         HorizontalDivider(color = roadColors.divider)
 
         Column(
@@ -824,7 +825,13 @@ fun SettingsBottomSheet(
       }
 
       // Last crash / ANR, visible in release builds too so a field drive can be diagnosed from a screenshot.
-      uiState.lastExitSummary?.takeIf { it.isNotBlank() }?.let { exitSummary ->
+      uiState.lastExitSummary
+        ?.lines()
+        // Normal exits (user swiped away, update) are not problems: keep crashes, ANRs and caught errors.
+        ?.filter { it.startsWith("Crash:") || it.startsWith("Caught error:") || "| ANR" in it || "| CRASH" in it }
+        ?.joinToString("\n")
+        ?.takeIf { DevMode.isOn && it.isNotBlank() }
+        ?.let { exitSummary ->
         androidx.compose.foundation.text.selection.SelectionContainer {
           Text(
             text = stringResource(R.string.inspector_last_exit) + "\n" + exitSummary,
@@ -865,12 +872,10 @@ fun SettingsBottomSheet(
 
       HorizontalDivider(color = roadColors.divider)
 
-      // Build identity: which code is actually running (version + git commit)
-      Text(
+      // Build identity: which code is actually running (version + git commit).
+      // Tapping it 7 times opens the developer-options password (release / Play tester builds).
+      DeveloperUnlockBuildInfo(
         text = stringResource(R.string.settings_build_info, com.example.BuildConfig.VERSION_NAME, com.example.BuildConfig.VERSION_CODE, com.example.BuildConfig.GIT_SHA),
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().testTag("settings_build_info"),
       )
 
       Spacer(modifier = Modifier.height(16.dp))
@@ -1027,4 +1032,90 @@ internal fun fixPass4HealthLines(uiState: com.example.ui.RoadHudUiState): List<S
     "Unnamed streets kept: ${ah.unnamedKept}",
     ah.excludedLine(),
   )
+}
+
+@Composable
+private fun DeveloperUnlockBuildInfo(text: String) {
+  val context = LocalContext.current
+  var taps by remember { mutableIntStateOf(0) }
+  var lastTapMs by remember { mutableStateOf(0L) }
+  var showPasswordDialog by remember { mutableStateOf(false) }
+  val onMsg = stringResource(R.string.dev_mode_on)
+  val offMsg = stringResource(R.string.dev_mode_off)
+  Text(
+    text = text,
+    fontSize = 13.sp,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .heightIn(min = 48.dp)
+        .clickable {
+          val now = System.currentTimeMillis()
+          taps = if (now - lastTapMs > 1_500L) 1 else taps + 1
+          lastTapMs = now
+          if (taps >= DevMode.TAPS_TO_UNLOCK) {
+            taps = 0
+            when {
+              com.example.BuildConfig.DEBUG -> Unit
+              DevMode.unlocked -> {
+                DevMode.lock(context)
+                android.widget.Toast.makeText(context, offMsg, android.widget.Toast.LENGTH_SHORT).show()
+              }
+              else -> showPasswordDialog = true
+            }
+          }
+        }
+        .testTag("settings_build_info"),
+  )
+  if (showPasswordDialog) {
+    var password by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    AlertDialog(
+      onDismissRequest = { showPasswordDialog = false },
+      title = { Text(stringResource(R.string.dev_mode_password_title), fontSize = 18.sp) },
+      text = {
+        OutlinedTextField(
+          value = password,
+          onValueChange = {
+            password = it
+            wrong = false
+          },
+          singleLine = true,
+          isError = wrong,
+          label = { Text(stringResource(R.string.dev_mode_password_label), fontSize = 13.sp) },
+          supportingText =
+            if (wrong) {
+              { Text(stringResource(R.string.dev_mode_password_wrong), fontSize = 13.sp) }
+            } else {
+              null
+            },
+          visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+          keyboardOptions =
+            androidx.compose.foundation.text.KeyboardOptions(
+              keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
+            ),
+          modifier = Modifier.testTag("dev_mode_password"),
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            if (DevMode.tryUnlock(context, password)) {
+              showPasswordDialog = false
+              android.widget.Toast.makeText(context, onMsg, android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+              wrong = true
+            }
+          },
+          modifier = Modifier.testTag("dev_mode_unlock"),
+        ) {
+          Text(stringResource(R.string.dev_mode_unlock))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showPasswordDialog = false }) { Text(stringResource(R.string.dev_mode_cancel)) }
+      },
+    )
+  }
 }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.util.DevMode
 import android.Manifest
 import android.app.UiModeManager
 import android.content.Context
@@ -338,7 +339,7 @@ fun RoadAwarenessScreen(
     onRecenter = { viewModel.recenter() },
     onOpenSettings = { viewModel.openSettings(it) },
     onSettingsLongClick = {
-      if (BuildConfig.DEBUG) {
+      if (DevMode.isOn) {
         val nowOpen = viewModel.toggleInspectorFromShortcut()
         scope.launch {
           snackbarHostState.currentSnackbarData?.dismiss()
@@ -772,7 +773,7 @@ fun RoadAwarenessScreenContent(
         cameraTopPadPx = (freeTopBasePx + gap8Px).coerceAtLeast(with(density) { (safeTopDp + 8.dp).toPx() })
         cameraBotPadPx =
           when {
-            BuildConfig.DEBUG && uiState.isInspectorOpen && sheetTopPx < totalHeightPx ->
+            DevMode.isOn && uiState.isInspectorOpen && sheetTopPx < totalHeightPx ->
               (totalHeightPx - sheetTopPx + gap8Px).coerceAtLeast(navBottomPx)
             (controlsVisible || uiState.isInspectorOpen) && pillTopPx < totalHeightPx ->
               (totalHeightPx - pillTopPx + gap8Px).coerceAtLeast(navBottomPx)
@@ -790,7 +791,7 @@ fun RoadAwarenessScreenContent(
         cameraTopPadPx = (topBasePx + gap8Px).coerceAtLeast(with(density) { safeTopDp.toPx() })
         cameraBotPadPx =
           when {
-            BuildConfig.DEBUG && uiState.isInspectorOpen && sheetTopPx < totalHeightPx ->
+            DevMode.isOn && uiState.isInspectorOpen && sheetTopPx < totalHeightPx ->
               (totalHeightPx - sheetTopPx + gap8Px).coerceAtLeast(navBottomPx)
             controlsVisible && pillTopPx < totalHeightPx ->
               (totalHeightPx - pillTopPx + gap8Px).coerceAtLeast(navBottomPx)
@@ -1062,7 +1063,7 @@ fun RoadAwarenessScreenContent(
                   }
 
                   // Debug Inspector bottom sheet anchored in FREE area (max 560dp wide, max 60% height)
-                  if (BuildConfig.DEBUG && uiState.isInspectorOpen) {
+                  if (DevMode.isOn && uiState.isInspectorOpen) {
                     val pillClearDp = with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
                     val sheetBotDp = maxOf(pillClearDp + 6.dp, safeBottomDp + 72.dp)
                     GraphInspectorBottomSheet(
@@ -1335,7 +1336,7 @@ fun RoadAwarenessScreenContent(
           with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
             .coerceAtLeast(safePadding.calculateBottomPadding() + 62.dp)
         val inspectorTopClearanceDp =
-          if (BuildConfig.DEBUG && uiState.isInspectorOpen && sheetTopPx < totalHeightPx) {
+          if (DevMode.isOn && uiState.isInspectorOpen && sheetTopPx < totalHeightPx) {
             with(density) { (totalHeightPx - sheetTopPx).coerceAtLeast(0f).toDp() }
           } else {
             0.dp
@@ -1374,7 +1375,7 @@ fun RoadAwarenessScreenContent(
         }
 
         // 8. Debug-only 3-state draggable Graph Inspector bottom sheet (clear of pill & system insets)
-        if (BuildConfig.DEBUG && uiState.isInspectorOpen) {
+        if (DevMode.isOn && uiState.isInspectorOpen) {
           val pillHeightFromBottomDp = with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
           val sheetBottomClearanceDp = maxOf(pillHeightFromBottomDp + 8.dp, safePadding.calculateBottomPadding() + 72.dp)
 
@@ -1600,7 +1601,7 @@ fun RoadAwarenessScreenContent(
         )
       }
 
-      if (BuildConfig.DEBUG) {
+      if (DevMode.isOn) {
         DebugTouchRingsOverlay(modifier = Modifier.fillMaxSize())
       }
     }
