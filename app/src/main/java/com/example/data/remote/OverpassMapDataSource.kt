@@ -482,6 +482,19 @@ class OverpassMapDataSource(
               cellMeters = netOutcome.cellMeters,
             )
           }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+          throw ce
+        } catch (t: Throwable) {
+          // A 200 that is not Overpass JSON (captive portal, truncated body) or a DB error: fail this cell only.
+          CellFetchOutcome(
+            cellKey = cell.key,
+            succeeded = false,
+            cachedEntity = null,
+            log = null,
+            failures = listOf("${t::class.java.simpleName}: ${t.message?.take(120)}"),
+            error = t,
+            cellMeters = 0,
+          )
         } finally {
           activeCellTasks.remove(taskKey)
         }

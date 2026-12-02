@@ -94,6 +94,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -336,6 +338,13 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var statusTimingJob: Job? = null
   private var retryFetchJob: Job? = null
   private var analyzeJob: Job? = null
+  private val analyzeLock = Any()
+
+  // A throw in analysis / tile / Overpass code must not kill the app on the road; log it and keep tracking.
+  private val backgroundErrorHandler = CoroutineExceptionHandler { _, t ->
+    Log.e("RoadPipeline", "Background job failed", t)
+    CrashDiagnostics.recordNonFatal(getApplication(), t)
+  }
   private var censusJob: Job? = null
   private var searchJob: Job? = null
   private var routeJob: Job? = null
@@ -463,7 +472,13 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
     viewModelScope.launch(pipelineDispatcher) {
       for ((locSnap, force) in locationChannel) {
-        onLocationUpdated(locSnap, force)
+        try {
+          onLocationUpdated(locSnap, force)
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+          throw ce
+        } catch (t: Throwable) {
+          backgroundErrorHandler.handleException(coroutineContext, t)
+        }
       }
     }
     if (BuildConfig.DEBUG) {
@@ -2455,7 +2470,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
     liveMapIngestJob?.cancel()
     liveMapIngestJob =
-      viewModelScope.launch(Dispatchers.Default) {
+      viewModelScope.launch(Dispatchers.Default + backgroundErrorHandler) {
         val mapGraph = TileRoadGraphSource.buildRoadGraphFromLiveFeatures(features, mode)
         if (mapGraph.ways.isEmpty()) {
           refreshPipelineDiagnostics()
@@ -2667,7 +2682,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
     tileFetchJob?.cancel()
     tileFetchJob =
-      viewModelScope.launch(Dispatchers.IO) {
+      viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
         if (debounceHeadingTurn && roadGraphRepository.currentSnapshot().graph.ways.isNotEmpty()) {
           delay(220L)
         }
@@ -2777,7 +2792,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             isUpdatingStaleData = false,
             hasConfirmedGraphData = postNearby || it.hasConfirmedGraphData,
             needsMapFallbackWithin150m = !postPrimaryNear150,
-            mapFallbackTriggerTick = if (!postPrimaryNear150) it.mapFallbackTriggerTick + 1 else it.mapFallbackTriggerTick,
+            mapFallbackTriggerTick =
+              if (!postPrimaryNear150 && !it.needsMapFallbackWithin150m) it.mapFallbackTriggerTick + 1 else it.mapFallbackTriggerTick,
           )
         }
         refreshCacheCount()
@@ -2787,7 +2803,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     if (!keepActiveOverpass) {
       overpassFetchJob?.cancel()
       overpassFetchJob =
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
           if (debounceHeadingTurn && roadGraphRepository.currentSnapshot().graph.ways.isNotEmpty()) {
             delay(280L)
           }
@@ -3021,8 +3037,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val crumbsSnapshot = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
     val graph = snap.graph
 
-    analyzeJob =
-      viewModelScope.launch(Dispatchers.Default) {
+    val job =
+      viewModelScope.launch(Dispatchers.Default + backgroundErrorHandler, start = CoroutineStart.LAZY) {
         val output =
           run {
             val m =
@@ -3415,6 +3431,12 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           runAnalysis(snap, snapshot, mode, budgetMs = 600L)
         }
       }
+    // runAnalysis is called from several dispatchers: swap under a lock so no job escapes cancellation.
+    synchronized(analyzeLock) {
+      analyzeJob?.cancel()
+      analyzeJob = job
+    }
+    job.start()
   }
 
   private fun enqueueMissingAheadTiles(
@@ -3431,7 +3453,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     lastAheadPrefetchKeys = missingKeys
     lastAheadPrefetchAtMs = now
     aheadPrefetchJob =
-      viewModelScope.launch(Dispatchers.Default) {
+      viewModelScope.launch(Dispatchers.Default + backgroundErrorHandler) {
         val uncached =
           missingKeys.filterNot { key ->
             roadGraphRepository.isTileFreshInMemory(key, AppConfig.DATA_UPDATING_STALE_AGE_MS, now)

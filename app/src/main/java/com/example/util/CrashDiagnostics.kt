@@ -11,6 +11,7 @@ import java.util.Locale
 object CrashDiagnostics {
   private const val PREFS_NAME = "road_awareness_crash_diag"
   private const val KEY_LAST_CRASH = "last_uncaught_crash"
+  private const val KEY_LAST_NONFATAL = "last_caught_background_error"
 
   @Volatile private var installed = false
 
@@ -56,6 +57,31 @@ object CrashDiagnostics {
         append(" | ")
         append(stackHead)
       }
+      // The top frames are usually kotlin/java internals; the first app frame tells where it broke.
+      throwable.stackTrace.firstOrNull { it.className.startsWith("com.example") }?.let {
+        append(" | at ")
+        append(it.className.substringAfterLast('.'))
+        append('.')
+        append(it.methodName)
+        append(':')
+        append(it.lineNumber)
+      }
+      throwable.cause?.let {
+        append(" | cause=")
+        append(it::class.java.simpleName)
+        it.message?.takeIf { m -> m.isNotBlank() }?.let { m -> append(": ").append(m.take(120)) }
+      }
+    }
+  }
+
+  /** Records an exception that a background job caught, so a field drive still shows what went wrong. */
+  fun recordNonFatal(context: Context, throwable: Throwable) {
+    runCatching {
+      context.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_LAST_NONFATAL, formatUncaughtException(Thread.currentThread().name, throwable))
+        .apply()
     }
   }
 
@@ -84,7 +110,16 @@ object CrashDiagnostics {
         null
       }
 
-    return listOfNotNull(savedCrash?.let { "Crash: $it" }, systemExit?.let { "Process exit: $it" })
+    val savedNonFatal =
+      runCatching {
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_LAST_NONFATAL, null)
+      }.getOrNull()
+
+    return listOfNotNull(
+      savedCrash?.let { "Crash: $it" },
+      savedNonFatal?.let { "Caught error: $it" },
+      systemExit?.let { "Process exit: $it" },
+    )
       .joinToString("\n")
   }
 

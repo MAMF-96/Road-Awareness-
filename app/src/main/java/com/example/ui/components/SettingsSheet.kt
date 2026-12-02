@@ -823,6 +823,18 @@ fun SettingsBottomSheet(
         }
       }
 
+      // Last crash / ANR, visible in release builds too so a field drive can be diagnosed from a screenshot.
+      uiState.lastExitSummary?.takeIf { it.isNotBlank() }?.let { exitSummary ->
+        androidx.compose.foundation.text.selection.SelectionContainer {
+          Text(
+            text = stringResource(R.string.inspector_last_exit) + "\n" + exitSummary,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().testTag("settings_last_exit"),
+          )
+        }
+      }
+
       HorizontalDivider(color = roadColors.divider)
 
       // Offline areas: roads + map around the current position (pinned tiles survive Clear cache).
