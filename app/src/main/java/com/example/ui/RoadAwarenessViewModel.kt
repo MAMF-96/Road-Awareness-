@@ -185,6 +185,8 @@ data class RoadHudUiState(
   val tripFocusSignal: Int = 0,
   /** "2nd on the right": per-side street numbers (from the car, or from [countAnchorLabel]). */
   val sideOrdinals: List<com.example.domain.SideOrdinal> = emptyList(),
+  /** Streets passed in the last 1 km (only filled when the Show passed streets setting is on). */
+  val passedStreets: List<com.example.ui.components.RoadLadderRow> = emptyList(),
   /** Counting starts after this point (bridge, square, landmark); null = from the car. */
   val countAnchorLabel: String? = null,
   val isDividedRoad: Boolean = false,
@@ -400,6 +402,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     roadGraphRepository.currentSnapshot()
 
   private val sideOrdinalCounter = com.example.domain.SideOrdinalCounter()
+  private val passedTracker = com.example.domain.PassedStreetTracker()
   // Written only on the pipeline thread; read from analysis (Default) and Main.
   @Volatile private var odometerMeters = 0.0
   private var lastOdometerPoint: GeoPoint? = null
@@ -1583,6 +1586,12 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
     viewModelScope.launch { settingsRepo.setUnitPreference(pref) }
     refreshPipelineDiagnostics()
+  }
+
+  fun setShowPassedStreets(enabled: Boolean) {
+    if (!enabled) passedTracker.clear()
+    _uiState.update { it.copy(settings = it.settings.copy(showPassedStreets = enabled), passedStreets = if (enabled) it.passedStreets else emptyList()) }
+    viewModelScope.launch { settingsRepo.setShowPassedStreets(enabled) }
   }
 
   fun setShowMinorJunctions(enabled: Boolean) {
@@ -3397,6 +3406,20 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             features = features,
             timelineEntries = output.reconciledTimeline ?: detailed?.timelineEntries ?: emptyList(),
             sideOrdinals = sideOrdinals,
+            passedStreets =
+              if (_uiState.value.settings.showPassedStreets) {
+                passedTracker.update(
+                  odometerMeters,
+                  com.example.ui.components.RoadLadderBuilder.buildLadder(
+                    features = features,
+                    timelineEntries = output.reconciledTimeline ?: detailed?.timelineEntries ?: emptyList(),
+                    selectedFeatureIndex = 1,
+                    ladderOrder = com.example.data.model.LadderOrder.NEAREST_AT_TOP,
+                  ).rows,
+                )
+              } else {
+                emptyList()
+              },
             countAnchorLabel = countAnchorLabel,
             corridorWorldPoints = preservedCorridor,
             loadedCorridorMeters = detailed?.loadedCorridorMeters ?: 0.0,
