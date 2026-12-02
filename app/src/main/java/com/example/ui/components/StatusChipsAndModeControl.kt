@@ -150,7 +150,8 @@ fun FloatingStatusChipsStrip(
   val acc = uiState.location?.accuracyMeters
   val mock = uiState.isMockModeActive
   val noPermission = !uiState.hasLocationPermission && !mock
-  val gpsSearching = !mock && !noPermission && (uiState.location == null || uiState.isGpsSearching)
+  // No fix yet is already said by the header ("Waiting for GPS"); the banner reports only an active GPS search.
+  val gpsSearching = !mock && !noPermission && uiState.isGpsSearching
   val lowAccuracy = uiState.debugPoorGps || (acc != null && acc > 15f && !mock)
   val roadFailed = uiState.roadDataFailedStage != null
   val isOffline = uiState.debugOffline || uiState.showOfflineChipAfter5s
@@ -253,10 +254,11 @@ fun FloatingStatusChipsStrip(
 
   // One chip style: 32dp high, 12dp radius, 13sp medium.
   val shape = RoundedCornerShape(12.dp)
+  // Two testTags on one node keep only the outer one, so the row tag lives on a wrapper.
+  Box(modifier = modifier.testTag("floating_status_chips_row")) {
   Row(
     modifier =
-      modifier
-        .testTag("floating_status_chips_row")
+      Modifier
         .heightIn(min = 32.dp)
         .clip(shape)
         .background(bg)
@@ -286,6 +288,7 @@ fun FloatingStatusChipsStrip(
       }
     }
   }
+}
 }
 
 /**
