@@ -212,6 +212,7 @@ class TrackingForegroundService : Service() {
     private const val WATCHDOG_INTERVAL_MS = 30_000L
 
     private val isRunningAtomic = AtomicBoolean(false)
+    @Volatile private var lastStartKey: Pair<Boolean, Boolean>? = null
     val isRunning: Boolean
       get() = isRunningAtomic.get()
 
@@ -226,6 +227,10 @@ class TrackingForegroundService : Service() {
     ) {
       val appCtx = context.applicationContext
       if (shouldRun) {
+        // Called on every GPS fix: re-sending start makes onStartCommand rebuild the notification on main each time.
+        val key = isDriving to isFollowingUser
+        if (isRunningAtomic.get() && key == lastStartKey) return
+        lastStartKey = key
         val intent =
           Intent(appCtx, TrackingForegroundService::class.java).apply {
             action = ACTION_START_OR_UPDATE

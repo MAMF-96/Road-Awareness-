@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.os.SystemClock
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
@@ -59,7 +60,9 @@ import com.example.ui.RoadHudUiState
 import com.example.ui.theme.RoadColors
 import com.example.ui.theme.resolveIsMapDark
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.maplibre.android.MapLibre
@@ -107,6 +110,7 @@ private const val LYR_TRIP = "lyr_trip_history"
 private const val LYR_TRIP_ENDS = "lyr_trip_history_ends"
 private const val TRIP_LINE_COLOR = "#FF375F"
 private const val TRIP_START_COLOR = "#30D158"
+private const val LIVE_FALLBACK_MIN_GAP_MS = 10_000L
 private const val SRC_FOUND_PIN = "src_found_pin"
 private const val SRC_JUNCTION_DOT = "src_junction_dot"
 private const val SRC_PINS = "src_feature_pins"
@@ -266,6 +270,7 @@ private fun MapLibreHudViewInternal(
   var loadedStyle by remember { mutableStateOf<Style?>(null) }
   var lastLoadedDarkTheme by remember { mutableStateOf<Boolean?>(null) }
   var isMapDestroyed by remember { mutableStateOf(false) }
+  var lastLiveFallbackQueryMs by remember { mutableLongStateOf(0L) }
   var hasStarted by remember { mutableStateOf(false) }
   var hasResumed by remember { mutableStateOf(false) }
   var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
@@ -658,12 +663,10 @@ private fun MapLibreHudViewInternal(
     val map = mapInstance ?: return@LaunchedEffect
     val style = map.style ?: return@LaunchedEffect
     if (style !== loadedStyle || !style.isFullyLoaded) return@LaunchedEffect
-    if (uiState.isEffectiveLowQuality) {
-      val nowSync = System.currentTimeMillis()
-      val waitMs = 100L - (nowSync - lastHudSyncMs)
-      if (waitMs > 0L) delay(waitMs)
-      if (isMapDestroyed || mapView.isDestroyed || !style.isFullyLoaded) return@LaunchedEffect
-    }
+    // Several keys change per GPS fix; a key change restarts this effect and cancels the wait, so a burst becomes one sync.
+    val minGapMs = if (uiState.isEffectiveLowQuality) 100L else 50L
+    delay(maxOf(16L, minGapMs - (System.currentTimeMillis() - lastHudSyncMs)))
+    if (isMapDestroyed || mapView.isDestroyed || !style.isFullyLoaded) return@LaunchedEffect
     lastHudSyncMs = System.currentTimeMillis()
     syncHudLayers(
       context = context,
@@ -697,20 +700,26 @@ private fun MapLibreHudViewInternal(
     val style = map.style ?: return@LaunchedEffect
     if (style !== loadedStyle || !style.isFullyLoaded) return@LaunchedEffect
 
-    delay(350L)
+    // Fires every ~50 m while no primary road is near; space queries >= 10 s apart (main-thread cost, ANR on the road).
+    val sinceLast = SystemClock.elapsedRealtime() - lastLiveFallbackQueryMs
+    delay(maxOf(350L, LIVE_FALLBACK_MIN_GAP_MS - sinceLast))
     if (isMapDestroyed || mapView.isDestroyed || !style.isFullyLoaded) return@LaunchedEffect
+    lastLiveFallbackQueryMs = SystemClock.elapsedRealtime()
 
     val latestLoc = currentUiState.location ?: loc
-    val extracted = mutableListOf<LiveMapVectorFeature>()
-    var queriedTotal = 0
     val vectorSources = style.sources.filterIsInstance<VectorSource>()
     val layerNames = listOf("transportation", "transportation_name")
-    for (vSource in vectorSources) {
-      for (layerName in layerNames) {
-        val features =
-          runCatching { vSource.querySourceFeatures(arrayOf(layerName), null) }
-            .getOrDefault(emptyList())
-        queriedTotal += features.size
+    // querySourceFeatures must run on main; the geometry/distance scan does not.
+    val raw =
+      vectorSources.flatMap { vSource ->
+        layerNames.map { layerName ->
+          layerName to runCatching { vSource.querySourceFeatures(arrayOf(layerName), null) }.getOrDefault(emptyList())
+        }
+      }
+    val queriedTotal = raw.sumOf { it.second.size }
+    val extracted = withContext(Dispatchers.Default) {
+      val out = mutableListOf<LiveMapVectorFeature>()
+      for ((layerName, features) in raw) {
         for (feature in features) {
           val lines: List<List<GeoPoint>> =
             when (val geom = feature.geometry()) {
@@ -739,13 +748,14 @@ private fun MapLibreHudViewInternal(
               }
             }
           }
-          extracted += LiveMapVectorFeature(layerName = layerName, tags = tags, geometries = localLines)
-          if (extracted.size >= 400) break
+          out += LiveMapVectorFeature(layerName = layerName, tags = tags, geometries = localLines)
+          if (out.size >= 400) break
         }
-        if (extracted.size >= 400) break
+        if (out.size >= 400) break
       }
-      if (extracted.size >= 400) break
+      out
     }
+    if (isMapDestroyed || mapView.isDestroyed) return@LaunchedEffect
     val withCountCb = currentOnLiveMapVectorFallbackWithCount
     if (withCountCb != null) {
       withCountCb(extracted, queriedTotal)

@@ -590,6 +590,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     viewModelScope.launch {
       locationTracker.locationFlow.collect { snapshot ->
         if (snapshot != null) {
+          // Arrow + camera move on every fix, even while the pipeline thread is busy with a rebuild or prefetch.
+          _uiState.update { it.copy(location = snapshot) }
           postLocationEvent(snapshot, forceFetch = false)
         } else {
           _uiState.update { it.copy(location = null) }
@@ -1068,7 +1070,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
     previousMatchedWayId = null
     lastConfirmedRoadPoint = null
-    trailingBreadcrumbs.clear()
+    synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.clear() }
     _uiState.update {
       it.copy(
         lastConfirmedRoadName = null,
@@ -1413,7 +1415,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
     previousMatchedWayId = null
     lastConfirmedRoadPoint = null
-    trailingBreadcrumbs.clear()
+    synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.clear() }
     locationTracker.updateMockLocation(pt, heading)
     recordPositionSource("MOCK_SPOT(${spot.name.take(12)})")
     viewModelScope.launch { settingsRepo.setLastMockState(spot.lat, spot.lon, heading) }
@@ -1503,7 +1505,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
     previousMatchedWayId = null
     lastConfirmedRoadPoint = null
-    trailingBreadcrumbs.clear()
+    synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.clear() }
     _uiState.update {
       it.copy(
         lastConfirmedRoadName = null,
@@ -1843,7 +1845,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       lastConfirmedRoadPoint = null
       lastMapFeaturesQueriedCount = 0
       lastFallbackTriggerPoint = null
-      trailingBreadcrumbs.clear()
+      synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.clear() }
       loadingOrFailureStartedMs = System.currentTimeMillis()
       _uiState.update {
         it.copy(
@@ -1905,7 +1907,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       lastConfirmedRoadPoint = null
       lastMapFeaturesQueriedCount = 0
       lastFallbackTriggerPoint = null
-      trailingBreadcrumbs.clear()
+      synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.clear() }
       _uiState.update {
         it.copy(
           hasConfirmedGraphData = false,
@@ -2008,7 +2010,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val heading = state.location?.headingDeg
     val mode = state.travelMode
     val timeline = state.timelineEntries
-    val crumbs = trailingBreadcrumbs.toList()
+    val crumbs = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
 
     searchJob?.cancel()
     // Spinner while the local index runs, so a slow search never shows "No matching places".
@@ -2073,7 +2075,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val biasPoint = activeOrigin ?: GeoPoint(0.0, 0.0)
     val mode = stateSnapshot.travelMode
     val timeline = stateSnapshot.timelineEntries
-    val crumbs = trailingBreadcrumbs.toList()
+    val crumbs = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
 
     searchJob?.cancel()
     _uiState.update { it.copy(isSearchingPlaces = true, searchFailed = false) }
@@ -2453,7 +2455,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
     liveMapIngestJob?.cancel()
     liveMapIngestJob =
-      viewModelScope.launch(pipelineDispatcher) {
+      viewModelScope.launch(Dispatchers.Default) {
         val mapGraph = TileRoadGraphSource.buildRoadGraphFromLiveFeatures(features, mode)
         if (mapGraph.ways.isEmpty()) {
           refreshPipelineDiagnostics()
@@ -2491,7 +2493,12 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         GeoMath.snapToPolyline(center, w.points).distanceMeters <= radiusMeters
     }
 
+  // Read from Main/IO/Default (runAnalysis callers) while the pipeline thread writes: guard every access.
   private fun recordTrailingBreadcrumb(point: GeoPoint) {
+    synchronized(trailingBreadcrumbs) { recordTrailingBreadcrumbLocked(point) }
+  }
+
+  private fun recordTrailingBreadcrumbLocked(point: GeoPoint) {
     val last = trailingBreadcrumbs.lastOrNull()
     if (last != null) {
       val jumpDist = GeoMath.haversineMeters(last, point)
@@ -2549,8 +2556,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         featureTracker.deadReckon(snapshot.point, previousMatchedWayId)
       }
     _uiState.update {
+      val shown = it.location
       it.copy(
-        location = snapshot,
+        // The collector may already show a newer fix; never step the arrow back to this one.
+        location =
+          if (shown != null && shown.isMock == snapshot.isMock && shown.timestampMs > snapshot.timestampMs) shown else snapshot,
         lookaheadMeters = lookahead,
         needsMapFallbackWithin150m = !primaryNear150,
         mapFallbackTriggerTick = if (shouldBumpFallback) it.mapFallbackTriggerTick + 1 else it.mapFallbackTriggerTick,
@@ -2616,7 +2626,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
     val now = System.currentTimeMillis()
     val horizonMeters = _uiState.value.lookaheadMeters
-    val breadcrumbs = trailingBreadcrumbs.toList()
+    val breadcrumbs = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
     val (_, reqTiles) =
       tileDataSource.computeRequiredTiles(snapshot.point, snapshot.headingDeg, mode, horizonMeters, breadcrumbs)
     val keepKeys = reqTiles.mapTo(HashSet()) { it.key }
@@ -2727,7 +2737,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                   isUsingBasicTileData = basicOnly,
                   isOfflineCached = newSnap.graph.fromCache && !isNetworkOnline(),
                   needsMapFallbackWithin150m = !hasPrimaryNear150,
-                  mapFallbackTriggerTick = if (!hasPrimaryNear150) it.mapFallbackTriggerTick + 1 else it.mapFallbackTriggerTick,
+                  // Bump only on the transition; while still off-primary, onLocationUpdated bumps every 50 m.
+                  mapFallbackTriggerTick = if (!hasPrimaryNear150 && !it.needsMapFallbackWithin150m) it.mapFallbackTriggerTick + 1 else it.mapFallbackTriggerTick,
                 )
               }
               refreshCacheCount()
@@ -3007,7 +3018,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val selFwdOverride = selectedOffRoadForwardOverride
     val currentSettings = _uiState.value.settings
     val activeFoundSnapshot = _uiState.value.activeFoundRoad
-    val crumbsSnapshot = trailingBreadcrumbs.toList()
+    val crumbsSnapshot = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
     val graph = snap.graph
 
     analyzeJob =
@@ -3420,7 +3431,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     lastAheadPrefetchKeys = missingKeys
     lastAheadPrefetchAtMs = now
     aheadPrefetchJob =
-      viewModelScope.launch(pipelineDispatcher) {
+      viewModelScope.launch(Dispatchers.Default) {
         val uncached =
           missingKeys.filterNot { key ->
             roadGraphRepository.isTileFreshInMemory(key, AppConfig.DATA_UPDATING_STALE_AGE_MS, now)
@@ -3752,7 +3763,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       )
     val reducedFlag = state.isReducedHorizon || g.ways.size > 8_000
     val rollingSummary =
-      "mem=${snap.memoryTileCount}/${AppConfig.MAX_MEMORY_TILES} hit=${snap.memoryHits}/miss=${snap.memoryMisses} ev=${snap.evictions} trail=${trailingBreadcrumbs.size} lockWait=${String.format(Locale.US, "%.2f", watchdog.repoLockMaxWaitMs)}ms lockHold=${String.format(Locale.US, "%.2f", watchdog.repoLockMaxHoldMs)}ms"
+      "mem=${snap.memoryTileCount}/${AppConfig.MAX_MEMORY_TILES} hit=${snap.memoryHits}/miss=${snap.memoryMisses} ev=${snap.evictions} trail=${synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.size }} lockWait=${String.format(Locale.US, "%.2f", watchdog.repoLockMaxWaitMs)}ms lockHold=${String.format(Locale.US, "%.2f", watchdog.repoLockMaxHoldMs)}ms"
     val horizonSummary =
       "horizon=${state.lookaheadMeters.toInt()}m loaded=${state.loadedCorridorMeters.toInt()}m timeline=${state.timelineEntries.size} lm=${state.landmarksAhead.size} hiddenMinor=${state.hiddenMinorCount}${if (reducedFlag) " · reduced horizon" else ""}${if (state.horizonStoppedAtUnloadedBorder) " · road continues (loading)" else ""}"
 
