@@ -596,6 +596,8 @@ fun RoadLadderSection(
   showLoadingSkeleton: Boolean = false,
   visibleRowCount: Int = 2,
   limitToVisibleRows: Boolean = true,
+  /** Tablet / car head unit: larger row names (sp); null = default 16/17. */
+  nameSpOverride: Float? = null,
 ) {
   if (showLoadingSkeleton) {
     Box(modifier = modifier.fillMaxWidth().testTag("road_ladder_section")) {
@@ -646,7 +648,7 @@ fun RoadLadderSection(
     }
   }
 
-  val nameSp = if (isLandscape || windowWidthDp >= 800) 17f else 16f
+  val nameSp = nameSpOverride ?: if (isLandscape || windowWidthDp >= 800) 17f else 16f
   val rowSpacing = 0.dp
   val visibleCount = visibleRowCount.coerceAtLeast(1)
 

@@ -82,7 +82,13 @@ internal fun CompactHudContent(
 ) {
   val displayMode = uiState.settings.streetDisplayMode
   val showLadderPanel = displayMode.showsLadderPanel
-  val showSchematic = uiState.settings.showSchematic(isLandscape)
+  // Car head units / tablets: wide (>= 960 dp) screens get bigger text + touch targets; big landscape ones a persistent ladder.
+  val wide = windowWidthDp >= 960
+  val bigScreen = wide && maxScreenHeight >= 600.dp
+  val bigLandscape = isLandscape && bigScreen
+  // Short landscape (< 520 dp, e.g. 1024x600 head units at 480 dp usable): essentials only, no optional schematic.
+  val shortLandscape = isLandscape && maxScreenHeight < 520.dp
+  val showSchematic = uiState.settings.showSchematic(isLandscape) && !shortLandscape
   val displayRoadCandidate = uiState.matchResult.primary ?: uiState.offRoadState.selectedCandidate?.candidate
   val unit = uiState.effectiveUnitSystem
   val nameOrder = LocalNameOrder.current
@@ -154,7 +160,7 @@ internal fun CompactHudContent(
       if (onModeSelected != null) {
         CompactModeSegmentedControl(
           selectedMode = uiState.travelMode,
-          compactHeight = 36.dp,
+          compactHeight = if (wide) 56.dp else 36.dp,
           onSelect = onModeSelected,
         )
       }
@@ -167,6 +173,7 @@ internal fun CompactHudContent(
       HudNextCard(
         row = nextRow,
         stacked = isLandscape,
+        big = bigScreen,
         leftCount = leftNear,
         rightCount = rightNear,
         unitText = formatRoadDistance(nextRow.distanceMeters, unit),
@@ -235,7 +242,7 @@ internal fun CompactHudContent(
       }
     }
 
-    if (showLadderPanel && ladder.rows.size > 1) {
+    if ((showLadderPanel || bigLandscape) && ladder.rows.size > 1) {
       RoadLadderSection(
         features = uiState.features,
         timelineEntries = uiState.timelineEntries,
@@ -251,8 +258,11 @@ internal fun CompactHudContent(
         isLandscape = isLandscape,
         windowWidthDp = windowWidthDp,
         isUpdatingState = uiState.isLadderUpdatingState,
-        visibleRowCount = if (isLandscape) 4 else 2,
-        modifier = Modifier.fillMaxWidth(),
+        visibleRowCount = if (bigLandscape) 40 else if (isLandscape) 4 else 2,
+        limitToVisibleRows = !bigLandscape,
+        nameSpOverride = if (bigScreen) 18f else null,
+        // Landscape panel height is bounded: the ladder takes what is left, so NEXT card + pull handle always stay visible.
+        modifier = if (isLandscape) Modifier.fillMaxWidth().weight(1f, fill = false) else Modifier.fillMaxWidth(),
       )
     }
 
@@ -269,7 +279,7 @@ internal fun CompactHudContent(
       )
     }
 
-    HudPullHandle(onOpen = onOpenWholeRoad)
+    HudPullHandle(onOpen = onOpenWholeRoad, minHeight = if (wide) 56.dp else 48.dp)
   }
 }
 
@@ -278,6 +288,7 @@ private fun HudNextCard(
   row: RoadLadderRow,
   /** Narrow side panel (landscape): distance row on top, the name gets the full card width below. */
   stacked: Boolean,
+  big: Boolean,
   leftCount: Int,
   rightCount: Int,
   unitText: String,
@@ -306,8 +317,8 @@ private fun HudNextCard(
   val distance: @Composable () -> Unit = {
     Text(
       text = unitText,
-      fontSize = 24.sp,
-      lineHeight = 26.sp,
+      fontSize = if (big) 28.sp else 24.sp,
+      lineHeight = if (big) 32.sp else 26.sp,
       fontWeight = FontWeight.ExtraBold,
       color = accent,
       maxLines = 1,
@@ -319,7 +330,7 @@ private fun HudNextCard(
     Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
   }
   val name: @Composable (Modifier) -> Unit = { mod ->
-    ShrinkToFitName(text = nameText, modifier = mod.testTag("hud_next_name"))
+    ShrinkToFitName(text = nameText, startSp = if (big) 20 else 18, modifier = mod.testTag("hud_next_name"))
   }
   val branch = row.leftBranches.firstOrNull() ?: row.rightBranches.firstOrNull() ?: row.aheadBranch
   val blocked = !row.isSlowRoadStretch && branch?.status == BranchStatus.BLOCKED
@@ -397,14 +408,14 @@ private fun HudNextCard(
 
 /** One line from 18sp down to 16sp; wraps to a 2nd line only if still too long. Never ellipsis, never mid-word. */
 @Composable
-private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, modifier: Modifier = Modifier) {
+private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, startSp: Int = 18, modifier: Modifier = Modifier) {
   val measurer = rememberTextMeasurer()
   val nameLines = text.text.count { it == '\n' } + 1 // stacked names: each line must fit on its own
   BoxWithConstraints(modifier = modifier) {
     val maxWidthPx = constraints.maxWidth
     val size =
       remember(text, maxWidthPx) {
-        var sp = 18
+        var sp = startSp
         while (sp > 16) {
           val r =
             measurer.measure(
@@ -435,14 +446,14 @@ private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, modi
 
 /** Slim pull-down handle: tap or drag down opens the full ladder sheet. */
 @Composable
-private fun HudPullHandle(onOpen: () -> Unit) {
+private fun HudPullHandle(onOpen: () -> Unit, minHeight: Dp = 48.dp) {
   var drag by remember { mutableFloatStateOf(0f) }
   val label = stringResource(R.string.hud_open_ladder)
   Box(
     modifier =
       Modifier
         .fillMaxWidth()
-        .heightIn(min = 48.dp) // only way into the ladder: full in-car touch target (audit 17)
+        .heightIn(min = minHeight) // only way into the ladder: full in-car touch target (audit 17)
         .clickable(role = Role.Button, onClickLabel = label) {
           TouchTelemetry.recordControlHandled("hud_pull_handle")
           onOpen()

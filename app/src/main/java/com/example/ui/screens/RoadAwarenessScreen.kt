@@ -741,7 +741,7 @@ fun RoadAwarenessScreenContent(
       // Fix Pass 4 / B: side panel <= 28% width (Ladder/Both: <= 38%); map edge-to-edge behind glass.
       // 0.28 left ~215 dp on a phone: the NEXT street name broke mid-word ("Unname / d street").
       val panelWidthFraction = if (uiState.settings.streetDisplayMode.showsLadderPanel) 0.38f else 0.34f
-      val landscapePanelWidthDp = (totalWidth * panelWidthFraction).coerceIn(260.dp, 520.dp)
+      val landscapePanelWidthDp = (totalWidth * panelWidthFraction).coerceIn(260.dp, if (totalWidth >= 960.dp) 600.dp else 520.dp)
       // Landscape Whole road = side sheet on the panel side: >= 360 dp, <= 45% of the width (360 wins on phones).
       val wholeRoadSheetWidthDp = maxOf(landscapePanelWidthDp, 360.dp).coerceAtMost(maxOf(totalWidth * 0.45f, 360.dp))
       val wholeRoadSideOpen = isLandscape && uiState.isWholeRoadOpen
@@ -938,7 +938,7 @@ fun RoadAwarenessScreenContent(
                     }
                     CompactModeSegmentedControl(
                       selectedMode = uiState.travelMode,
-                      compactHeight = 48.dp,
+                      compactHeight = if (totalWidth >= 960.dp) 56.dp else 48.dp,
                       onSelect = onModeSelected,
                     )
                   }
@@ -1218,7 +1218,7 @@ fun RoadAwarenessScreenContent(
               .align(Alignment.TopCenter)
               .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
               .padding(horizontal = 8.dp, vertical = outerVerticalPad)
-              .let { if (isTablet) it.widthIn(max = 760.dp) else it }
+              .let { if (isTablet) it.widthIn(max = 720.dp) else it }
               .onGloballyPositioned { coords ->
                 cardBottomPx = coords.boundsInRoot().bottom
               },
@@ -1323,6 +1323,7 @@ fun RoadAwarenessScreenContent(
             FloatingActionPill(
               showLabels = isTablet,
               isFollowingUser = uiState.isFollowingUser,
+              buttonSize = if (totalWidth >= 960.dp) 56.dp else 48.dp,
               onSearchClick = { onOpenSearch(true) },
               onRecenterClick = onRecenter,
               onSettingsClick = { onOpenSettings(true) },
