@@ -26,8 +26,9 @@ class ElectronicHorizonTest {
   }
 
   @Test
-  fun tJunctionTakesSharpTurnButNeverUTurn() {
-    assertEquals(0, ElectronicHorizon.chooseMostProbable(3, listOf(PathCandidate(false, 3, 90.0))))
+  fun sharpTurnOnlyWhenSameRoadTurns_neverUTurn() {
+    assertEquals(0, ElectronicHorizon.chooseMostProbable(3, listOf(PathCandidate(true, 3, 90.0))))
+    assertNull(ElectronicHorizon.chooseMostProbable(3, listOf(PathCandidate(false, 3, 90.0), PathCandidate(false, 3, 92.0))))
     assertNull(ElectronicHorizon.chooseMostProbable(3, listOf(PathCandidate(false, 3, 170.0))))
   }
 

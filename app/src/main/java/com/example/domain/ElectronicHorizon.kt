@@ -19,7 +19,8 @@ object ElectronicHorizon {
   fun chooseMostProbable(currentRank: Int, candidates: List<PathCandidate>): Int? {
     val usable = candidates.withIndex().filter { it.value.turnAngleDeg < MAX_TURN_DEG }
     val straight = usable.filter { it.value.turnAngleDeg < STRAIGHT_LIMIT_DEG }
-    return (straight.ifEmpty { usable }).minByOrNull { penalty(it.value, currentRank) }?.index
+    // A sharp turn is followed only when the same road turns; at a plain T the left/right pick is a guess, so stop.
+    return (straight.ifEmpty { usable.filter { it.value.sameRefOrName } }).minByOrNull { penalty(it.value, currentRank) }?.index
   }
 
   fun featureImportance(type: FeatureType): Int =
