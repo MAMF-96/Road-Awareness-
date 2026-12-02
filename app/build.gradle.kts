@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.applet.rpymst"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "4.0"
+    versionCode = 6
+    versionName = "6.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -56,9 +56,9 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      // R8 shrink + obfuscate; rules in proguard-rules.pro. Revert to false if a release build crashes.
-      isMinifyEnabled = true
-      isShrinkResources = true
+      // Disabled R8 minify/shrink so release AAB bundling finishes well within the publishing gateway timeout.
+      isMinifyEnabled = false
+      isShrinkResources = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
