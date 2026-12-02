@@ -42,6 +42,7 @@ import com.example.data.model.TravelMode
 import com.example.domain.StreetLabelPlanner
 import com.example.ui.theme.LocalRoadColors
 import com.example.ui.theme.RoadColors
+import com.example.ui.theme.RoadSemanticColors
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -68,7 +69,8 @@ fun RoadSchematicCanvas(
   val unnamedText = stringResource(R.string.unnamed_branch)
   val pinColor = feature?.let { RoadColors.pinColorForIndex(it.index) } ?: RoadColors.Primary
   val density = LocalDensity.current
-  val text = remember(density) { SchematicTextCache(density) }
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val text = remember(density, context) { SchematicTextCache(density, RoadFonts.bold(context)) }
 
   Box(
     modifier =
@@ -207,7 +209,7 @@ fun RoadSchematicCanvas(
         drawPolyline(partnerShiftPts, Color.White.copy(alpha = 0.78f), 1.8.dp.toPx(), dashEffect)
         // Median divider line between the carriageways
         val medianPts = partnerShiftPts.map { Offset(it.x - dualShiftPx * 0.5f, it.y) }
-        drawPolyline(medianPts, Color(0xFFF59E0B).copy(alpha = 0.85f), 2.2.dp.toPx(), dashEffect)
+        drawPolyline(medianPts, roadColors.schematicRoadCasing.copy(alpha = 0.85f), 2.2.dp.toPx(), dashEffect)
       }
 
       // 1) Roads like the map: every casing first, then fills, so joins read as one network.
@@ -264,17 +266,17 @@ fun RoadSchematicCanvas(
           // Cross road drawn OVER user's road with a bridge deck
           drawPolyline(crossPts, roadColors.schematicRoadCasing, casingWidth)
           drawPolyline(crossPts, roadColors.schematicRoadFill, roadWidth)
-          drawPolyline(crossPts, Color(0xFFD97706), 2.5.dp.toPx(), dashEffect)
+          drawPolyline(crossPts, RoadSemanticColors.Neutral, 2.5.dp.toPx(), dashEffect)
           val deckHalf = roadWidth * 0.82f
           drawLine(
-            color = Color(0xFFD97706),
+            color = RoadSemanticColors.Neutral,
             start = Offset(anchorOffset.x - deckHalf * 1.15f, anchorOffset.y - roadWidth * 0.58f),
             end = Offset(anchorOffset.x + deckHalf * 1.15f, anchorOffset.y - roadWidth * 0.58f),
             strokeWidth = 3.dp.toPx(),
             cap = StrokeCap.Round,
           )
           drawLine(
-            color = Color(0xFFD97706),
+            color = RoadSemanticColors.Neutral,
             start = Offset(anchorOffset.x - deckHalf * 1.15f, anchorOffset.y + roadWidth * 0.58f),
             end = Offset(anchorOffset.x + deckHalf * 1.15f, anchorOffset.y + roadWidth * 0.58f),
             strokeWidth = 3.dp.toPx(),
@@ -424,18 +426,18 @@ fun RoadSchematicCanvas(
           val halfH = roadWidth * 0.45f
           val rectTopLeft = Offset(anchorOffset.x - halfW, anchorOffset.y - halfH)
           val rectSize = androidx.compose.ui.geometry.Size(halfW * 2f, halfH * 2f)
-          drawRect(color = Color(0xFFD97706), topLeft = rectTopLeft, size = rectSize)
+          drawRect(color = RoadSemanticColors.NeutralFill, topLeft = rectTopLeft, size = rectSize)
           for (i in -2..2) {
             val sx = anchorOffset.x + i * (halfW * 0.42f)
             drawLine(
-              color = Color(0xFFDC2626),
+              color = RoadSemanticColors.Blocked,
               start = Offset((sx - halfH * 0.6f).coerceIn(rectTopLeft.x, rectTopLeft.x + rectSize.width), anchorOffset.y + halfH),
               end = Offset((sx + halfH * 0.6f).coerceIn(rectTopLeft.x, rectTopLeft.x + rectSize.width), anchorOffset.y - halfH),
               strokeWidth = 3.dp.toPx(),
             )
           }
           drawRect(
-            color = Color(0xFFDC2626),
+            color = RoadSemanticColors.Blocked,
             topLeft = rectTopLeft,
             size = rectSize,
             style = Stroke(width = 2.dp.toPx()),
@@ -444,7 +446,7 @@ fun RoadSchematicCanvas(
 
         FeatureType.TOLL_PLAZA, FeatureType.CHECKPOINT, FeatureType.BARRIER -> {
           val halfSpan = roadWidth * 0.95f
-          val barColor = if (displayType == FeatureType.TOLL_PLAZA) Color(0xFFF59E0B) else Color(0xFFDC2626)
+          val barColor = if (displayType == FeatureType.TOLL_PLAZA) RoadSemanticColors.Neutral else RoadSemanticColors.Blocked
           drawLine(
             color = Color.White,
             start = Offset(anchorOffset.x - halfSpan, anchorOffset.y),
@@ -557,14 +559,14 @@ fun RoadSchematicCanvas(
       if (feature.isBridge || feature.isFootbridge) {
         val span = roadWidth * 0.78f
         drawLine(
-          color = Color(0xFFD97706),
+          color = RoadSemanticColors.Neutral,
           start = Offset(anchorOffset.x - span, anchorOffset.y - roadWidth * 0.85f),
           end = Offset(anchorOffset.x - span, anchorOffset.y + roadWidth * 0.85f),
           strokeWidth = 3.5.dp.toPx(),
           cap = StrokeCap.Round,
         )
         drawLine(
-          color = Color(0xFFD97706),
+          color = RoadSemanticColors.Neutral,
           start = Offset(anchorOffset.x + span, anchorOffset.y - roadWidth * 0.85f),
           end = Offset(anchorOffset.x + span, anchorOffset.y + roadWidth * 0.85f),
           strokeWidth = 3.5.dp.toPx(),
@@ -673,19 +675,19 @@ private class ChipSpec(
 )
 
 /** Paints + wrapped layouts built once per text (not per frame); recreated when density/font scale change. */
-private class SchematicTextCache(density: Density) {
+private class SchematicTextCache(density: Density, boldFace: Typeface) {
   val chipPaint =
     TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       color = android.graphics.Color.WHITE
       textSize = with(density) { 16.sp.toPx() }
-      typeface = Typeface.DEFAULT_BOLD
+      typeface = boldFace
     }
   val badgePaint =
     TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       color = android.graphics.Color.WHITE
       textAlign = Paint.Align.CENTER
       textSize = with(density) { 13.sp.toPx() }
-      typeface = Typeface.DEFAULT_BOLD
+      typeface = boldFace
     }
   private val layouts = HashMap<String, StaticLayout>()
 
@@ -695,7 +697,7 @@ private class SchematicTextCache(density: Density) {
     if (layouts.size >= 48) layouts.clear()
     return StaticLayout.Builder.obtain(text, 0, text.length, chipPaint, wrapPx)
       .setAlignment(Layout.Alignment.ALIGN_CENTER)
-      .setIncludePad(false)
+      .setIncludePad(true) // Arabic ascenders/descenders clip without it
       .build()
       .also { layouts[key] = it }
   }
@@ -950,7 +952,7 @@ private fun DrawScope.drawEmptyCorridorSchematic(
     )
     val mx = (cx + px) * 0.5f
     drawLine(
-      color = Color(0xFFF59E0B).copy(alpha = 0.85f),
+      color = RoadSemanticColors.Neutral.copy(alpha = 0.85f),
       start = Offset(mx, size.height * 0.88f),
       end = Offset(mx, size.height * 0.12f),
       strokeWidth = 2.dp.toPx(),

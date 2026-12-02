@@ -59,6 +59,7 @@ import com.example.ui.ChaseCameraPose
 import com.example.ui.ChaseCameraSmoother
 import com.example.ui.RoadHudUiState
 import com.example.ui.theme.RoadColors
+import com.example.ui.theme.RoadSemanticColors
 import com.example.ui.theme.resolveIsMapDark
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -1931,11 +1932,11 @@ private fun syncHudLayers(
       // nearest street = accent; everything else neutral.
       val colorInt =
         when {
-          blocked -> 0xFFE5484D.toInt()
-          spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP -> 0xFFF5A524.toInt()
-          rank == 0 -> if (isMapDark) 0xFF5FA3FF.toInt() else RoadColors.Primary.toArgb()
-          isMapDark -> 0xFF94A3B8.toInt()
-          else -> 0xFF64748B.toInt()
+          blocked -> (if (isMapDark) RoadSemanticColors.Blocked else RoadSemanticColors.BlockedOnLight).toArgb()
+          spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP ->
+            (if (isMapDark) RoadSemanticColors.SlowLane else RoadSemanticColors.SlowLaneOnLight).toArgb()
+          rank == 0 -> (if (isMapDark) RoadSemanticColors.Nearest else RoadSemanticColors.NearestOnLight).toArgb()
+          else -> (if (isMapDark) RoadSemanticColors.Neutral else RoadSemanticColors.NeutralOnLight).toArgb()
         }
       val hang =
         when (side) {
@@ -2269,7 +2270,7 @@ private fun createSavedPinWithCapsuleBitmap(
   val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     color = android.graphics.Color.parseColor("#0B1220")
     textSize = 11.5f * scaledDensity
-    typeface = Typeface.DEFAULT_BOLD
+    typeface = RoadFonts.bold(context)
   }
 
   val staticLayout =
@@ -2277,7 +2278,7 @@ private fun createSavedPinWithCapsuleBitmap(
       .setAlignment(Layout.Alignment.ALIGN_CENTER)
       .setMaxLines(2)
       .setEllipsize(TextUtils.TruncateAt.END)
-      .setIncludePad(false)
+      .setIncludePad(true)
       .build()
 
   var maxLineW = 0f
@@ -2458,7 +2459,7 @@ private fun createPinBitmap(
     color = android.graphics.Color.WHITE
     textAlign = Paint.Align.CENTER
     textSize = (if (label.length >= 2) 15f else 18f) * scaledDensity
-    typeface = Typeface.DEFAULT_BOLD
+    typeface = RoadFonts.bold(context)
   }
   val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
   canvas.drawText(label, cx, textY, textPaint)
@@ -2525,7 +2526,7 @@ private fun createStreetNameBadgeBitmap(
     color = if (isDark) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#0B1220")
     // Car use: street names >= 16sp (project brief).
     textSize = (if (emphasized) 17f else 16f) * scaledDensity
-    typeface = Typeface.DEFAULT_BOLD
+    typeface = RoadFonts.bold(context)
   }
   val base = label.ifBlank { "\u2022" }
   // Access note (e.g. "No entry", "Via slow lane") on its own line, in the accent color.
@@ -2544,7 +2545,7 @@ private fun createStreetNameBadgeBitmap(
   val layout =
     StaticLayout.Builder.obtain(text, 0, text.length, textPaint, maxWidthPx)
       .setAlignment(Layout.Alignment.ALIGN_CENTER)
-      .setIncludePad(false) // no ellipsis: long names wrap (project brief)
+      .setIncludePad(true) // no ellipsis: long names wrap (project brief)
       .build()
   var lineW = 0f
   for (i in 0 until layout.lineCount) lineW = maxOf(lineW, layout.getLineWidth(i))
@@ -2612,7 +2613,7 @@ private fun createLandmarkBadgeBitmap(
   val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     color = if (isDark) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#0B1220")
     textSize = 10.5f * scaledDensity
-    typeface = Typeface.DEFAULT_BOLD
+    typeface = RoadFonts.bold(context)
   }
   val textW = textPaint.measureText(shortLabel).coerceAtMost(maxWidthPx.toFloat())
   val hPad = 7f * density
@@ -2626,7 +2627,7 @@ private fun createLandmarkBadgeBitmap(
     color = if (isDark) android.graphics.Color.argb(225, 22, 32, 48) else android.graphics.Color.argb(242, 255, 255, 255)
   }
   val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = android.graphics.Color.parseColor("#00A389")
+    color = (if (isDark) RoadSemanticColors.Neutral else RoadSemanticColors.NeutralOnLight).toArgb()
     style = Paint.Style.STROKE
     strokeWidth = 1.4f * density
   }
@@ -2635,7 +2636,7 @@ private fun createLandmarkBadgeBitmap(
   val textY = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
   canvas.drawText(shortLabel, hPad, textY, textPaint)
   canvas.drawCircle(w / 2f, h - 3f * density, 2.5f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = android.graphics.Color.parseColor("#00A389")
+    color = (if (isDark) RoadSemanticColors.Neutral else RoadSemanticColors.NeutralOnLight).toArgb()
   })
   return bmp
 }
