@@ -134,6 +134,12 @@ import kotlin.math.roundToInt
 
 private enum class BannerTone { Neutral, Warning, Error }
 
+/** Offline banner variant: inside a downloaded region the data comes from the map, no action; else offer the download. */
+internal enum class OfflineBanner { FROM_DOWNLOADED_MAP, DOWNLOAD_THIS_AREA }
+
+internal fun offlineBannerFor(insideDownloadedRegion: Boolean): OfflineBanner =
+  if (insideDownloadedRegion) OfflineBanner.FROM_DOWNLOADED_MAP else OfflineBanner.DOWNLOAD_THIS_AREA
+
 /**
  * ONE status banner under the HUD. Shows only the highest-priority state:
  * no location permission > GPS searching > road data failed > offline > low GPS accuracy > updating
@@ -146,6 +152,7 @@ fun FloatingStatusChipsStrip(
   modifier: Modifier = Modifier,
   onRetryRoadData: () -> Unit = {},
   onDownloadArea: () -> Unit = {},
+  insideOfflineRegion: Boolean = false,
 ) {
   val acc = uiState.location?.accuracyMeters
   val mock = uiState.isMockModeActive
@@ -180,7 +187,9 @@ fun FloatingStatusChipsStrip(
   val roadFailedText = stringResource(R.string.status_road_data_failed)
   val retryLabel = stringResource(R.string.action_retry)
   val offlineText = stringResource(R.string.status_offline_cached)
-  val downloadLabel = stringResource(R.string.action_download_area)
+  val offlineBanner = offlineBannerFor(insideOfflineRegion)
+  val offlineFromMapText = stringResource(R.string.status_offline_from_map)
+  val downloadLabel = stringResource(R.string.action_download_this_area)
   val updatingText = stringResource(R.string.status_updating)
   val slowText = stringResource(R.string.status_slow_data)
   val basicText = stringResource(R.string.status_basic_data)
@@ -209,9 +218,13 @@ fun FloatingStatusChipsStrip(
       actionLabel = retryLabel; action = onRetryRoadData
     }
     isOffline -> {
-      text = offlineText; icon = Icons.Default.CloudOff
+      icon = Icons.Default.CloudOff
       tone = BannerTone.Warning; tag = "offline_chip"
-      actionLabel = downloadLabel; action = onDownloadArea
+      if (offlineBanner == OfflineBanner.FROM_DOWNLOADED_MAP) {
+        text = offlineFromMapText
+      } else {
+        text = offlineText; actionLabel = downloadLabel; action = onDownloadArea
+      }
     }
     lowAccuracy -> {
       text = accuracyLabel; icon = Icons.Default.GpsNotFixed

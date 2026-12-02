@@ -464,4 +464,19 @@
     <string name="count_from_here">ابدأ العدّ من هنا</string>
     <string name="enter_slow_lane_in">ادخل الشارع الخدمي بعد %1$s</string>
     <string name="blocked_no_access">ممنوع الدخول</string>
+    <string name="status_offline_from_map">غير متصل: البيانات من الخريطة المنزّلة</string>
+    <string name="action_download_this_area">تنزيل هذه المنطقة</string>
+    <string name="home_area_prompt">هل تريد حفظ منطقة بيتك للاستخدام بدون إنترنت؟</string>
+    <string name="home_area_prompt_action">تنزيل</string>
+    <string name="settings_show_intro">عرض المقدمة</string>
+    <string name="onboarding_skip">تخطي</string>
+    <string name="onboarding_next">التالي</string>
+    <string name="onboarding_done">تم</string>
+    <string name="onboarding_1_title">الشوارع حولك</string>
+    <string name="onboarding_1_body">شاهد الشوارع على يسارك ويمينك والشوارع القادمة أمامك أثناء الحركة.</string>
+    <string name="onboarding_2_title">قراءة السلّم</string>
+    <string name="onboarding_2_body">السلّم يعرض الشوارع القادمة بالترتيب. بطاقة التالي تعرض أقرب شارع وبُعده.</string>
+    <string name="onboarding_3_title">الموقع وبدون إنترنت</string>
+    <string name="onboarding_3_body">اسمح بالموقع ليتابعك التطبيق. نصيحة: نزّل منطقتك من الإعدادات لتعمل بدون إنترنت.</string>
+    <string name="onboarding_page_of">صفحة %1$d من %2$d</string>
 </resources>

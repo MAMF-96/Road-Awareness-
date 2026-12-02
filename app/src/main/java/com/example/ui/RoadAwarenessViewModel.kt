@@ -200,6 +200,10 @@ data class RoadHudUiState(
   val isSearchOpen: Boolean = false,
   val isPinsSheetOpen: Boolean = false,
   val isSettingsOpen: Boolean = false,
+  /** First-run intro cards; opened once on first launch and from Settings "Show intro". */
+  val isOnboardingOpen: Boolean = false,
+  /** A trip just ended and the one-time "download home area" prompt is due. */
+  val showHomeAreaPrompt: Boolean = false,
   val isWholeRoadOpen: Boolean = false,
   val isTuneCameraOpen: Boolean = false,
   val isInspectorOpen: Boolean = false,
@@ -566,6 +570,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         _uiState.update { state ->
           state.copy(
             settings = prefs,
+            isOnboardingOpen = if (shouldApplyInit) !prefs.onboardingDone else state.isOnboardingOpen,
             travelMode = prefs.travelMode,
             effectiveUnitSystem = resolvedUnits,
             isInspectorOpen =
@@ -873,6 +878,17 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
   fun openSearch(open: Boolean) {
     _uiState.update { it.copy(isSearchOpen = open) }
+  }
+
+  fun openOnboarding(open: Boolean) {
+    _uiState.update { it.copy(isOnboardingOpen = open, isSettingsOpen = if (open) false else it.isSettingsOpen) }
+    if (!open) viewModelScope.launch { settingsRepo.setOnboardingDone(true) }
+  }
+
+  /** Marks the one-time home-area prompt as handled (shown or dismissed). */
+  fun dismissHomeAreaPrompt() {
+    _uiState.update { it.copy(showHomeAreaPrompt = false) }
+    viewModelScope.launch { settingsRepo.setHomeAreaPromptDone(true) }
   }
 
   fun openSettings(open: Boolean) {
@@ -1714,6 +1730,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         nameEn = name?.english ?: name?.localPrimary?.takeIf { it != ar } ?: name?.ref,
         nameAr = ar,
       )
+    if (ended != null && !_uiState.value.settings.homeAreaPromptDone) {
+      _uiState.update { it.copy(showHomeAreaPrompt = true) }
+    }
     val toSave =
       ended ?: run {
         if (snapshot.timestampMs - lastTripCheckpointMs < tripCheckpointMs) return@run null

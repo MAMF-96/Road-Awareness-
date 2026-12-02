@@ -118,6 +118,7 @@ import com.example.ui.components.FloatingActionPill
 import com.example.ui.components.FloatingTripsButton
 import com.example.ui.components.FloatingPinsButton
 import com.example.ui.components.FloatingStatusChipsStrip
+import com.example.ui.components.OnboardingOverlay
 import com.example.ui.components.FoundRoadCalloutCard
 import com.example.ui.components.GraphInspectorBottomSheet
 import com.example.ui.components.IllustrationPanel
@@ -166,6 +167,26 @@ fun RoadAwarenessScreen(
   val inspectorOffMsg = stringResource(R.string.snackbar_inspector_off)
   val copiedMsg = stringResource(R.string.inspector_copied)
   val zoomInTapMsg = stringResource(R.string.zoom_in_tap_road)
+  val offlineRegions by
+    remember { com.example.data.offline.OfflineRegionManager.getInstance(context) }.state.collectAsStateWithLifecycle()
+  val insideOfflineRegion =
+    com.example.data.offline.OfflineAreaMath.isInsideDownloaded(offlineRegions.regions, uiState.location?.point)
+  val homePromptMsg = stringResource(R.string.home_area_prompt)
+  val homePromptAction = stringResource(R.string.home_area_prompt_action)
+  LaunchedEffect(uiState.showHomeAreaPrompt) {
+    if (!uiState.showHomeAreaPrompt) return@LaunchedEffect
+    if (offlineRegions.regions.isEmpty()) {
+      val r =
+        snackbarHostState.showSnackbar(
+          homePromptMsg,
+          actionLabel = homePromptAction,
+          withDismissAction = true,
+          duration = androidx.compose.material3.SnackbarDuration.Long,
+        )
+      if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.openSettings(true)
+    }
+    viewModel.dismissHomeAreaPrompt()
+  }
 
   val permissionLauncher =
     rememberLauncherForActivityResult(
@@ -320,6 +341,9 @@ fun RoadAwarenessScreen(
     effectiveReduceTransparency = effectiveReduceTransparency,
     realGlassBlurActive = experimentalBlurRequested,
     snackbarHostState = snackbarHostState,
+    insideOfflineRegion = insideOfflineRegion,
+    onFinishOnboarding = { viewModel.openOnboarding(false) },
+    onShowIntro = { viewModel.openOnboarding(true) },
     isPanelExpandedOverride = hoistedPanelExpanded,
     onPanelExpandedChange = { hoistedPanelExpanded = it },
     onModeSelected = { viewModel.setTravelMode(it) },
@@ -506,6 +530,9 @@ fun RoadAwarenessScreenContent(
   effectiveReduceTransparency: Boolean = uiState.settings.reduceTransparencyEnabled,
   realGlassBlurActive: Boolean = false,
   snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+  insideOfflineRegion: Boolean = false,
+  onFinishOnboarding: () -> Unit = {},
+  onShowIntro: () -> Unit = {},
   onModeSelected: (TravelMode) -> Unit,
   onSelectFeature: (Int) -> Unit,
   onSelectOffRoadCandidate: (Long) -> Unit = {},
@@ -939,6 +966,7 @@ fun RoadAwarenessScreenContent(
                           onGrantLocationClick = onGrantLocationClick,
                           onRetryRoadData = onRetryRoadData,
                           onDownloadArea = { onOpenSettings(true) },
+ insideOfflineRegion = insideOfflineRegion,
                         )
                       }
                     }
@@ -1312,6 +1340,7 @@ fun RoadAwarenessScreenContent(
               onGrantLocationClick = onGrantLocationClick,
               onRetryRoadData = onRetryRoadData,
               onDownloadArea = { onOpenSettings(true) },
+ insideOfflineRegion = insideOfflineRegion,
             )
           }
           Row(
@@ -1514,9 +1543,14 @@ fun RoadAwarenessScreenContent(
         }
       }
 
+      if (uiState.isOnboardingOpen) {
+        OnboardingOverlay(onFinish = onFinishOnboarding, modifier = Modifier.fillMaxSize())
+      }
+
       if (uiState.isSettingsOpen) {
         SettingsBottomSheet(
           uiState = uiState,
+          onShowIntro = onShowIntro,
           onSelectTheme = onSelectTheme,
           onSelectPanelStyle = onSelectPanelStyle,
           onToggleExperimentalBlur = onToggleExperimentalBlur,

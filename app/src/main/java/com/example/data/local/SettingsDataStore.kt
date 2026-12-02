@@ -87,6 +87,10 @@ data class UserSettings(
   val showSchematicOverride: Boolean? = null,
   /** Opt-in: record street names driven (device only; trips keep a simplified GPS trail). */
   val tripHistoryEnabled: Boolean = true,
+  /** First-run intro cards finished or skipped. */
+  val onboardingDone: Boolean = false,
+  /** One-time "download your home area" prompt already shown. */
+  val homeAreaPromptDone: Boolean = false,
 ) {
   fun showSchematic(@Suppress("UNUSED_PARAMETER") isLandscape: Boolean): Boolean = showSchematicOverride ?: true
 }
@@ -153,6 +157,8 @@ class SettingsRepository internal constructor(
   private val keyStreetDisplayMode = stringPreferencesKey("street_display_mode")
   private val keyShowSchematic = booleanPreferencesKey("show_schematic")
   private val keyTripHistory = booleanPreferencesKey("trip_history_enabled")
+  private val keyOnboardingDone = booleanPreferencesKey("onboarding_done")
+  private val keyHomeAreaPromptDone = booleanPreferencesKey("home_area_prompt_done")
 
   /** One-time move of position keys out of the backed-up store; no-op when both stores are the same. */
   private suspend fun migrateLegacyPosition() {
@@ -257,6 +263,8 @@ class SettingsRepository internal constructor(
             .getOrDefault(StreetDisplayMode.MAP_LABELS),
         showSchematicOverride = prefs[keyShowSchematic],
         tripHistoryEnabled = prefs[keyTripHistory] ?: true,
+        onboardingDone = prefs[keyOnboardingDone] ?: false,
+        homeAreaPromptDone = prefs[keyHomeAreaPromptDone] ?: false,
       )
     }
 
@@ -386,6 +394,14 @@ class SettingsRepository internal constructor(
 
   suspend fun setStreetDisplayMode(mode: StreetDisplayMode) {
     store.edit { it[keyStreetDisplayMode] = mode.name }
+  }
+
+  suspend fun setOnboardingDone(done: Boolean) {
+    store.edit { it[keyOnboardingDone] = done }
+  }
+
+  suspend fun setHomeAreaPromptDone(done: Boolean) {
+    store.edit { it[keyHomeAreaPromptDone] = done }
   }
 
   suspend fun setTripHistoryEnabled(enabled: Boolean) {

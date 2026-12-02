@@ -456,4 +456,19 @@
     <string name="count_from_here">Count from here</string>
     <string name="enter_slow_lane_in">Enter slow lane in %1$s</string>
     <string name="blocked_no_access">No access</string>
+    <string name="status_offline_from_map">Offline: using the downloaded map</string>
+    <string name="action_download_this_area">Download this area</string>
+    <string name="home_area_prompt">Save your home area for offline use?</string>
+    <string name="home_area_prompt_action">Download</string>
+    <string name="settings_show_intro">Show intro</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_done">Done</string>
+    <string name="onboarding_1_title">Streets around you</string>
+    <string name="onboarding_1_body">See the streets on your left and right, and the ones coming up ahead, as you move.</string>
+    <string name="onboarding_2_title">Reading the ladder</string>
+    <string name="onboarding_2_body">The ladder lists upcoming streets in order. The NEXT card shows the closest one and how far it is.</string>
+    <string name="onboarding_3_title">Location and offline</string>
+    <string name="onboarding_3_body">Allow location so the app can follow you. Tip: download your area in Settings to keep working without internet.</string>
+    <string name="onboarding_page_of">Page %1$d of %2$d</string>
 </resources>

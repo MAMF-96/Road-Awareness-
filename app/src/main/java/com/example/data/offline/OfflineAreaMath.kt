@@ -19,6 +19,14 @@ object OfflineAreaMath {
   private const val GRAPH_BYTES_PER_TILE = 90L * 1024L // raw .pbf + decoded .bin
   private const val TOTAL_FACTOR = 2.4 // graph + map (z6..14 + glyphs/sprites)
 
+  /** True when [p] lies in [b]; an antimeridian-crossing box has west > east. */
+  fun contains(b: GeoBbox, p: GeoPoint): Boolean =
+    p.lat in b.south..b.north && (if (b.west <= b.east) p.lon in b.west..b.east else p.lon >= b.west || p.lon <= b.east)
+
+  /** True when [p] is inside any fully downloaded region. */
+  fun isInsideDownloaded(regions: List<OfflineRegion>, p: GeoPoint?): Boolean =
+    p != null && regions.any { it.status == OfflineRegionStatus.COMPLETE && contains(it.bbox, p) }
+
   /**
    * Square bbox around [center] (half side = [radiusKm]). West/east are normalized to [-180, 180],
    * so a box that crosses the antimeridian has west > east.

@@ -169,6 +169,7 @@ fun SettingsBottomSheet(
   onToggleTripHistory: (Boolean) -> Unit = {},
   @Suppress("UNUSED_PARAMETER") onClearTripHistory: () -> Unit = {},
   onOpenTripHistory: () -> Unit = {},
+  onShowIntro: () -> Unit = {},
   onToggleChaseCamera: (Boolean) -> Unit = {},
   onSelectChaseCameraDistance: (ChaseCameraDistance) -> Unit = {},
   onOpenTuneCamera: () -> Unit = {},
@@ -554,6 +555,11 @@ fun SettingsBottomSheet(
           onToggle = onToggleTripHistory,
           onOpen = onOpenTripHistory,
         )
+
+        TextButton(
+          onClick = onShowIntro,
+          modifier = Modifier.heightIn(min = 48.dp).testTag("show_intro_button"),
+        ) { Text(stringResource(R.string.settings_show_intro)) }
 
         // Cache clear
         Row(
