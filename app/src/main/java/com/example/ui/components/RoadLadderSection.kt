@@ -136,7 +136,31 @@ data class RoadLadderBranch(
   val status: BranchStatus,
   val highway: String?,
   val passByRelation: PassByRelation? = null,
+  val blockedReason: BlockedReason = BlockedReason.ONE_WAY,
 )
+
+/** Plain-words reason a street cannot be entered. */
+enum class BlockedReason { ONE_WAY, NO_ACCESS, ACROSS_MEDIAN }
+
+/** Across median wins, then explicit access=no/private, else one-way against the driver. */
+fun blockedReasonOf(acrossMedian: Boolean, access: String?): BlockedReason =
+  when {
+    acrossMedian -> BlockedReason.ACROSS_MEDIAN
+    access?.lowercase() in setOf("no", "private") -> BlockedReason.NO_ACCESS
+    else -> BlockedReason.ONE_WAY
+  }
+
+/**
+ * Distance from the car to where the slow lane starts, for a row reached via the slow lane: the nearest
+ * slow-road stretch row that starts ahead of the car and covers this row. Null when unknown or already on it.
+ */
+fun slowLaneEntryMeters(row: RoadLadderRow, rows: List<RoadLadderRow>): Double? {
+  val via = (row.leftBranches + row.rightBranches + listOfNotNull(row.aheadBranch)).any { it.passByRelation == PassByRelation.VIA_FRONTAGE_OR_RAMP }
+  if (!via || row.isSlowRoadStretch) return null
+  return rows
+    .filter { it.isSlowRoadStretch && it.distanceMeters > 0.0 && it.distanceMeters <= row.distanceMeters && (it.slowRoadEndDistMeters ?: Double.MAX_VALUE) >= row.distanceMeters }
+    .maxByOrNull { it.distanceMeters }?.distanceMeters
+}
 
 data class RoadLadderRow(
   val id: String,
@@ -154,6 +178,8 @@ data class RoadLadderRow(
   val forkMainName: BilingualName? = null,
   val isSlowRoadStretch: Boolean = false,
   val slowRoadEndDistMeters: Double? = null,
+  /** Meters from the car to the slow-lane entry, for streets reached only via the slow lane. */
+  val slowLaneEntryMeters: Double? = null,
   /** Bridge / tunnel: end of the span (signed along-road meters). */
   val spanEndMeters: Double? = null,
   /** Bridge / tunnel: true when no street leaves the road inside the span. */
@@ -239,6 +265,7 @@ object RoadLadderBuilder {
             status = br.status,
             highway = br.osmTags.highway,
             passByRelation = if (br.isAcrossMedian) PassByRelation.ACROSS_MEDIAN else null,
+            blockedReason = blockedReasonOf(br.isAcrossMedian, br.osmTags.access),
           )
         when (br.relativeDirection) {
           RelativeDirection.LEFT -> lefts += item
@@ -523,7 +550,7 @@ object RoadLadderBuilder {
           .thenBy { it.id },
       )
     val nearestId = sortedAsc.firstOrNull()?.id
-    val withSelection = sortedAsc.map { it.copy(isSelected = it.id == nearestId) }
+    val withSelection = sortedAsc.map { it.copy(isSelected = it.id == nearestId, slowLaneEntryMeters = slowLaneEntryMeters(it, sortedAsc)) }
     val withLoading = if (loadingRow != null) withSelection + loadingRow else withSelection
     val ordered =
       when (ladderOrder) {
@@ -731,9 +758,20 @@ internal fun ladderRowNote(row: RoadLadderRow, unitSystem: UnitSystem): String? 
     end != null && row.noExitInSpan ->
       stringResource(R.string.ladder_no_exit_for, formatRoadDistance(end - row.distanceMeters.coerceAtLeast(0.0), unitSystem))
     angle != null -> stringResource(R.string.ladder_curve_angle, angle.roundToInt())
+    row.slowLaneEntryMeters != null -> stringResource(R.string.enter_slow_lane_in, formatRoadDistance(row.slowLaneEntryMeters, unitSystem))
     else -> null
   }
 }
+
+@Composable
+internal fun blockedReasonText(branch: RoadLadderBranch?): String =
+  stringResource(
+    when (branch?.blockedReason) {
+      BlockedReason.NO_ACCESS -> R.string.blocked_no_access
+      BlockedReason.ACROSS_MEDIAN -> R.string.relation_across_median
+      else -> R.string.branch_blocked_reason
+    },
+  )
 
 /** Title for a row without a branch: its own name, else the feature type (Bridge, Sharp curve, ...). */
 @Composable
@@ -841,9 +879,8 @@ private fun CompactLadderRowItem(
   val anchorLabel = if (branch != null) inlineBilingualName(branch.name, nameOrder) else ladderRowTitle(row, nameOrder)
   val textColor = Color.White
   val distColor = if (isNearest) accent else Color.White
-  val blockedLabel = stringResource(R.string.branch_blocked)
   // Every street of the junction is listed (left, ahead, right) -- never "+N", never ellipsis.
-  val subLines: List<Triple<ImageVector, androidx.compose.ui.text.AnnotatedString, Boolean>> =
+  val subLines: List<Triple<ImageVector, androidx.compose.ui.text.AnnotatedString, String?>> =
     if (row.isSlowRoadStretch) {
       val sideLabel =
         if (dir == RelativeDirection.LEFT) stringResource(R.string.ladder_slow_road_left)
@@ -852,21 +889,21 @@ private fun CompactLadderRowItem(
         Triple(
           Icons.AutoMirrored.Filled.MergeType,
           androidx.compose.ui.text.AnnotatedString(stringResource(R.string.ladder_slow_road_ends_in, sideLabel, formatRoadDistance(row.distanceMeters, unitSystem))),
-          false,
+          null,
         ),
       )
     } else if (branch == null) {
-      listOf(Triple(ladderTypeIcon(row.featureType), androidx.compose.ui.text.AnnotatedString(ladderRowTitle(row, nameOrder)), false))
+      listOf(Triple(ladderTypeIcon(row.featureType), androidx.compose.ui.text.AnnotatedString(ladderRowTitle(row, nameOrder)), null))
     } else {
       buildList {
         row.leftBranches.forEach {
           val ord = sideOrdinalLabel(RelativeDirection.LEFT, it.name, row.distanceMeters)
-          add(Triple(Icons.Default.TurnLeft, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), it.status == BranchStatus.BLOCKED))
+          add(Triple(Icons.Default.TurnLeft, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null))
         }
-        row.aheadBranch?.let { add(Triple(Icons.Default.Navigation, androidx.compose.ui.text.AnnotatedString(inlineBilingualName(it.name, nameOrder)), it.status == BranchStatus.BLOCKED)) }
+        row.aheadBranch?.let { add(Triple(Icons.Default.Navigation, androidx.compose.ui.text.AnnotatedString(inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null)) }
         row.rightBranches.forEach {
           val ord = sideOrdinalLabel(RelativeDirection.RIGHT, it.name, row.distanceMeters)
-          add(Triple(Icons.Default.TurnRight, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), it.status == BranchStatus.BLOCKED))
+          add(Triple(Icons.Default.TurnRight, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null))
         }
       }
     }
@@ -899,7 +936,8 @@ private fun CompactLadderRowItem(
       modifier = Modifier.widthIn(min = 58.dp),
     )
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      subLines.forEach { (icon, text, blocked) ->
+      subLines.forEach { (icon, text, blockedText) ->
+        val blocked = blockedText != null
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           Icon(
             imageVector = icon,
@@ -919,7 +957,7 @@ private fun CompactLadderRowItem(
             modifier = Modifier.weight(1f),
           )
           if (blocked) {
-            BlockedChip(text = blockedLabel)
+            BlockedChip(text = blockedText.orEmpty())
           }
         }
       }
@@ -954,6 +992,8 @@ fun WholeRoadSheet(
   onToggleShowMinor: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
+  countSlowLane: Boolean = true,
+  onToggleCountSlowLane: (Boolean) -> Unit = {},
   /** Landscape: side sheet of this width on the HUD panel side (map stays visible); null = top sheet. */
   landscapeSheetWidthDp: Dp? = null,
   landscapeOnLeft: Boolean = true,
@@ -1060,6 +1100,21 @@ fun WholeRoadSheet(
             modifier = Modifier.heightIn(min = minH).testTag("whole_road_show_minor"),
           )
         }
+        val slowChip: @Composable (Dp) -> Unit = { minH ->
+          FilterChip(
+            selected = countSlowLane,
+            onClick = { onToggleCountSlowLane(!countSlowLane) },
+            label = { Text(text = stringResource(R.string.count_slow_lane_toggle), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = RoadColors.Primary,
+                selectedLabelColor = Color.White,
+                containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
+                labelColor = primaryTextColor,
+              ),
+            modifier = Modifier.heightIn(min = minH).testTag("whole_road_count_slow_lane"),
+          )
+        }
         val lrCd = stringResource(R.string.hud_lr_counts_cd, leftCount, rightCount)
         // Header: Title + Left/Right counts + Close button
         Row(
@@ -1085,7 +1140,7 @@ fun WholeRoadSheet(
                   .testTag("whole_road_counts"),
             )
           }
-          if (sideWidth != null) minorChip(40.dp)
+          if (sideWidth != null) { minorChip(40.dp); slowChip(40.dp) }
           IconButton(
             onClick = {
               TouchTelemetry.recordControlHandled("whole_road_close_button")
@@ -1110,7 +1165,7 @@ fun WholeRoadSheet(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-          ) { minorChip(56.dp) }
+          ) { minorChip(56.dp); slowChip(56.dp) }
         }
 
         if (isDividedRoad) {
@@ -1713,7 +1768,7 @@ private fun VerticalBranchNameBlock(
         )
       }
       if (branch.status == BranchStatus.BLOCKED) {
-        BlockedChip(text = statusWord)
+        BlockedChip(text = blockedReasonText(branch))
       } else {
         Text(
           text = statusWord,

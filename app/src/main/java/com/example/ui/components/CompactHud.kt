@@ -340,7 +340,7 @@ private fun HudNextCard(
   val entryChip: @Composable () -> Unit = {
     if (blocked) {
       Text(
-        text = stringResource(R.string.badge_no_entry),
+        text = blockedReasonText(branch),
         fontSize = 14.sp,
         fontWeight = FontWeight.Bold,
         color = Color(0xFFFF7A76),

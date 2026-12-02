@@ -445,4 +445,8 @@
         <item quantity="other">Trip history, %d</item>
     </plurals>
     <string name="settings_low_memory_detected">Low-memory device detected</string>
+    <string name="count_slow_lane_toggle">Count slow-lane streets</string>
+    <string name="count_from_here">Count from here</string>
+    <string name="enter_slow_lane_in">Enter slow lane in %1$s</string>
+    <string name="blocked_no_access">No access</string>
 </resources>

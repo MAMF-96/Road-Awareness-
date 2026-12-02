@@ -48,4 +48,33 @@ class SideOrdinalCounterTest {
     assertEquals(1, out.first { it.nameKey == "a" }.ordinal)
     assertEquals(2, out.first { it.nameKey == "x" }.ordinal)
   }
+
+  @Test
+  fun slowLaneToggle_recomputesOrdinals() {
+    val c = SideOrdinalCounter()
+    val streets = listOf(r(100.0, "a"), SideStreet(RelativeDirection.RIGHT, 200.0, "slow", viaSlowLane = true), r(300.0, "c"))
+    assertEquals(3, c.update(0.0, streets).first { it.nameKey == "c" }.ordinal)
+    c.includeSlowLane = false
+    val out = c.update(0.0, streets)
+    assertNull(out.firstOrNull { it.nameKey == "slow" })
+    assertEquals(2, out.first { it.nameKey == "c" }.ordinal)
+  }
+
+  @Test
+  fun slowLaneToggle_appliesWithAnchor() {
+    val c = SideOrdinalCounter()
+    c.includeSlowLane = false
+    c.setAnchor("Bridge", 0.0, 50.0)
+    val out = c.update(0.0, listOf(SideStreet(RelativeDirection.LEFT, 100.0, "s", true), l(150.0, "b")))
+    assertEquals(1, out.first { it.nameKey == "b" }.ordinal)
+  }
+
+  @Test
+  fun anchorFromSearchResult_countsStreetsAfterIt() {
+    val c = SideOrdinalCounter()
+    c.setAnchor("Mall", 1000.0, 400.0)
+    val out = c.update(1000.0, listOf(r(300.0, "before"), r(500.0, "x")))
+    assertNull(out.firstOrNull { it.nameKey == "before" })
+    assertEquals(1, out.first { it.nameKey == "x" }.ordinal)
+  }
 }

@@ -387,6 +387,17 @@ private fun SearchSheetContent(
               unitSystem = unitSystem,
               onClick = { onSelectFoundMatch(match) },
             )
+            val ahead = match.alongRoadDistanceMeters
+            if (match.relation == FoundRoadRelation.AHEAD && ahead != null && ahead > 0.0) {
+              val counting = LocalSideCounting.current
+              val label = com.example.ui.components.inlineBilingualName(match.name, uiState.settings.nameOrder)
+              TextButton(
+                onClick = { counting.onSetAnchor(label, ahead) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("count_from_here_${match.id}"),
+              ) {
+                Text(stringResource(R.string.count_from_here), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+              }
+            }
             HorizontalDivider(color = roadColors.divider)
           }
         }

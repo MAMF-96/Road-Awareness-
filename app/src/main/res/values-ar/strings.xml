@@ -453,4 +453,8 @@
         <item quantity="other">سجل الرحلات، %d رحلة</item>
     </plurals>
     <string name="settings_low_memory_detected">تم اكتشاف جهاز بذاكرة منخفضة</string>
+    <string name="count_slow_lane_toggle">عدّ شوارع الخدمة</string>
+    <string name="count_from_here">ابدأ العدّ من هنا</string>
+    <string name="enter_slow_lane_in">ادخل الشارع الخدمي بعد %1$s</string>
+    <string name="blocked_no_access">ممنوع الدخول</string>
 </resources>
