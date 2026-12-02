@@ -254,10 +254,11 @@ fun FloatingStatusChipsStrip(
 
   // One chip style: 32dp high, 12dp radius, 13sp medium.
   val shape = RoundedCornerShape(12.dp)
+  // Two testTags on one node keep only the outer one, so the row tag lives on a wrapper.
+  Box(modifier = modifier.testTag("floating_status_chips_row")) {
   Row(
     modifier =
-      modifier
-        .testTag("floating_status_chips_row")
+      Modifier
         .heightIn(min = 32.dp)
         .clip(shape)
         .background(bg)
@@ -287,6 +288,7 @@ fun FloatingStatusChipsStrip(
       }
     }
   }
+}
 }
 
 /**
