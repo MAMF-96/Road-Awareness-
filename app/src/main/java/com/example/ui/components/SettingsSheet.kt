@@ -158,7 +158,6 @@ fun SettingsBottomSheet(
   onSelectDeveloperOrientation: (DeveloperOrientation) -> Unit = {},
   onSelectLandscapePanelSide: (LandscapePanelSide) -> Unit = {},
   onSelectUnitPreference: (UnitPreference) -> Unit = {},
-  onSelectHorizon: (Double) -> Unit = {},
   onToggleShowMinorJunctions: (Boolean) -> Unit = {},
   onToggleLandmarksAhead: (Boolean) -> Unit = {},
   onSelectLadderOrder: (LadderOrder) -> Unit = {},
@@ -433,30 +432,8 @@ fun SettingsBottomSheet(
 
       HorizontalDivider(color = roadColors.divider)
 
-      // Road-ahead horizon (1 / 2 / 3 / 5 km) + minor junctions + landmarks ahead
+      // Minor junctions + landmarks ahead
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = stringResource(R.string.settings_horizon),
-          fontSize = 16.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          listOf(1000.0, 2000.0, 3000.0, 5000.0).forEach { meters ->
-            val kmInt = (meters / 1000.0).toInt()
-            val selected = kotlin.math.abs(uiState.settings.horizonDistanceMeters - meters) < 100.0
-            ThemeOptionChip(
-              label = formatRoadDistance(meters, uiState.effectiveUnitSystem),
-              selected = selected,
-              onClick = { onSelectHorizon(meters) },
-              modifier = Modifier.weight(1f).testTag("horizon_option_${kmInt}km"),
-            )
-          }
-        }
-
         SettingsSwitchRow(
           title = stringResource(R.string.settings_show_minor_junctions),
           subtitle = stringResource(R.string.settings_show_minor_junctions_sub),

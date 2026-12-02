@@ -125,7 +125,6 @@ class SettingsRepository internal constructor(
   private val keyTestSpotsSeeded = booleanPreferencesKey("test_spots_seeded")
   private val keyDeveloperOrientation = stringPreferencesKey("developer_orientation")
   private val keyLandscapePanelSide = stringPreferencesKey("landscape_panel_side")
-  private val keyHorizonDistanceMeters = doublePreferencesKey("horizon_distance_meters")
   private val keyShowMinorJunctions = booleanPreferencesKey("show_minor_junctions")
   private val keyLandmarksAheadEnabled = booleanPreferencesKey("landmarks_ahead_enabled")
   private val keyRecentSearches = stringPreferencesKey("recent_searches_json")
@@ -215,9 +214,8 @@ class SettingsRepository internal constructor(
         testSpotsSeeded = prefs[keyTestSpotsSeeded] ?: false,
         developerOrientation = devOrientation,
         landscapePanelSide = panelSide,
-        horizonDistanceMeters =
-          (prefs[keyHorizonDistanceMeters] ?: AppConfig.DRIVING_DEFAULT_HORIZON_M)
-            .coerceIn(AppConfig.DRIVING_MIN_LOOKAHEAD_M, AppConfig.DRIVING_MAX_LOOKAHEAD_M),
+        // Horizon is fixed at 3 km; any saved value is ignored.
+        horizonDistanceMeters = AppConfig.DRIVING_DEFAULT_HORIZON_M,
         showMinorJunctions = prefs[keyShowMinorJunctions] ?: true,
         landmarksAheadEnabled = prefs[keyLandmarksAheadEnabled] ?: true,
         recentSearches = decodeRecentSearches(prefs[keyRecentSearches]),
@@ -360,11 +358,6 @@ class SettingsRepository internal constructor(
 
   suspend fun setLandscapePanelSide(side: LandscapePanelSide) {
     store.edit { it[keyLandscapePanelSide] = side.name }
-  }
-
-  suspend fun setHorizonDistanceMeters(meters: Double) {
-    val clamped = meters.coerceIn(AppConfig.DRIVING_MIN_LOOKAHEAD_M, AppConfig.DRIVING_MAX_LOOKAHEAD_M)
-    store.edit { it[keyHorizonDistanceMeters] = clamped }
   }
 
   suspend fun setShowMinorJunctions(enabled: Boolean) {

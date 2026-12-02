@@ -171,9 +171,7 @@ class MockControlAndOrientationTest {
 
   @Test
   fun mockSpeedLookaheadAndInspectorReportFormat() {
-    val look5 = AheadGraphAnalyzer.computeLookaheadMeters(TravelMode.DRIVING, 5.0 / 3.6)
-    val look90 = AheadGraphAnalyzer.computeLookaheadMeters(TravelMode.DRIVING, 90.0 / 3.6)
-    assertTrue(look90 > look5)
+    assertEquals(3_000.0, AheadGraphAnalyzer.computeLookaheadMeters(TravelMode.DRIVING), 0.001)
 
     val state =
       RoadHudUiState(

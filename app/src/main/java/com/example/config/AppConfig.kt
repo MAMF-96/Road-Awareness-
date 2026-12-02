@@ -81,7 +81,7 @@ object AppConfig {
   const val OVERPASS_WALKING_RADIUS_M = 200.0
   const val OVERPASS_WALKING_AHEAD_M = 200.0
 
-  // Lookahead Horizons (configured 1/2/3/5 km, default 3 km Driving, 1 km Walking)
+  // Lookahead Horizons (fixed 3 km Driving, 1 km Walking)
   const val DRIVING_MIN_LOOKAHEAD_M = 1_000.0
   const val DRIVING_DEFAULT_HORIZON_M = 3_000.0
   const val DRIVING_MAX_LOOKAHEAD_M = 5_000.0

@@ -934,7 +934,6 @@ fun WholeRoadSheet(
   timelineEntries: List<AheadTimelineEntry>,
   selectedFeatureIndex: Int,
   unitSystem: UnitSystem,
-  horizonMeters: Double,
   showMinorJunctions: Boolean,
   isDividedRoad: Boolean,
   horizonStoppedAtUnloadedBorder: Boolean,
@@ -943,7 +942,6 @@ fun WholeRoadSheet(
   isLandscape: Boolean,
   windowWidthDp: Int,
   onSelectFeature: (Int) -> Unit,
-  onSelectHorizon: (Double) -> Unit,
   onToggleShowMinor: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
@@ -1062,43 +1060,12 @@ fun WholeRoadSheet(
           }
         }
 
-        // Horizon chips (1 / 2 / 3 / 5 km) + Show minor toggle
+        // Show minor toggle
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          listOf(1000.0, 2000.0, 3000.0, 5000.0).forEach { hMeters ->
-            val selected = abs(horizonMeters - hMeters) <= 100.0
-            val label = formatRoadDistance(hMeters, unitSystem)
-            FilterChip(
-              selected = selected,
-              onClick = {
-                TouchTelemetry.recordControlHandled("whole_road_horizon_${hMeters.toInt()}")
-                onSelectHorizon(hMeters)
-              },
-              label = {
-                Text(
-                  text = label,
-                  fontSize = 15.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  maxLines = 1,
-                )
-              },
-              colors =
-                FilterChipDefaults.filterChipColors(
-                  selectedContainerColor = RoadColors.Primary,
-                  selectedLabelColor = Color.White,
-                  containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
-                  labelColor = primaryTextColor,
-                ),
-              modifier =
-                Modifier
-                  .heightIn(min = 56.dp)
-                  .testTag("whole_road_horizon_${(hMeters / 1000.0).toInt()}km"),
-            )
-          }
-
           FilterChip(
             selected = showMinorJunctions,
             onClick = {

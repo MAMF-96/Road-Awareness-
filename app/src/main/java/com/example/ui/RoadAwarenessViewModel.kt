@@ -714,12 +714,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     if (_uiState.value.travelMode == mode) return
     lastFetchMode = mode
     val loc = _uiState.value.location
-    val newLookahead =
-      AheadGraphAnalyzer.computeLookaheadMeters(
-        mode,
-        loc?.speedMps ?: 0.0,
-        _uiState.value.settings.horizonDistanceMeters,
-      )
+    val newLookahead = AheadGraphAnalyzer.computeLookaheadMeters(mode)
     _uiState.update {
       it.copy(
         travelMode = mode,
@@ -1558,21 +1553,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
     viewModelScope.launch { settingsRepo.setUnitPreference(pref) }
     refreshPipelineDiagnostics()
-  }
-
-  fun setHorizonDistanceMeters(meters: Double) {
-    val clamped = meters.coerceIn(AppConfig.DRIVING_MIN_LOOKAHEAD_M, AppConfig.DRIVING_MAX_LOOKAHEAD_M)
-    _uiState.update { it.copy(settings = it.settings.copy(horizonDistanceMeters = clamped)) }
-    viewModelScope.launch { settingsRepo.setHorizonDistanceMeters(clamped) }
-    val loc = _uiState.value.location ?: return
-    val mode = _uiState.value.travelMode
-    val newLookahead = AheadGraphAnalyzer.computeLookaheadMeters(mode, loc.speedMps, clamped)
-    _uiState.update { it.copy(lookaheadMeters = newLookahead) }
-    val snap = roadGraphRepository.currentSnapshot()
-    if (snap.graph.ways.isNotEmpty()) runAnalysis(snap, loc, mode)
-    viewModelScope.launch(pipelineDispatcher) {
-      startCorridorFetch(loc, mode, forceFetch = false, debounceHeadingTurn = false)
-    }
   }
 
   fun setShowMinorJunctions(enabled: Boolean) {
@@ -2542,8 +2522,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
     lastOdometerPoint = snapshot.point
     val mode = _uiState.value.travelMode
-    val horizonSetting = _uiState.value.settings.horizonDistanceMeters
-    val lookahead = AheadGraphAnalyzer.computeLookaheadMeters(mode, snapshot.speedMps, horizonSetting)
+    val lookahead = AheadGraphAnalyzer.computeLookaheadMeters(mode)
     recordTrailingBreadcrumb(snapshot.point)
     if (snapshot.speedMps >= 1.5 || _uiState.value.isSimulatingDrive || forceFetch) {
       lastActiveMovementAtMs = System.currentTimeMillis()
@@ -3071,7 +3050,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                   matched = m.primary,
                   mode = mode,
                   speedMps = snapshot.speedMps,
-                  configuredHorizonMeters = currentSettings.horizonDistanceMeters,
                   showMinorJunctions = currentSettings.showMinorJunctions,
                   pois = snap.pois,
                   landmarksEnabled = currentSettings.landmarksAheadEnabled,
@@ -3124,7 +3102,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                     newTimelineEntries = res.timelineEntries,
                     newLandmarks = res.landmarksAhead,
                     loadedCorridorMeters = res.loadedCorridorMeters,
-                    configuredHorizonMeters = currentSettings.horizonDistanceMeters,
                     isPartialBudgetResult = res.isPartialBudgetResult,
                     horizonStoppedAtUnloadedBorder = res.horizonStoppedAtUnloadedBorder,
                     loadedCorridorHasSegments = hasSegments,
@@ -3262,7 +3239,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                       newTimelineEntries = emptyList(),
                       newLandmarks = emptyList(),
                       loadedCorridorMeters = 0.0,
-                      configuredHorizonMeters = currentSettings.horizonDistanceMeters,
                       isPartialBudgetResult = false,
                       horizonStoppedAtUnloadedBorder = false,
                       loadedCorridorHasSegments = false,

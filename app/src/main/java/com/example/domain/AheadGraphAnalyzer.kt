@@ -165,31 +165,12 @@ object AheadGraphAnalyzer {
     return cells.joinToString(",")
   }
 
+  /** Fixed analysis horizon (about 3 km driving), never tied to speed. */
   fun computeLookaheadMeters(
     mode: TravelMode,
-    speedMps: Double,
     configuredHorizonMeters: Double = AppConfig.DRIVING_DEFAULT_HORIZON_M,
-  ): Double {
-    return if (mode == TravelMode.WALKING) {
-      AppConfig.WALKING_LOOKAHEAD_M
-    } else {
-      val minM = AppConfig.DRIVING_MIN_LOOKAHEAD_M
-      val maxM = configuredHorizonMeters.coerceIn(minM, AppConfig.DRIVING_MAX_LOOKAHEAD_M)
-      val ratio = ((speedMps - 2.0) / 20.0).coerceIn(0.0, 1.0)
-      minM + ratio * (maxM - minM)
-    }
-  }
-
-  /**
-   * How far ahead streets are SHOWN (map signs, HUD L/R counts), scaled by speed:
-   * ~300 m at 20 km/h up to ~1 km at 90 km/h (driving); walking 200 m. Analysis horizon is separate.
-   */
-  fun computeDisplayRangeMeters(mode: TravelMode, speedMps: Double): Double {
-    if (mode == TravelMode.WALKING) return 200.0
-    val kmh = (speedMps * 3.6).coerceAtLeast(0.0)
-    val t = ((kmh - 20.0) / 70.0).coerceIn(0.0, 1.0)
-    return 300.0 + t * 700.0
-  }
+  ): Double =
+    if (mode == TravelMode.WALKING) AppConfig.WALKING_LOOKAHEAD_M else configuredHorizonMeters
 
   fun effectiveLayer(tags: OsmTags): Int {
     tags.layer?.trim()?.toIntOrNull()?.let { return it }
@@ -403,7 +384,7 @@ object AheadGraphAnalyzer {
     val startNs = System.nanoTime()
     val hardSafetyDeadlineNs = startNs + 600_000_000L
     val isReducedHorizon = graph.ways.size > 8_000
-    val rawLookahead = computeLookaheadMeters(mode, speedMps, configuredHorizonMeters)
+    val rawLookahead = computeLookaheadMeters(mode, configuredHorizonMeters)
     val maxLookahead = if (isReducedHorizon) min(rawLookahead, 3_000.0) else rawLookahead
     val compositeCorridorMeters =
       if (mode == TravelMode.DRIVING) DRIVING_COMPOSITE_CORRIDOR_M else WALKING_COMPOSITE_CORRIDOR_M
