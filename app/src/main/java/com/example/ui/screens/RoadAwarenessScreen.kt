@@ -205,6 +205,7 @@ fun RoadAwarenessScreen(
 
   FrameQualityMonitorEffect(
     enabled = uiState.settings.qualitySetting == QualitySetting.AUTO,
+    active = (uiState.location?.speedMps ?: 0.0) >= 1.5 || uiState.isSimulatingDrive,
     onLowQualityChanged = { low -> viewModel.updateAutoLowQuality(low) },
   )
 

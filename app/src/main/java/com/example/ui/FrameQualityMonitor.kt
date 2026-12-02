@@ -98,15 +98,19 @@ class FrameQualityStateMachine {
   }
 }
 
+private const val IDLE_SAMPLE_WINDOW_NANOS = 2_000_000_000L
+
 @Composable
 fun FrameQualityMonitorEffect(
   enabled: Boolean,
+  active: Boolean,
   onLowQualityChanged: (Boolean) -> Unit,
 ) {
   val latestCallback by rememberUpdatedState(onLowQualityChanged)
   val monitor = remember { FrameQualityStateMachine() }
 
-  LaunchedEffect(enabled) {
+  // Samples continuously while [active] (moving); otherwise only for a short tail after a state change.
+  LaunchedEffect(enabled, active) {
     if (!enabled) {
       monitor.reset()
       latestCallback(false)
@@ -114,7 +118,9 @@ fun FrameQualityMonitorEffect(
     }
     var prevNanos = 0L
     var lastNotified = monitor.isLowQuality
-    while (true) {
+    var tailStartNanos = -1L
+    var done = false
+    while (!done) {
       withFrameNanos { frameNanos ->
         if (prevNanos > 0L) {
           val deltaMs = (frameNanos - prevNanos) / 1_000_000.0
@@ -126,6 +132,10 @@ fun FrameQualityMonitorEffect(
           }
         }
         prevNanos = frameNanos
+        if (!active) {
+          if (tailStartNanos < 0L) tailStartNanos = frameNanos
+          else if (frameNanos - tailStartNanos >= IDLE_SAMPLE_WINDOW_NANOS) done = true
+        }
       }
     }
   }
