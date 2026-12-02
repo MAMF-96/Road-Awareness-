@@ -199,7 +199,6 @@ internal fun PortraitOffRoadCandidateRow(
           fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
-          maxLines = 2,
         )
       }
     }
@@ -247,7 +246,6 @@ internal fun DirectionChoiceCardRow(
           fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 2,
         )
         Text(
           text = stringResource(R.string.offroad_direction_features_format, group.features.size),
@@ -564,7 +562,6 @@ internal fun PortraitBranchRow(
             text = leadsText,
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
           )
         }
 
@@ -594,7 +591,6 @@ internal fun PortraitBranchRow(
               color = roadColors.blockedText,
               fontSize = 13.sp,
               fontWeight = FontWeight.Medium,
-              maxLines = 2,
             )
           }
           if (isFoundHighlight) {
@@ -734,7 +730,6 @@ internal fun NonBranchingDetailRow(
           fontSize = 13.sp,
           fontWeight = FontWeight.Medium,
           color = if (feature.type == FeatureType.ROAD_WORKS) roadColors.blockedText else MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 2,
         )
       }
     }

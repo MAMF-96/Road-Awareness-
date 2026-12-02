@@ -17,10 +17,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MergeType
+import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Sync
@@ -45,7 +46,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import com.example.data.model.BranchStatus
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -298,7 +301,7 @@ private fun HudNextCard(
   val accent = MaterialTheme.colorScheme.primary
   val icon =
     when {
-      row.isSlowRoadStretch -> Icons.AutoMirrored.Filled.MergeType
+      row.isSlowRoadStretch -> Icons.Filled.MergeType
       row.leftBranches.isNotEmpty() -> Icons.Default.TurnLeft
       row.rightBranches.isNotEmpty() -> Icons.Default.TurnRight
       else -> Icons.Default.Navigation
@@ -352,6 +355,7 @@ private fun HudNextCard(
       )
     }
   }
+  val lrCd = stringResource(R.string.hud_lr_counts_cd, leftCount, rightCount)
   val lrChip: @Composable () -> Unit = {
     if (leftCount + rightCount > 0) {
       Text(
@@ -366,6 +370,7 @@ private fun HudNextCard(
             .clip(RoundedCornerShape(8.dp))
             .background(Color.White.copy(alpha = 0.10f))
             .padding(horizontal = 6.dp, vertical = 2.dp)
+            .semantics { contentDescription = lrCd }
             .testTag("hud_lr_chip"),
       )
     }
@@ -496,11 +501,14 @@ private fun SpeedLimitBadge(limitKmh: Int, speedKmh: Double, imperial: Boolean) 
   Box(
     modifier =
       Modifier
-        .size(38.dp)
+        .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
         .clip(CircleShape)
         .background(if (over) red else Color.White)
         .border(3.dp, red, CircleShape)
-        .semantics { contentDescription = label }
+        .semantics {
+          contentDescription = label
+          liveRegion = LiveRegionMode.Polite
+        }
         .testTag(if (over) "speed_limit_badge_over" else "speed_limit_badge"),
     contentAlignment = Alignment.Center,
   ) {

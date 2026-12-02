@@ -416,7 +416,7 @@ internal fun LandscapeSidePanelContent(
       // Bottom edge chevron toggle button (Material3 TextButton, no vertical drag)
       val chevronInteraction = rememberPressHapticInteractionSource()
       val chevronPressed by chevronInteraction.collectIsPressedAsState()
-      val chevronHeight = if (compactSpace) 24.dp else 48.dp
+      val chevronHeight = 48.dp
       TextButton(
         onClick = {
           TouchTelemetry.recordControlHandled("panel_chevron_toggle")
@@ -560,7 +560,7 @@ internal fun MoreBranchesChip(
   val interactionSource = rememberPressHapticInteractionSource()
   val pressed by interactionSource.collectIsPressedAsState()
   val isDark = LocalGlassConfig.current.isDark
-  val chipMinH = if (compact) 26.dp else 48.dp
+  val chipMinH = 48.dp
   Button(
     onClick = {
       TouchTelemetry.recordControlHandled("more_branches_chip")
@@ -709,7 +709,7 @@ internal fun FeatureSelectorDots(
           else Color.Transparent,
         modifier =
           Modifier
-            .size(26.dp)
+            .size(48.dp)
             .testTag("feature_chip_${feat.index}"),
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -777,7 +777,6 @@ internal fun LandscapeSideCompactBranchRow(
       modifier =
         innerMod
           .fillMaxWidth()
-          .then(if (compact) Modifier.heightIn(max = 34.dp) else Modifier)
           .then(borderMod),
     ) {
       if (compact) {
@@ -817,7 +816,6 @@ internal fun LandscapeSideCompactBranchRow(
               lineHeight = 16.sp,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface,
-              maxLines = 1,
             )
           }
           Icon(
@@ -895,7 +893,6 @@ internal fun LandscapeSideCompactBranchRow(
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
               )
             }
             Text(
