@@ -75,10 +75,23 @@ object MapServiceRuntime {
   fun reportFailure(service: MapService, reason: String): Boolean {
     val before = _state.value
     if (service in before.failed) return false
+    // No network (tunnel, airplane mode) is not the service's fault; don't stick the session on the other one.
+    if (!hasInternet()) return false
     val next = before.copy(failed = before.failed + service)
     val msg = "Map service $service failed ($reason); using ${next.display}"
     _state.value = next.copy(notice = msg)
     appContext?.let { CrashDiagnostics.recordNonFatal(it, IOException(msg)) }
     return next.display != before.display || next.roads != before.roads
+  }
+
+  private fun hasInternet(): Boolean {
+    val ctx = appContext ?: return true
+    return try {
+      val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+      val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+      caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    } catch (_: Exception) {
+      true
+    }
   }
 }
