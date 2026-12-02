@@ -456,4 +456,12 @@
     <string name="count_from_here">Count from here</string>
     <string name="enter_slow_lane_in">Enter slow lane in %1$s</string>
     <string name="blocked_no_access">No access</string>
+    <string name="map_service_title">Map service</string>
+    <string name="map_service_openfreemap">OpenFreeMap (default)</string>
+    <string name="map_service_protomaps">Protomaps</string>
+    <string name="protomaps_api_key">Protomaps API key</string>
+    <string name="protomaps_import_file">Import .pmtiles file</string>
+    <string name="protomaps_remove_file">Remove file</string>
+    <string name="protomaps_file_current">Imported file: %1$s</string>
+    <string name="map_service_note">If the selected service fails, the app switches to the other one for this session. Offline map downloads always use OpenFreeMap.</string>
 </resources>

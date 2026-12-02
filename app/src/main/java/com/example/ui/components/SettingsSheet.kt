@@ -166,6 +166,7 @@ fun SettingsBottomSheet(
   onSelectLadderOrder: (LadderOrder) -> Unit = {},
   onSelectStreetDisplay: (com.example.data.model.StreetDisplayMode) -> Unit = {},
   onSetShowSchematic: (Boolean) -> Unit = {},
+  mapServiceActions: MapServiceActions = MapServiceActions(),
   onToggleTripHistory: (Boolean) -> Unit = {},
   @Suppress("UNUSED_PARAMETER") onClearTripHistory: () -> Unit = {},
   onOpenTripHistory: () -> Unit = {},
@@ -546,6 +547,13 @@ fun SettingsBottomSheet(
           onResume = { offlineMgr.resume(it) },
           onDelete = { offlineMgr.delete(it) },
           currentTileTemplate = offlineTileUrlInfo.template,
+        )
+
+        MapServiceSection(
+          selected = uiState.settings.mapService,
+          apiKey = uiState.settings.protomapsApiKey,
+          fileName = uiState.settings.protomapsFileName,
+          actions = mapServiceActions,
         )
 
         // Trip history (opt-in, device only): recording switch + entry to its own screen.

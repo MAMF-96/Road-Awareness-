@@ -530,6 +530,13 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
     viewModelScope.launch {
       settingsRepo.settingsFlow.collect { prefs ->
+        val app = getApplication<Application>()
+        com.example.data.remote.MapServiceRuntime.update(
+          app,
+          prefs.mapService,
+          prefs.protomapsApiKey,
+          if (prefs.protomapsFileName != null) com.example.data.remote.ProtomapsConfig.importFile(app.filesDir) else null,
+        )
         val modeChanged = _uiState.value.travelMode != prefs.travelMode
         val showEdgesChanged = _uiState.value.settings.showGraphEdges != prefs.showGraphEdges
         val shouldApplyInit = !initializedFromSettings
@@ -1630,6 +1637,53 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   fun setShowSchematic(enabled: Boolean) {
     _uiState.update { it.copy(settings = it.settings.copy(showSchematicOverride = enabled)) }
     viewModelScope.launch { settingsRepo.setShowSchematic(enabled) }
+  }
+
+  fun setMapService(service: com.example.data.model.MapService) {
+    viewModelScope.launch { settingsRepo.setMapService(service) }
+  }
+
+  fun setProtomapsApiKey(key: String) {
+    viewModelScope.launch { settingsRepo.setProtomapsApiKey(key.trim()) }
+  }
+
+  /** Copies the picked .pmtiles into app files (checks the "PMTiles" magic) and records its display name. */
+  fun importPmtiles(uri: android.net.Uri) {
+    val app = getApplication<Application>()
+    viewModelScope.launch {
+      runCatching {
+        withContext(Dispatchers.IO) {
+          val name =
+            app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+              ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "map.pmtiles"
+          val dest = com.example.data.remote.ProtomapsConfig.importFile(app.filesDir)
+          dest.parentFile?.mkdirs()
+          val tmp = java.io.File(dest.parentFile, "import.tmp")
+          (app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("cannot open file")).use { input ->
+            tmp.outputStream().use { input.copyTo(it) }
+          }
+          val magic = tmp.inputStream().use { ins -> ByteArray(7).also { ins.read(it) }.toString(Charsets.US_ASCII) }
+          if (magic != "PMTiles") {
+            tmp.delete()
+            throw java.io.IOException("not a .pmtiles file")
+          }
+          if (!tmp.renameTo(dest)) {
+            dest.delete()
+            if (!tmp.renameTo(dest)) throw java.io.IOException("could not store file")
+          }
+          name
+        }
+      }.onSuccess { name -> settingsRepo.setProtomapsFileName(name) }
+        .onFailure { CrashDiagnostics.recordNonFatal(app, it) }
+    }
+  }
+
+  fun removePmtiles() {
+    val app = getApplication<Application>()
+    viewModelScope.launch {
+      withContext(Dispatchers.IO) { runCatching { com.example.data.remote.ProtomapsConfig.importFile(app.filesDir).delete() } }
+      settingsRepo.setProtomapsFileName(null)
+    }
   }
 
   fun setTripHistoryEnabled(enabled: Boolean) {

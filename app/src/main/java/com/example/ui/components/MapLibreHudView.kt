@@ -17,6 +17,7 @@ import android.text.TextPaint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -46,6 +47,7 @@ import com.example.data.model.TileRoadHint
 import com.example.data.model.TravelMode
 import com.example.data.remote.DarkMapStyleGenerator
 import com.example.data.remote.DebugNetworkSimulator
+import com.example.data.remote.MapServiceRuntime
 import com.example.domain.GeoMath
 import com.example.domain.StreetLabelPlanner
 import com.example.domain.StreetLabelTelemetry
@@ -272,6 +274,8 @@ private fun MapLibreHudViewInternal(
   var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
   var loadedStyle by remember { mutableStateOf<Style?>(null) }
   var lastLoadedDarkTheme by remember { mutableStateOf<Boolean?>(null) }
+  val displayService = MapServiceRuntime.state.collectAsState().value.display
+  var lastLoadedService by remember { mutableStateOf<com.example.data.model.MapService?>(null) }
   var isMapDestroyed by remember { mutableStateOf(false) }
   var lastLiveFallbackQueryMs by remember { mutableLongStateOf(0L) }
   var hasStarted by remember { mutableStateOf(false) }
@@ -535,11 +539,12 @@ private fun MapLibreHudViewInternal(
     }
   }
 
-  LaunchedEffect(mapInstance, isMapDark) {
+  LaunchedEffect(mapInstance, isMapDark, displayService) {
     val map = mapInstance ?: return@LaunchedEffect
     if (isMapDestroyed || mapView.isDestroyed) return@LaunchedEffect
-    if (lastLoadedDarkTheme == isMapDark && loadedStyle != null) return@LaunchedEffect
+    if (lastLoadedDarkTheme == isMapDark && lastLoadedService == displayService && loadedStyle != null) return@LaunchedEffect
     lastLoadedDarkTheme = isMapDark
+    lastLoadedService = displayService
     loadedStyle = null
     val savedCam = map.cameraPosition
 
@@ -602,12 +607,17 @@ private fun MapLibreHudViewInternal(
     }
   }
 
-  DisposableEffect(mapView, mapInstance, isMapDark) {
+  DisposableEffect(mapView, mapInstance, isMapDark, displayService) {
     val failListener =
       MapView.OnDidFailLoadingMapListener { errorMsg ->
         val map = mapInstance ?: return@OnDidFailLoadingMapListener
         if (isMapDestroyed || mapView.isDestroyed) return@OnDidFailLoadingMapListener
         if (fallbackApplied || map.style?.isFullyLoaded == true) return@OnDidFailLoadingMapListener
+        // Primary service failed: switch to the other one (the style effect reloads) before the raster last resort.
+        if (MapServiceRuntime.reportFailure(displayService, errorMsg.ifBlank { "style load failed" })) {
+          currentOnStyleErrorChange(MapServiceRuntime.state.value.notice)
+          return@OnDidFailLoadingMapListener
+        }
         fallbackApplied = true
         loadedStyle = null
         val savedCam = map.cameraPosition
@@ -726,7 +736,7 @@ private fun MapLibreHudViewInternal(
 
     val latestLoc = currentUiState.location ?: loc
     val vectorSources = style.sources.filterIsInstance<VectorSource>()
-    val layerNames = listOf("transportation", "transportation_name")
+    val layerNames = listOf("transportation", "transportation_name", "roads")
     // querySourceFeatures must run on main; the geometry/distance scan does not.
     val raw =
       vectorSources.flatMap { vSource ->
