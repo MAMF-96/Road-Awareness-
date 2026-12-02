@@ -419,10 +419,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       for (row in rows) {
         if (row.isLoadingContinues || row.isSlowRoadStretch) continue
         row.leftBranches.forEach {
-          add(com.example.domain.SideStreet(RelativeDirection.LEFT, row.distanceMeters, com.example.domain.SideOrdinalCounter.nameKey(it.name)))
+          add(com.example.domain.SideStreet(RelativeDirection.LEFT, row.distanceMeters, com.example.domain.SideOrdinalCounter.nameKey(it.name), it.passByRelation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP))
         }
         row.rightBranches.forEach {
-          add(com.example.domain.SideStreet(RelativeDirection.RIGHT, row.distanceMeters, com.example.domain.SideOrdinalCounter.nameKey(it.name)))
+          add(com.example.domain.SideStreet(RelativeDirection.RIGHT, row.distanceMeters, com.example.domain.SideOrdinalCounter.nameKey(it.name), it.passByRelation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP))
         }
       }
     }
@@ -432,7 +432,19 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     features: List<com.example.data.model.RoadFeature>,
     timeline: List<com.example.data.model.AheadTimelineEntry>,
   ): List<com.example.domain.SideOrdinal> =
-    synchronized(sideOrdinalCounter) { sideOrdinalCounter.update(odometerMeters, sideStreetsOf(features, timeline)) }
+    synchronized(sideOrdinalCounter) {
+      sideOrdinalCounter.includeSlowLane = _uiState.value.settings.countSlowLaneStreets
+      sideOrdinalCounter.update(odometerMeters, sideStreetsOf(features, timeline))
+    }
+
+  /** Whole-road header toggle: count streets reached only via the slow lane, or skip them. */
+  fun setCountSlowLaneStreets(enabled: Boolean) {
+    _uiState.update { it.copy(settings = it.settings.copy(countSlowLaneStreets = enabled)) }
+    viewModelScope.launch { settingsRepo.setCountSlowLaneStreets(enabled) }
+    val st = _uiState.value
+    val ordinals = computeSideOrdinals(st.features, st.timelineEntries)
+    _uiState.update { it.copy(sideOrdinals = ordinals) }
+  }
 
   /** Long-press on a ladder row: count streets from this point ("2nd right after the bridge"). */
   fun setCountAnchor(label: String, distanceAheadMeters: Double) {

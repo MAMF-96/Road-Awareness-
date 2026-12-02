@@ -9,6 +9,8 @@ data class SideStreet(
   val side: RelativeDirection,
   val distanceMeters: Double,
   val nameKey: String,
+  /** Reachable only through the slow lane (frontage road). */
+  val viaSlowLane: Boolean = false,
 )
 
 /** "2nd street on the right": the ordinal of a side street, counted per side. */
@@ -34,6 +36,9 @@ class SideOrdinalCounter {
   var anchor: Anchor? = null
     private set
 
+  /** False: slow-lane-only streets are not counted (ordinals recompute on the next update). */
+  var includeSlowLane: Boolean = true
+
   private val passedLeft = HashSet<Long>()
   private val passedRight = HashSet<Long>()
   private var lastEligible: List<Pair<SideStreet, Double>> = emptyList()
@@ -54,7 +59,8 @@ class SideOrdinalCounter {
 
   fun update(odometerMeters: Double, streets: List<SideStreet>): List<SideOrdinal> {
     val sideStreets =
-      streets.filter { (it.side == RelativeDirection.LEFT || it.side == RelativeDirection.RIGHT) && it.distanceMeters > 0.0 }
+      streets.filter { (it.side == RelativeDirection.LEFT || it.side == RelativeDirection.RIGHT) && it.distanceMeters > 0.0 &&
+          (includeSlowLane || !it.viaSlowLane) }
     val a = anchor
     if (a == null) {
       return sideStreets
