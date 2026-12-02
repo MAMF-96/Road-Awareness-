@@ -150,7 +150,8 @@ fun FloatingStatusChipsStrip(
   val acc = uiState.location?.accuracyMeters
   val mock = uiState.isMockModeActive
   val noPermission = !uiState.hasLocationPermission && !mock
-  val gpsSearching = !mock && !noPermission && (uiState.location == null || uiState.isGpsSearching)
+  // No fix yet is already said by the header ("Waiting for GPS"); the banner reports only an active GPS search.
+  val gpsSearching = !mock && !noPermission && uiState.isGpsSearching
   val lowAccuracy = uiState.debugPoorGps || (acc != null && acc > 15f && !mock)
   val roadFailed = uiState.roadDataFailedStage != null
   val isOffline = uiState.debugOffline || uiState.showOfflineChipAfter5s
