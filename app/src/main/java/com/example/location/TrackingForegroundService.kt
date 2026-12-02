@@ -43,7 +43,9 @@ object TrackingServicePolicy {
     isDriving: Boolean,
     isFollowingUser: Boolean,
     timeoutMs: Long = IDLE_AUTO_STOP_MS,
+    isCharging: Boolean = false,
   ): Boolean {
+    if (isCharging) return false // powered head unit: never idle-stop
     if (idleSinceMs == null || idleSinceMs <= 0L) return false
     return (nowMs - idleSinceMs) >= timeoutMs
   }
@@ -65,6 +67,7 @@ class TrackingForegroundService : Service() {
             idleSinceMs = idleSinceMs,
             isDriving = isDriving,
             isFollowingUser = isFollowingUser,
+            isCharging = LocationTracker.isCharging(this@TrackingForegroundService),
           )
         ) {
           stopForegroundAndSelf()

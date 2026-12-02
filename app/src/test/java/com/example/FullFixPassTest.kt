@@ -295,6 +295,15 @@ class FullFixPassTest {
         isFollowingUser = true,
       ),
     )
+    assertFalse(
+      TrackingServicePolicy.shouldAutoStopIdle(
+        nowMs = 1_000_000L,
+        idleSinceMs = 100_000L,
+        isDriving = true,
+        isFollowingUser = true,
+        isCharging = true,
+      ),
+    )
   }
 
   // Part 4 & 5: RoadLadderBuilder, LadderTextSize scale, NameOrder ordering & case-insensitive dedup

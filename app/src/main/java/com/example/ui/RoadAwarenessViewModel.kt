@@ -714,6 +714,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         idleSinceMs = if (isActiveMoving) null else lastActiveMovementAtMs,
         isDriving = st.travelMode == TravelMode.DRIVING,
         isFollowingUser = st.isFollowingUser,
+        isCharging = LocationTracker.isCharging(getApplication()),
       )
     return !idleStop &&
       TrackingServicePolicy.shouldRunInBackground(

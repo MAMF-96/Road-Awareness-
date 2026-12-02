@@ -2,10 +2,16 @@ package com.example.location
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.BatteryManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -14,6 +20,9 @@ import com.example.config.AppConfig
 import com.example.data.model.GeoPoint
 import com.example.data.model.LocationSnapshot
 import com.example.domain.GeoMath
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -36,7 +45,19 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class LocationTracker(context: Context) {
-  private val fusedClient = LocationServices.getFusedLocationProviderClient(context)
+  private val appContext = context.applicationContext ?: context
+  // Aftermarket head units often lack Play Services: probe once, fall back to LocationManager.
+  private val fusedClient: FusedLocationProviderClient? =
+    runCatching {
+      if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS) {
+        LocationServices.getFusedLocationProviderClient(context)
+      } else {
+        null
+      }
+    }.getOrNull()
+  private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+  @Volatile private var usingPlatformUpdates = false
+  @Volatile private var lastGpsFixMs = 0L
   private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
   private val rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
   private val accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -180,28 +201,7 @@ class LocationTracker(context: Context) {
       override fun onLocationResult(result: LocationResult) {
         if (mockEnabledAtomic.get() || !isLiveCallbacksRegistered) return
         val loc = result.lastLocation ?: return
-        val newPt = GeoPoint(loc.latitude, loc.longitude)
-        val nowMs = System.currentTimeMillis()
-        val jumpCheck = checkLiveJump(lastAcceptedLivePoint, lastAcceptedLiveTimeMs, newPt, nowMs)
-        if (jumpCheck.isRejected) {
-          recordIgnoredJump(newPt, jumpCheck.distanceMeters, jumpCheck.deltaMs)
-          return
-        }
-        lastAcceptedLivePoint = newPt
-        lastAcceptedLiveTimeMs = nowMs
-        lastLivePoint = newPt
-        lastLiveSpeed = if (loc.hasSpeed()) loc.speed.toDouble() else 0.0
-        lastLiveAccuracy = if (loc.hasAccuracy()) loc.accuracy else null
-        lastLiveBearing =
-          if (loc.hasBearing() && lastLiveSpeed >= AppConfig.STATIONARY_SPEED_THRESHOLD_MPS) {
-            loc.bearing.toDouble()
-          } else {
-            null
-          }
-        updatePowerState(lastLiveSpeed, nowMs)
-        _isGpsSearching.value = false
-        _liveSourceEvents.tryEmit("LIVE_FUSED")
-        emitLiveSnapshot()
+        acceptLiveLocation(loc, "LIVE_FUSED", updatePower = true)
       }
 
       // Tunnel / signal loss: no new fixes arrive, so say so instead of showing the last fix as live.
@@ -210,6 +210,106 @@ class LocationTracker(context: Context) {
         if (!availability.isLocationAvailable) _isGpsSearching.value = true
       }
     }
+
+  // Single path for fused callbacks, LocationManager listener and last-known fixes.
+  private fun acceptLiveLocation(loc: android.location.Location, tag: String, updatePower: Boolean) {
+    if (mockEnabledAtomic.get() || !isLiveCallbacksRegistered) return
+    if (tag == "LIVE_LAST_KNOWN" && lastLivePoint != null) return
+    val newPt = GeoPoint(loc.latitude, loc.longitude)
+    val nowMs = System.currentTimeMillis()
+    val jumpCheck = checkLiveJump(lastAcceptedLivePoint, lastAcceptedLiveTimeMs, newPt, nowMs)
+    if (jumpCheck.isRejected) {
+      recordIgnoredJump(newPt, jumpCheck.distanceMeters, jumpCheck.deltaMs)
+      return
+    }
+    lastAcceptedLivePoint = newPt
+    lastAcceptedLiveTimeMs = nowMs
+    lastLivePoint = newPt
+    lastLiveSpeed = if (loc.hasSpeed()) loc.speed.toDouble() else 0.0
+    lastLiveAccuracy = if (loc.hasAccuracy()) loc.accuracy else null
+    lastLiveBearing =
+      if (loc.hasBearing() && lastLiveSpeed >= AppConfig.STATIONARY_SPEED_THRESHOLD_MPS) {
+        loc.bearing.toDouble()
+      } else {
+        null
+      }
+    if (updatePower) updatePowerState(lastLiveSpeed, nowMs)
+    _isGpsSearching.value = false
+    _liveSourceEvents.tryEmit(tag)
+    emitLiveSnapshot()
+  }
+
+  private val platformListener =
+    object : LocationListener {
+      override fun onLocationChanged(loc: android.location.Location) {
+        val isGps = loc.provider == LocationManager.GPS_PROVIDER
+        if (isGps) lastGpsFixMs = System.currentTimeMillis()
+        // Network fixes carry no speed/bearing: ignore them while GPS is feeding us.
+        else if (System.currentTimeMillis() - lastGpsFixMs < 10_000L) return
+        acceptLiveLocation(loc, "LIVE_PLATFORM", updatePower = true)
+      }
+
+      override fun onProviderEnabled(provider: String) = Unit
+
+      override fun onProviderDisabled(provider: String) {
+        if (mockEnabledAtomic.get() || !isLiveCallbacksRegistered) return
+        if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) != true) _isGpsSearching.value = true
+      }
+
+      @Deprecated("Required on API < 30")
+      override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+    }
+
+  @SuppressLint("MissingPermission")
+  private fun startPlatformUpdates(lowPower: Boolean, looper: Looper): Boolean {
+    val lm = locationManager ?: return false
+    val interval = if (lowPower) 5000L else 1500L
+    return try {
+      runCatching { lm.removeUpdates(platformListener) }
+      var any = false
+      for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+        if (!lm.isProviderEnabled(provider)) continue
+        lm.requestLocationUpdates(provider, interval, 2.0f, platformListener, looper)
+        any = true
+      }
+      usingPlatformUpdates = any
+      any
+    } catch (e: SecurityException) {
+      android.util.Log.w("LocationTracker", "Location updates unavailable: ${e.message}")
+      false
+    } catch (e: Exception) {
+      android.util.Log.w("LocationTracker", "Platform location failed: ${e.message}")
+      false
+    }
+  }
+
+  @SuppressLint("MissingPermission")
+  private fun platformLastKnown() {
+    val lm = locationManager ?: return
+    runCatching {
+      val loc =
+        lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+          ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+      if (loc != null) acceptLiveLocation(loc, "LIVE_LAST_KNOWN", updatePower = false)
+    }
+  }
+
+  private fun requestUpdates(lowPower: Boolean, looper: Looper) {
+    val client = fusedClient
+    if (client != null) {
+      val ok =
+        runCatching {
+          client.requestLocationUpdates(buildRequest(lowPower), locationCallback, looper)
+            .addOnFailureListener {
+              if (isLiveCallbacksRegistered && !mockEnabledAtomic.get() && startPlatformUpdates(isLowPower, looper)) {
+                platformLastKnown()
+              }
+            }
+        }.isSuccess
+      if (ok) return
+    }
+    if (!startPlatformUpdates(lowPower, looper)) _isGpsSearching.value = true
+  }
 
   private fun recordIgnoredJump(newPt: GeoPoint, distMeters: Double, deltaMs: Long) {
     val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
@@ -238,39 +338,17 @@ class LocationTracker(context: Context) {
     isLowPower = false
     slowSinceMs = 0L
     val (bgLooper, bgHandler) = ensureLocationLooper()
-    runCatching {
-      fusedClient.lastLocation.addOnSuccessListener { loc ->
-        if (mockEnabledAtomic.get() || !isLiveCallbacksRegistered) return@addOnSuccessListener
-        if (loc != null && lastLivePoint == null) {
-          val newPt = GeoPoint(loc.latitude, loc.longitude)
-          val nowMs = System.currentTimeMillis()
-          val jumpCheck = checkLiveJump(lastAcceptedLivePoint, lastAcceptedLiveTimeMs, newPt, nowMs)
-          if (jumpCheck.isRejected) {
-            recordIgnoredJump(newPt, jumpCheck.distanceMeters, jumpCheck.deltaMs)
-            return@addOnSuccessListener
-          }
-          lastAcceptedLivePoint = newPt
-          lastAcceptedLiveTimeMs = nowMs
-          lastLivePoint = newPt
-          lastLiveSpeed = if (loc.hasSpeed()) loc.speed.toDouble() else 0.0
-          lastLiveAccuracy = if (loc.hasAccuracy()) loc.accuracy else null
-          lastLiveBearing =
-            if (loc.hasBearing() && lastLiveSpeed >= AppConfig.STATIONARY_SPEED_THRESHOLD_MPS) {
-              loc.bearing.toDouble()
-            } else {
-              null
-            }
-          _isGpsSearching.value = false
-          _liveSourceEvents.tryEmit("LIVE_LAST_KNOWN")
-          emitLiveSnapshot()
+    val client = fusedClient
+    if (client != null) {
+      runCatching {
+        client.lastLocation.addOnSuccessListener { loc ->
+          if (loc != null) acceptLiveLocation(loc, "LIVE_LAST_KNOWN", updatePower = false)
         }
       }
-      fusedClient.requestLocationUpdates(buildRequest(false), locationCallback, bgLooper)
-    }.onFailure {
-      // Permission revoked / Play services error: keep the "searching" chip and leave a trace.
-      android.util.Log.w("LocationTracker", "Location updates unavailable: ${it.message}")
-      _isGpsSearching.value = true
+    } else {
+      platformLastKnown()
     }
+    requestUpdates(false, bgLooper)
 
     if (rotationSensor != null) {
       sensorManager?.registerListener(sensorListener, rotationSensor, SensorManager.SENSOR_DELAY_UI, bgHandler)
@@ -298,16 +376,19 @@ class LocationTracker(context: Context) {
   private fun updatePowerState(speedMps: Double, nowMs: Long) {
     val slow = speedMps < LOW_POWER_SPEED_MPS
     if (!slow) slowSinceMs = 0L else if (slowSinceMs == 0L) slowSinceMs = nowMs
-    val wantLow = slow && nowMs - slowSinceMs > LOW_POWER_AFTER_MS
+    // Charging (car head unit) keeps HIGH_ACCURACY.
+    val wantLow = slow && nowMs - slowSinceMs > LOW_POWER_AFTER_MS && !isCharging(appContext)
     if (wantLow == isLowPower) return
     isLowPower = wantLow
     val (bgLooper, _) = ensureLocationLooper()
-    runCatching { fusedClient.requestLocationUpdates(buildRequest(wantLow), locationCallback, bgLooper) }
+    if (usingPlatformUpdates) startPlatformUpdates(wantLow, bgLooper) else requestUpdates(wantLow, bgLooper)
   }
 
   private fun unregisterLiveCallbacks() {
     isLiveCallbacksRegistered = false
-    runCatching { fusedClient.removeLocationUpdates(locationCallback) }
+    runCatching { fusedClient?.removeLocationUpdates(locationCallback) }
+    runCatching { locationManager?.removeUpdates(platformListener) }
+    usingPlatformUpdates = false
     runCatching { sensorManager?.unregisterListener(sensorListener) }
   }
 
@@ -502,6 +583,12 @@ class LocationTracker(context: Context) {
     internal const val LIVE_JUMP_WINDOW_MS = 2_000L
     private const val LOW_POWER_SPEED_MPS = 1.5
     private const val LOW_POWER_AFTER_MS = 60_000L
+
+    fun isCharging(context: Context): Boolean =
+      runCatching {
+        val i = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+      }.getOrDefault(false)
 
     fun checkLiveJump(
       prevPoint: GeoPoint?,
