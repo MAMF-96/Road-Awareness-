@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.annotation.PluralsRes
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -33,7 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -82,6 +88,8 @@ fun FloatingActionPill(
         showLabel = showLabels,
         active = isFollowingUser,
         buttonSize = minSize,
+        stateDescription =
+          stringResource(if (isFollowingUser) R.string.recenter_state_following else R.string.recenter_state_free),
         testTag = "pill_recenter_button",
         onClick = onRecenterClick,
       )
@@ -104,7 +112,7 @@ fun FloatingPinsButton(pinCount: Int, onClick: () -> Unit, modifier: Modifier = 
   FloatingCountButton(
     count = pinCount,
     icon = Icons.Default.Place,
-    description = stringResource(R.string.floating_pins_desc),
+    pluralsRes = R.plurals.floating_pins_count_desc,
     color = RoadColors.PinPurple,
     tag = "floating_pins",
     onClick = onClick,
@@ -117,7 +125,7 @@ fun FloatingTripsButton(tripCount: Int, onClick: () -> Unit, modifier: Modifier 
   FloatingCountButton(
     count = tripCount,
     icon = Icons.Default.History,
-    description = stringResource(R.string.floating_trips_desc),
+    pluralsRes = R.plurals.floating_trips_count_desc,
     color = RoadColors.Primary,
     tag = "floating_trips",
     onClick = onClick,
@@ -128,13 +136,14 @@ fun FloatingTripsButton(tripCount: Int, onClick: () -> Unit, modifier: Modifier 
 private fun FloatingCountButton(
   count: Int,
   icon: ImageVector,
-  description: String,
+  @PluralsRes pluralsRes: Int,
   color: Color,
   tag: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   if (count <= 0) return
+  val description = LocalContext.current.resources.getQuantityString(pluralsRes, count, count)
   val glass = LocalGlassConfig.current
   val interactionSource = rememberPressHapticInteractionSource()
   val isPressed by interactionSource.collectIsPressedAsState()
@@ -163,6 +172,7 @@ private fun FloatingCountButton(
         Modifier
           .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
           .size(48.dp)
+          .semantics { contentDescription = description }
           .testTag("${tag}_button"),
     ) {
       GlassSurface(
@@ -176,7 +186,7 @@ private fun FloatingCountButton(
         ) {
           Icon(
             imageVector = icon,
-            contentDescription = description,
+            contentDescription = null,
             tint = color,
             modifier = Modifier.size(24.dp),
           )
@@ -193,11 +203,12 @@ private fun FloatingCountButton(
           .background(color)
           .border(1.5.dp, Color.White, CircleShape)
           .padding(horizontal = 5.dp, vertical = 1.dp)
-          .testTag("${tag}_badge"),
+          .testTag("${tag}_badge")
+          .clearAndSetSemantics {}, // the button already announces "<name>, <count>"
       contentAlignment = Alignment.Center,
     ) {
       Text(
-        text = "$count",
+        text = if (count > 99) "99+" else "$count",
         color = Color.White,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
@@ -216,6 +227,7 @@ private fun PillActionButton(
   buttonSize: Dp,
   testTag: String,
   onClick: () -> Unit,
+  stateDescription: String? = null,
 ) {
   val glass = LocalGlassConfig.current
   val interactionSource = rememberPressHapticInteractionSource()
@@ -263,6 +275,7 @@ private fun PillActionButton(
         .defaultMinSize(minWidth = buttonSize, minHeight = buttonSize)
         .height(buttonSize)
         .widthIn(min = buttonSize)
+        .then(if (stateDescription != null) Modifier.semantics { this.stateDescription = stateDescription } else Modifier)
         .testTag(testTag),
   ) {
     Row(

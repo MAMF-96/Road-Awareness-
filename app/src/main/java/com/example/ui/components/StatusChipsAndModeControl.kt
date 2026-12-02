@@ -37,6 +37,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -351,10 +356,10 @@ fun CompactModeSegmentedControl(
     tintOverlay =
       if (!glass.isDark) RoadColors.LightSegmentedTrack
       else Color.Transparent,
-    modifier = modifier.heightIn(min = maxOf(compactHeight, 48.dp)).width(172.dp).testTag("mode_segmented_control"),
+    modifier = modifier.heightIn(min = maxOf(compactHeight, 48.dp)).testTag("mode_segmented_control"),
   ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(maxOf(compactHeight, 48.dp)).padding(2.dp)) {
-      val slotW = maxWidth / 2f
+    Box(modifier = Modifier.height(maxOf(compactHeight, 48.dp)).padding(2.dp)) {
+      val slotW = 48.dp // icon-only: each option is exactly one minimum touch target wide
       val thumbOffset by animateDpAsState(
         targetValue = if (selectedIndex == 0) 0.dp else slotW,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f),
@@ -395,7 +400,7 @@ fun CompactModeSegmentedControl(
       )
 
       Row(
-        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+        modifier = Modifier.fillMaxHeight().selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         CompactSegmentBtn(
@@ -404,7 +409,7 @@ fun CompactModeSegmentedControl(
           label = stringResource(R.string.mode_driving),
           testTag = "mode_driving_button",
           onClick = { onSelect(TravelMode.DRIVING) },
-          modifier = Modifier.weight(1f),
+          modifier = Modifier.width(slotW),
         )
         CompactSegmentBtn(
           selected = selectedMode == TravelMode.WALKING,
@@ -412,7 +417,7 @@ fun CompactModeSegmentedControl(
           label = stringResource(R.string.mode_walking),
           testTag = "mode_walking_button",
           onClick = { onSelect(TravelMode.WALKING) },
-          modifier = Modifier.weight(1f),
+          modifier = Modifier.width(slotW),
         )
       }
     }
@@ -442,35 +447,35 @@ internal fun CompactSegmentBtn(
     label = "segFg",
   )
 
-  TextButton(
-    onClick = {
-      TouchTelemetry.recordControlHandled(testTag)
-      onClick()
-    },
-    interactionSource = interactionSource,
-    shape = CircleShape,
-    colors =
-      ButtonDefaults.textButtonColors(
-        containerColor =
-          if (pressed) Color.White.copy(alpha = if (selected) 0.14f else 0.10f)
-          else Color.Transparent,
-        contentColor = fg,
-      ),
-    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+  Box(
     modifier =
       modifier
         .fillMaxHeight()
-        .defaultMinSize(minHeight = 48.dp)
+        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .clip(CircleShape)
+        .background(
+          if (pressed) Color.White.copy(alpha = if (selected) 0.14f else 0.10f) else Color.Transparent,
+          CircleShape,
+        )
+        .selectable(
+          selected = selected,
+          interactionSource = interactionSource,
+          indication = null,
+          role = Role.RadioButton,
+          onClick = {
+            TouchTelemetry.recordControlHandled(testTag)
+            onClick()
+          },
+        )
+        .semantics { contentDescription = label }
         .testTag(testTag),
+    contentAlignment = Alignment.Center,
   ) {
-    Row(
-      modifier = Modifier.innerPressScale(interactionSource),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.Center,
-    ) {
-      Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(15.dp))
-      Spacer(modifier = Modifier.width(3.dp))
-      Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    }
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = fg,
+      modifier = Modifier.size(22.dp).innerPressScale(interactionSource),
+    )
   }
 }

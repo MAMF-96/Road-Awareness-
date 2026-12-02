@@ -427,4 +427,14 @@
     <string name="dev_mode_cancel">Cancel</string>
     <string name="dev_mode_on">Developer options on. Long-press Settings for the debug page.</string>
     <string name="dev_mode_off">Developer options off</string>
+    <string name="recenter_state_following">Following your location</string>
+    <string name="recenter_state_free">Map moved freely</string>
+    <plurals name="floating_pins_count_desc">
+        <item quantity="one">Saved pins, %d</item>
+        <item quantity="other">Saved pins, %d</item>
+    </plurals>
+    <plurals name="floating_trips_count_desc">
+        <item quantity="one">Trip history, %d</item>
+        <item quantity="other">Trip history, %d</item>
+    </plurals>
 </resources>
