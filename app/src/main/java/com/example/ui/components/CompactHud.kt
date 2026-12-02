@@ -275,7 +275,7 @@ internal fun CompactHudContent(
         travelMode = uiState.travelMode,
         offRoadState = uiState.offRoadState,
         dividedRoadSideOffsetMeters = uiState.dividedRoadSideOffsetMeters,
-        modifier = Modifier.fillMaxWidth().heightIn(max = stripMax).height(stripMax).testTag("hud_schematic_strip"),
+        modifier = Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = stripMax).height(stripMax).testTag("hud_schematic_strip"),
       )
     }
 

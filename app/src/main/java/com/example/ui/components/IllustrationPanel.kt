@@ -202,7 +202,8 @@ fun IllustrationPanel(
   val hudBudgetFraction =
     (if (uiState.settings.streetDisplayMode.showsLadderPanel) 0.34f else 0.18f) +
       (if (uiState.settings.showSchematic(isLandscape = false)) 0.22f else 0f)
-  val compactHudMaxHeight = (maxScreenHeight * hudBudgetFraction).coerceAtLeast(124.dp)
+  // Floor fits header (2 lines) + 2-line NEXT card + 48 dp pull handle; the schematic strip shrinks first.
+  val compactHudMaxHeight = (maxScreenHeight * hudBudgetFraction).coerceAtLeast(184.dp)
   val maxPanelHeight =
     when {
       isExpanded -> expandedMaxCardHeight
