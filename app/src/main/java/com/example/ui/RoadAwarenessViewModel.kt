@@ -348,6 +348,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     // Don't leave a spinner up for a job that died; the next fix or fetch starts over.
     _uiState.update { it.copy(isLoadingGraph = false, isUpdatingStaleData = false, isLoadingAhead = false) }
   }
+
+  /** Pipeline state (match/fetch/fallback fields) has one owner: the pipeline thread. Hop there from Main/IO/Default. */
+  private fun postToPipeline(block: () -> Unit) {
+    viewModelScope.launch(pipelineDispatcher + backgroundErrorHandler) { block() }
+  }
   private var censusJob: Job? = null
   private var searchJob: Job? = null
   private var routeJob: Job? = null
@@ -368,7 +373,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
   private var loadingOrFailureStartedMs: Long = 0L
   private var offlineStartedMs: Long = 0L
-  private var lastConfirmedRoadPoint: GeoPoint? = null
+  @Volatile private var lastConfirmedRoadPoint: GeoPoint? = null
   private var overpassAutoRetryCount: Int = 0
   private var overpassAutoRetryCellKey: String? = null
   @Volatile private var lastMapFeaturesQueriedCount: Int = 0
@@ -391,7 +396,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     roadGraphRepository.currentSnapshot()
 
   private val sideOrdinalCounter = com.example.domain.SideOrdinalCounter()
-  private var odometerMeters = 0.0
+  // Written only on the pipeline thread; read from analysis (Default) and Main.
+  @Volatile private var odometerMeters = 0.0
   private var lastOdometerPoint: GeoPoint? = null
 
   private fun sideStreetsOf(
@@ -578,7 +584,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           if (loc != null) {
             val snap = roadGraphRepository.currentSnapshot()
             if (snap.graph.ways.isNotEmpty()) {
-              runAnalysis(snap, loc, prefs.travelMode)
+              postToPipeline { runAnalysis(snap, loc, prefs.travelMode) }
             } else {
               postLocationEvent(loc, forceFetch = false)
             }
@@ -745,7 +751,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     if (loc != null) {
       val snap = roadGraphRepository.currentSnapshot()
       if (snap.graph.ways.isNotEmpty()) {
-        runAnalysis(snap, loc, mode)
+        postToPipeline { runAnalysis(snap, loc, mode) }
       } else {
         postLocationEvent(loc, forceFetch = false)
       }
@@ -773,7 +779,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val snap = roadGraphRepository.currentSnapshot()
     if (snap.graph.ways.isEmpty()) return
     val loc = _uiState.value.location ?: return
-    runAnalysis(snap, loc, _uiState.value.travelMode)
+    postToPipeline { runAnalysis(snap, loc, _uiState.value.travelMode) }
   }
 
   fun selectOffRoadDirection(forwardAlongWay: Boolean) {
@@ -786,7 +792,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val snap = roadGraphRepository.currentSnapshot()
     if (snap.graph.ways.isEmpty()) return
     val loc = _uiState.value.location ?: return
-    runAnalysis(snap, loc, _uiState.value.travelMode)
+    postToPipeline { runAnalysis(snap, loc, _uiState.value.travelMode) }
   }
 
   fun clearOffRoadSelection() {
@@ -799,7 +805,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val snap = roadGraphRepository.currentSnapshot()
     if (snap.graph.ways.isEmpty()) return
     val loc = _uiState.value.location ?: return
-    runAnalysis(snap, loc, _uiState.value.travelMode)
+    postToPipeline { runAnalysis(snap, loc, _uiState.value.travelMode) }
   }
 
   fun onTileRoadHintChanged(hint: TileRoadHint?) {
@@ -1578,7 +1584,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     viewModelScope.launch { settingsRepo.setShowMinorJunctions(enabled) }
     val loc = _uiState.value.location ?: return
     val snap = roadGraphRepository.currentSnapshot()
-    if (snap.graph.ways.isNotEmpty()) runAnalysis(snap, loc, _uiState.value.travelMode)
+    if (snap.graph.ways.isNotEmpty()) postToPipeline { runAnalysis(snap, loc, _uiState.value.travelMode) }
   }
 
   fun setLandmarksAheadEnabled(enabled: Boolean) {
@@ -1586,7 +1592,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     viewModelScope.launch { settingsRepo.setLandmarksAheadEnabled(enabled) }
     val loc = _uiState.value.location ?: return
     val snap = roadGraphRepository.currentSnapshot()
-    if (snap.graph.ways.isNotEmpty()) runAnalysis(snap, loc, _uiState.value.travelMode)
+    if (snap.graph.ways.isNotEmpty()) postToPipeline { runAnalysis(snap, loc, _uiState.value.travelMode) }
   }
 
   fun setStreetDisplayMode(mode: com.example.data.model.StreetDisplayMode) {
@@ -1830,8 +1836,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
   fun retryRoadData() {
     val loc = _uiState.value.location ?: return
-    overpassAutoRetryCount = 0
     viewModelScope.launch(pipelineDispatcher) {
+      overpassAutoRetryCount = 0
       startCorridorFetch(loc, _uiState.value.travelMode, forceFetch = true, debounceHeadingTurn = false)
     }
   }
@@ -2478,7 +2484,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           return@launch
         }
       val snap = roadGraphRepository.setMapFallbackGraph(mapGraph, evalCenter = loc.point)
-      lastFallbackTriggerPoint = loc.point
       val hasAnyNearby = hasEdgesWithinRadius(snap, loc.point, 150.0)
       val basicOnly = snap.overpassCellCount == 0
       _uiState.update {
@@ -2492,7 +2497,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           roadNameSource = if (snap.mapFallbackUsed && it.roadNameSource == "none") "map" else it.roadNameSource,
         )
       }
-      runAnalysis(snap, loc, mode)
+      postToPipeline {
+        lastFallbackTriggerPoint = loc.point
+        runAnalysis(snap, loc, mode)
+      }
       rebuildDebugEdges(snap)
     }
   }
@@ -2732,11 +2740,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
               val latestLoc = _uiState.value.location ?: snapshot
               val hasNearby = hasEdgesWithinRadius(newSnap, latestLoc.point, 150.0)
               val hasPrimaryNear150 = hasPrimaryEdgesWithinRadius(newSnap, latestLoc.point, 150.0)
-              if (!hasPrimaryNear150) {
-                lastFallbackTriggerPoint = latestLoc.point
-              } else {
-                lastFallbackTriggerPoint = null
-              }
               val basicOnly = newSnap.overpassCellCount == 0 && (overpassFailedForArea || _uiState.value.isLoadingGraph)
               val allTilesDone = !update.isPartialOrStale
               if (allTilesDone) {
@@ -2757,7 +2760,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                 )
               }
               refreshCacheCount()
-              runAnalysis(newSnap, latestLoc, mode)
+              postToPipeline {
+                lastFallbackTriggerPoint = if (!hasPrimaryNear150) latestLoc.point else null
+                // A fix processed while this hop was queued is newer than latestLoc.
+                runAnalysis(newSnap, _uiState.value.location ?: latestLoc, mode)
+              }
               rebuildDebugEdges(newSnap)
             },
             onFailure = { err ->
@@ -2783,7 +2790,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         val postNearby = hasEdgesWithinRadius(postSnap, latestPostLoc.point, 150.0)
         val postPrimaryNear150 = hasPrimaryEdgesWithinRadius(postSnap, latestPostLoc.point, 150.0)
         if (!postPrimaryNear150) {
-          lastFallbackTriggerPoint = latestPostLoc.point
+          postToPipeline { lastFallbackTriggerPoint = latestPostLoc.point }
         }
         updatingStartedAtMs = 0L
         _uiState.update {
@@ -2854,7 +2861,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                   )
                 }
                 refreshCacheCount()
-                runAnalysis(newSnap, latestLoc, mode)
+                postToPipeline { runAnalysis(newSnap, _uiState.value.location ?: latestLoc, mode) }
                 rebuildDebugEdges(newSnap)
               },
               onFailure = { err ->
@@ -2999,7 +3006,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val hasNearby = hasEdgesWithinRadius(roadGraphRepository.currentSnapshot(), loc.point, 150.0)
     if (hasNearby && overpassAutoRetryCount >= AppConfig.OVERPASS_MAX_RETRIES) return
     retryFetchJob =
-      viewModelScope.launch {
+      viewModelScope.launch(pipelineDispatcher + backgroundErrorHandler) {
         delay(6_000L)
         val latestLoc = _uiState.value.location ?: return@launch
         val snap = roadGraphRepository.currentSnapshot()
@@ -3322,28 +3329,27 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         val detailed = output.detailed
         val refreshedFound = output.refreshedFound
 
+        // Side effects stay out of the update lambda: it can be retried under contention.
+        val movedFromConfirmed =
+          lastConfirmedRoadPoint?.let { GeoMath.haversineMeters(it, snapshot.point) } ?: Double.MAX_VALUE
+        val freshConfirmedName =
+          when {
+            match.primary != null && match.primary.name.hasAny -> match.primary.name
+            offRoad.selectedCandidate?.candidate?.name?.hasAny == true -> offRoad.selectedCandidate.candidate.name
+            else -> null
+          }
+        val dropConfirmedName = freshConfirmedName == null && movedFromConfirmed > 300.0
+        if (freshConfirmedName != null) {
+          lastConfirmedRoadPoint = snapshot.point
+        } else if (dropConfirmedName) {
+          lastConfirmedRoadPoint = null
+        }
+
         _uiState.update { state ->
           val keptIndex =
             if (features.any { it.index == state.selectedFeatureIndex }) state.selectedFeatureIndex
             else features.firstOrNull()?.index ?: 1
-          val movedFromConfirmed =
-            lastConfirmedRoadPoint?.let { GeoMath.haversineMeters(it, snapshot.point) } ?: Double.MAX_VALUE
-          val confirmedName =
-            when {
-              match.primary != null && match.primary.name.hasAny -> {
-                lastConfirmedRoadPoint = snapshot.point
-                match.primary.name
-              }
-              offRoad.selectedCandidate?.candidate?.name?.hasAny == true -> {
-                lastConfirmedRoadPoint = snapshot.point
-                offRoad.selectedCandidate.candidate.name
-              }
-              movedFromConfirmed > 300.0 -> {
-                lastConfirmedRoadPoint = null
-                null
-              }
-              else -> state.lastConfirmedRoadName
-            }
+          val confirmedName = freshConfirmedName ?: if (dropConfirmedName) null else state.lastConfirmedRoadName
           val activeWay = match.primary?.way ?: offRoad.selectedCandidate?.candidate?.way
           val source =
             when {
@@ -3425,7 +3431,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         }
         if (detailed?.isPartialBudgetResult == true && budgetMs <= 160L && isActive) {
           delay(25L)
-          runAnalysis(snap, snapshot, mode, budgetMs = 600L)
+          val self = coroutineContext[Job]
+          // Skip if a newer analysis started while this hop was queued: the rerun would publish an old fix.
+          postToPipeline { if (analyzeJob === self) runAnalysis(snap, snapshot, mode, budgetMs = 600L) }
         }
       }
     // runAnalysis is called from several dispatchers: swap under a lock so no job escapes cancellation.
@@ -3465,8 +3473,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           }
         if (artifacts.isNotEmpty()) {
           val updatedSnap = roadGraphRepository.upsertDecodedArtifacts(artifacts)
-          val latestLoc = _uiState.value.location ?: snapshot
-          runAnalysis(updatedSnap, latestLoc, _uiState.value.travelMode)
+          postToPipeline { runAnalysis(updatedSnap, _uiState.value.location ?: snapshot, _uiState.value.travelMode) }
           rebuildDebugEdges(updatedSnap)
         }
       }
