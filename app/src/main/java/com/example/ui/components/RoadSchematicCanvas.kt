@@ -589,6 +589,8 @@ fun RoadSchematicCanvas(
       val badgeR = text.badgeRadius(feature.index.toString(), this)
       fun pts(list: List<Offset>) = list.map { SchematicLabelLayout.Pt(it.x, it.y) }
       // Unnamed streets get an "Unnamed street" chip too, one per way (not merged by name).
+      // The nearest upcoming street (first on ties) gets the Nearest blue; the others stay Neutral.
+      val nearestId = branchCanvasPts.minByOrNull { it.first.distanceMeters }?.first?.badgeId
       val specs =
         branchCanvasPts.map { (b, cpts) ->
           val name = StreetLabelPlanner.mapLabelName(b.name, nameOrder)
@@ -603,6 +605,7 @@ fun RoadSchematicCanvas(
             layout,
             lineW,
             b.status,
+            b.badgeId == nearestId,
           )
         }.ifEmpty {
           // Plain feature (bridge, barrier, ...): its ladder number, kept off the main road.
@@ -613,6 +616,7 @@ fun RoadSchematicCanvas(
               null,
               0f,
               null,
+              false,
             ),
           )
         }
@@ -634,7 +638,7 @@ fun RoadSchematicCanvas(
           when (spec.status) {
             BranchStatus.UNVERIFIED -> roadColors.unverifiedText
             BranchStatus.BLOCKED -> roadColors.blockedText
-            BranchStatus.OPEN -> Color.White.copy(alpha = 0.55f)
+            BranchStatus.OPEN -> if (spec.nearest) RoadSemanticColors.Nearest else RoadSemanticColors.Neutral
             null -> pinColor
           }
         val layout = spec.layout
@@ -672,6 +676,7 @@ private class ChipSpec(
   val lineWidth: Float,
   /** Null = feature number badge. */
   val status: BranchStatus?,
+  val nearest: Boolean = false,
 )
 
 /** Paints + wrapped layouts built once per text (not per frame); recreated when density/font scale change. */
