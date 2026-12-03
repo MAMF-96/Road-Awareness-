@@ -206,6 +206,23 @@ object PassByStreetDetector {
       effectivePartnerWayIds += dividedRoad.partnerWayId
     }
     val uniqueCorridorWays = corridorSamples.map { it.way }.distinctBy { it.id }
+    val travelBearingAt: (OsmWay, GeoPoint) -> Double? = { w, pt ->
+      corridorSamples
+        .filter { cs -> cs.way.id == w.id }
+        .minByOrNull { cs -> GeoMath.projectPointOnSegment(pt, cs.p1, cs.p2).distanceMeters }
+        ?.bearingDeg
+    }
+    val flyoverChainWayIds = HashSet<Long>()
+    for (cw in uniqueCorridorWays) {
+      for (nid in cw.nodeIds) {
+        val brg = travelBearingAt(cw, graph.nodes[nid]?.point ?: continue) ?: continue
+        for (wid in graph.nodeToWays[nid].orEmpty()) {
+          if (wid == cw.id) continue
+          val w = graph.ways[wid] ?: continue
+          AheadGraphAnalyzer.flyoverUTurnChain(graph, cw, brg, nid, w, mode)?.let { flyoverChainWayIds += it }
+        }
+      }
+    }
     val matchedTags = corridorSamples.first().way.tags
     val canonicalCorridorIds =
       HashSet<Long>(corridorWayIds.size * 2).apply {
@@ -422,15 +439,11 @@ object PassByStreetDetector {
         continue
       }
 
-      // Median U-turn openings are reported as U_TURN features, never as side streets.
-      if (uniqueCorridorWays.any {
+      // Median U-turn openings and flyover U-turn ramps are reported as U_TURN features, never as side streets.
+      if (way.id in flyoverChainWayIds ||
+        uniqueCorridorWays.any {
           AheadGraphAnalyzer.isMedianUTurnConnector(graph, way, it, mode) ||
-            AheadGraphAnalyzer.isChainedRampPart(graph, way, it, mode) { w, pt ->
-              corridorSamples
-                .filter { cs -> cs.way.id == w.id }
-                .minByOrNull { cs -> GeoMath.projectPointOnSegment(pt, cs.p1, cs.p2).distanceMeters }
-                ?.bearingDeg
-            }
+            AheadGraphAnalyzer.isChainedRampPart(graph, way, it, mode, travelBearingAt)
         }
       ) {
         diagnostics +=

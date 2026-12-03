@@ -33,6 +33,7 @@ import com.example.R
 import com.example.data.model.BilingualName
 import com.example.data.model.FeatureType
 import com.example.data.model.NameOrder
+import com.example.data.model.RoadFeature
 import com.example.data.model.UnitSystem
 import com.example.domain.GeoMath
 import com.example.ui.theme.NotoArabicFontFamily
@@ -462,6 +463,11 @@ fun InlineBilingualRoadName(
     }
   }
 }
+
+@Composable
+fun featureDisplayTitle(feature: RoadFeature): String =
+  if (feature.ruleId == "flyover_u_turn") stringResource(R.string.feature_flyover_u_turn)
+  else featureTypeTitle(feature.effectiveDisplayType())
 
 @Composable
 fun featureTypeTitle(type: FeatureType): String =

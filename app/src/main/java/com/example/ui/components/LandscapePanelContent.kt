@@ -1075,7 +1075,7 @@ internal fun SidePanelUpcomingFeaturesSection(
                 )
               }
               Text(
-                text = featureTypeTitle(feat.effectiveDisplayType()),
+                text = featureDisplayTitle(feat),
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
