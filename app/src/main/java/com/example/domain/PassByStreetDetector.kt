@@ -422,6 +422,23 @@ object PassByStreetDetector {
         continue
       }
 
+      // Median U-turn openings are reported as U_TURN features, never as side streets.
+      if (uniqueCorridorWays.any { AheadGraphAnalyzer.isMedianUTurnConnector(graph, way, it, mode) }) {
+        diagnostics +=
+          BandRoadDiagnostic(
+            wayId = way.id,
+            name = dispName,
+            highway = hw,
+            angleDeg = bestAngle,
+            lateralMeters = bestLateral,
+            alongDistMeters = bestApproachDist,
+            relation = null,
+            included = false,
+            reason = "Excluded: median U-turn opening",
+          )
+        continue
+      }
+
       // Another way of the square you are on (OSM splits a ring into same-named ways) is not a street you pass.
       val isOwnSquareRing =
         AheadGraphAnalyzer.isSameNamedSquare(matchedTags, way.tags) &&

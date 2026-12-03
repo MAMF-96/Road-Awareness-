@@ -2363,12 +2363,17 @@ object AheadGraphAnalyzer {
     val hasUTurn =
       branchEdges.any { edge ->
         edge.way.id != incomingWay.id &&
-          abs(edge.bearingDelta) >= 145.0 &&
           (
-            edge.way.tags.highway?.lowercase() in LINK_HIGHWAYS ||
-              junctionNodeId in roundaboutInfo.culDeSacLoopNodes ||
-              isTerminalLoopUnder25m(edge.way.points) ||
-              isMedianOpeningTurnConnector(graph, junctionNodeId, edge.way, incomingWay, mode)
+            (
+              abs(edge.bearingDelta) >= 145.0 &&
+                (
+                  edge.way.tags.highway?.lowercase() in LINK_HIGHWAYS ||
+                    junctionNodeId in roundaboutInfo.culDeSacLoopNodes ||
+                    isTerminalLoopUnder25m(edge.way.points)
+                )
+            ) ||
+              // Median opening leaves at ~90 deg; the reversal happens only after crossing the median.
+              isMedianUTurnConnector(graph, edge.way, incomingWay, mode, junctionNodeId)
           )
       }
 
@@ -2731,28 +2736,62 @@ object AheadGraphAnalyzer {
     }
   }
 
-  private fun isMedianOpeningTurnConnector(
+  /** Bearing of a oneway [way] in its travel direction at node index [idx]. */
+  private fun directedBearingAtIndex(way: OsmWay, idx: Int): Double? {
+    val fwd = way.tags.effectiveOneway() == "yes"
+    val pts = way.points
+    val (a, b) =
+      if (fwd) {
+        if (idx + 1 < pts.size) pts[idx] to pts[idx + 1] else if (idx > 0) pts[idx - 1] to pts[idx] else return null
+      } else {
+        if (idx > 0) pts[idx] to pts[idx - 1] else if (idx + 1 < pts.size) pts[idx + 1] to pts[idx] else return null
+      }
+    return GeoMath.bearingDeg(a, b)
+  }
+
+  /**
+   * Short connector from [userWay] (oneway carriageway) across a median to the antiparallel oneway carriageway
+   * of the same divided road. Shared by U-turn classification and pass-by street exclusion.
+   */
+  internal fun isMedianUTurnConnector(
     graph: RoadGraph,
-    junctionNodeId: Long,
-    edgeWay: OsmWay,
-    incomingWay: OsmWay,
+    connector: OsmWay,
+    userWay: OsmWay,
     mode: TravelMode,
+    junctionNodeId: Long? = null,
   ): Boolean {
-    if (edgeWay.points.size < 2 || edgeWay.nodeIds.size < 2) return false
-    if (GeoMath.polylineLengthMeters(edgeWay.points) > 85.0) return false
-    val incomingDir = incomingWay.tags.effectiveOneway()
-    for (nid in edgeWay.nodeIds) {
-      if (nid == junctionNodeId) continue
-      for (otherId in graph.nodeToWays[nid].orEmpty()) {
-        if (otherId == edgeWay.id || otherId == incomingWay.id) continue
+    if (connector.id == userWay.id || connector.points.size < 2 || connector.nodeIds.size != connector.points.size) return false
+    if (userWay.nodeIds.size != userWay.points.size) return false
+    if (userWay.tags.effectiveOneway().let { it != "yes" && it != "-1" }) return false
+    if (GeoMath.polylineLengthMeters(connector.points) > 85.0) return false
+    val first = connector.nodeIds.first()
+    val last = connector.nodeIds.last()
+    val joints =
+      listOf(first, last).distinct().filter { it in userWay.nodeIds && (junctionNodeId == null || it == junctionNodeId) }
+    for (j in joints) {
+      val fromStart = j == first
+      // Must be enterable from our carriageway (connector's own oneway).
+      if (evaluateBranchStatus(connector, fromStart, mode) == BranchStatus.BLOCKED) continue
+      val userIdx = userWay.nodeIds.indexOf(j)
+      val userBrg = directedBearingAtIndex(userWay, userIdx) ?: continue
+      val jPt = userWay.points[userIdx]
+      val awayPt = if (fromStart) connector.points[1] else connector.points[connector.points.lastIndex - 1]
+      if (GeoMath.absAngleDiff(userBrg, GeoMath.bearingDeg(jPt, awayPt)) < 45.0) continue
+      val farIdx = if (fromStart) connector.nodeIds.lastIndex else 0
+      val farId = connector.nodeIds[farIdx]
+      if (farId == j) continue
+      val lateral = GeoMath.haversineMeters(jPt, connector.points[farIdx])
+      for (otherId in graph.nodeToWays[farId].orEmpty()) {
+        if (otherId == connector.id || otherId == userWay.id) continue
         val other = graph.ways[otherId] ?: continue
-        if (!isRelevantForMode(other, mode)) continue
-        val otherOw = other.tags.effectiveOneway()
-        if (incomingDir in setOf("yes", "-1") && otherOw in setOf("yes", "-1") &&
-          sameRoadIdentityForDivided(incomingWay.tags, other.tags)
-        ) {
-          return true
-        }
+        if (other.nodeIds.size != other.points.size || !isRelevantForMode(other, mode)) continue
+        if (other.tags.effectiveOneway().let { it != "yes" && it != "-1" }) continue
+        val otherBrg = directedBearingAtIndex(other, other.nodeIds.indexOf(farId)) ?: continue
+        if (GeoMath.absAngleDiff(userBrg, otherBrg) < 150.0) continue
+        val sameRoad =
+          sameRoadIdentityForDivided(userWay.tags, other.tags) ||
+            ((!hasAnyNameOrRef(userWay.tags) || !hasAnyNameOrRef(other.tags)) && lateral <= 40.0)
+        if (sameRoad) return true
       }
     }
     return false
