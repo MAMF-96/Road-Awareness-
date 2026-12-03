@@ -3518,8 +3518,29 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
         val match = output.match
         val offRoad = output.offRoad
-        val features = output.features
-        val sideOrdinals = computeSideOrdinals(features, output.reconciledTimeline ?: output.detailed?.timelineEntries ?: emptyList())
+        val rawFeatures = output.features
+        val roundabout =
+          roundaboutTracker.update(
+            snap.graph,
+            match.primary?.way?.id,
+            snapshot.point,
+            rawFeatures.firstOrNull { it.type == FeatureType.ROUNDABOUT }?.anchorNodeId,
+            mode,
+            System.currentTimeMillis(),
+          )
+        val roundaboutPassed = roundaboutTracker.passedExits
+        // The stable overview replaces per-exit roundabout rows/labels of the same ring.
+        val droppedRb =
+          if (roundabout == null) emptySet<Int>()
+          else rawFeatures.filter {
+            (it.type == FeatureType.ROUNDABOUT || it.type == FeatureType.MINI_ROUNDABOUT) &&
+              it.anchorNodeId != null && roundabout.ringNodeIds.contains(it.anchorNodeId)
+          }.mapTo(HashSet()) { it.index }
+        val features = if (droppedRb.isEmpty()) rawFeatures else rawFeatures.filter { it.index !in droppedRb }
+        val shownTimeline =
+          (output.reconciledTimeline ?: output.detailed?.timelineEntries ?: emptyList())
+            .let { tl -> if (droppedRb.isEmpty()) tl else tl.filter { e -> e.featureIndex?.let { it in droppedRb } != true } }
+        val sideOrdinals = computeSideOrdinals(features, shownTimeline)
         val countAnchorLabel = synchronized(sideOrdinalCounter) { sideOrdinalCounter.anchor?.label }
         val dividedRoad = output.dividedRoad
         val detailed = output.detailed
@@ -3541,16 +3562,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           lastConfirmedRoadPoint = null
         }
 
-        val roundabout =
-          roundaboutTracker.update(
-            snap.graph,
-            match.primary?.way?.id,
-            snapshot.point,
-            features.firstOrNull { it.type == FeatureType.ROUNDABOUT }?.anchorNodeId,
-            mode,
-            System.currentTimeMillis(),
-          )
-        val roundaboutPassed = roundaboutTracker.passedExits
 
         _uiState.update { state ->
           val keptIndex =
@@ -3577,7 +3588,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             matchResult = match,
             offRoadState = offRoad,
             features = features,
-            timelineEntries = output.reconciledTimeline ?: detailed?.timelineEntries ?: emptyList(),
+            timelineEntries = shownTimeline,
             sideOrdinals = sideOrdinals,
             roundabout = roundabout,
             roundaboutPassedExits = roundaboutPassed,
@@ -3587,7 +3598,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                   odometerMeters,
                   com.example.ui.components.RoadLadderBuilder.buildLadder(
                     features = features,
-                    timelineEntries = output.reconciledTimeline ?: detailed?.timelineEntries ?: emptyList(),
+                    timelineEntries = shownTimeline,
                     selectedFeatureIndex = 1,
                     ladderOrder = com.example.data.model.LadderOrder.NEAREST_AT_TOP,
                   ).rows,
