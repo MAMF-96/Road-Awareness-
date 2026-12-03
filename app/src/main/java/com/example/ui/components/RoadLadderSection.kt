@@ -641,6 +641,9 @@ fun RoadLadderSection(
   limitToVisibleRows: Boolean = true,
   /** Tablet / car head unit: larger row names (sp); null = default 16/17. */
   nameSpOverride: Float? = null,
+  /** Whole roundabout, resolved once; shown as one stable block above the rows. */
+  roundabout: com.example.domain.RoundaboutOverview? = null,
+  roundaboutPassedExits: Int = 0,
 ) {
   if (showLoadingSkeleton) {
     Box(modifier = modifier.fillMaxWidth().testTag("road_ladder_section")) {
@@ -711,6 +714,10 @@ fun RoadLadderSection(
       )
     }
 
+    if (roundabout != null && roundabout.exits.isNotEmpty()) {
+      RoundaboutExitsBlock(roundabout, roundaboutPassedExits, nameOrder, nameSp)
+    }
+
     if (ladderOrder == LadderOrder.NEAREST_AT_TOP) {
       LadderYouHereThinLine(
         pointingDown = false,
@@ -751,6 +758,34 @@ fun RoadLadderSection(
       LadderYouHereThinLine(
         pointingDown = true,
         modifier = Modifier.fillMaxWidth(),
+      )
+    }
+  }
+}
+
+/** Roundabout name + every exit (ordinal + street) in one block; passed exits are dimmed. */
+@Composable
+internal fun RoundaboutExitsBlock(
+  overview: com.example.domain.RoundaboutOverview,
+  passedExits: Int,
+  nameOrder: NameOrder,
+  nameSp: Float,
+  modifier: Modifier = Modifier,
+) {
+  Column(modifier = modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("roundabout_exits_block")) {
+    val title = overview.name?.let { inlineBilingualName(it, nameOrder) }
+    Text(
+      text = if (title != null) stringResource(R.string.roundabout_named, title) else stringResource(R.string.feature_roundabout),
+      fontSize = nameSp.sp,
+      fontWeight = FontWeight.Bold,
+      color = MaterialTheme.colorScheme.onSurface,
+    )
+    for (e in overview.exits) {
+      Text(
+        text = stringResource(R.string.roundabout_exit_line, e.ordinal, inlineBilingualName(e.name, nameOrder)),
+        fontSize = (nameSp - 2f).sp,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.alpha(if (e.ordinal <= passedExits) 0.45f else 1f),
       )
     }
   }

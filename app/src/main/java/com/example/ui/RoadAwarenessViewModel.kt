@@ -189,6 +189,9 @@ data class RoadHudUiState(
   val sideOrdinals: List<com.example.domain.SideOrdinal> = emptyList(),
   /** Streets passed in the last 1 km (only filled when the Show passed streets setting is on). */
   val passedStreets: List<com.example.ui.components.RoadLadderRow> = emptyList(),
+  /** Whole roundabout (ring, name, every exit), resolved once and held stable while on / near the ring. */
+  val roundabout: com.example.domain.RoundaboutOverview? = null,
+  val roundaboutPassedExits: Int = 0,
   /** Counting starts after this point (bridge, square, landmark); null = from the car. */
   val countAnchorLabel: String? = null,
   val isDividedRoad: Boolean = false,
@@ -409,6 +412,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
 
   private val sideOrdinalCounter = com.example.domain.SideOrdinalCounter()
   private val passedTracker = com.example.domain.PassedStreetTracker()
+  private val roundaboutTracker = com.example.domain.RoundaboutTracker()
   // Written only on the pipeline thread; read from analysis (Default) and Main.
   @Volatile private var odometerMeters = 0.0
   private var lastOdometerPoint: GeoPoint? = null
@@ -3537,6 +3541,17 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
           lastConfirmedRoadPoint = null
         }
 
+        val roundabout =
+          roundaboutTracker.update(
+            snap.graph,
+            match.primary?.way?.id,
+            snapshot.point,
+            features.firstOrNull { it.type == FeatureType.ROUNDABOUT }?.anchorNodeId,
+            mode,
+            System.currentTimeMillis(),
+          )
+        val roundaboutPassed = roundaboutTracker.passedExits
+
         _uiState.update { state ->
           val keptIndex =
             if (features.any { it.index == state.selectedFeatureIndex }) state.selectedFeatureIndex
@@ -3564,6 +3579,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             features = features,
             timelineEntries = output.reconciledTimeline ?: detailed?.timelineEntries ?: emptyList(),
             sideOrdinals = sideOrdinals,
+            roundabout = roundabout,
+            roundaboutPassedExits = roundaboutPassed,
             passedStreets =
               if (_uiState.value.settings.showPassedStreets) {
                 passedTracker.update(

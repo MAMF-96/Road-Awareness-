@@ -509,4 +509,6 @@
     <string name="area_axis_ne_sw">NE–SW</string>
     <string name="area_axis_e_w">E–W</string>
     <string name="area_axis_nw_se">NW–SE</string>
+    <string name="roundabout_named">Roundabout: %1$s</string>
+    <string name="roundabout_exit_line">Exit %1$d: %2$s</string>
 </resources>

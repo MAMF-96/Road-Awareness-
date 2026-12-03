@@ -120,6 +120,8 @@ private const val SRC_PINS = "src_feature_pins"
 private const val SRC_STREET_LABELS = "src_street_labels"
 private const val LYR_STREET_LABELS = "lyr_street_labels"
 private const val SRC_LANDMARKS = "src_landmarks_ahead"
+private const val SRC_ROUNDABOUT = "src_roundabout_overview"
+private const val LYR_ROUNDABOUT = "lyr_roundabout_overview"
 
 private const val LYR_DEBUG_EDGES = "lyr_debug_edges"
 private const val LYR_SAVED_STREETS_CASING = "lyr_saved_streets_casing"
@@ -1200,6 +1202,7 @@ private fun setupHudLayers(style: Style) {
   ensureSource(SRC_UNCERTAIN)
   ensureSource(SRC_ROUTE)
   ensureSource(SRC_LANDMARKS)
+  ensureSource(SRC_ROUNDABOUT)
   ensureSource(SRC_PINS)
   ensureSource(SRC_STREET_LABELS)
 
@@ -1497,6 +1500,22 @@ private fun setupHudLayers(style: Style) {
   // Street names drawn by MapLibre itself (replace 1A/2 pins): placed on the render thread,
   // glued to the map, with built-in collision fade. Ordered nearest-first in FeatureCollection
   // without symbolSortKey to avoid MapLibre Worker thread expression layout aborts.
+  // Whole roundabout at once: name in the ring centre, "exit ordinal + street" on every exit.
+  if (style.getLayer(LYR_ROUNDABOUT) == null) {
+    style.addLayer(
+      SymbolLayer(LYR_ROUNDABOUT, SRC_ROUNDABOUT).withProperties(
+        PropertyFactory.textField(Expression.get("label")),
+        PropertyFactory.textSize(13f),
+        PropertyFactory.textColor(RoadColors.PinPurple.toArgb()),
+        PropertyFactory.textOpacity(Expression.get("alpha")),
+        PropertyFactory.textHaloColor(android.graphics.Color.WHITE),
+        PropertyFactory.textHaloWidth(2.0f),
+        PropertyFactory.textAllowOverlap(true),
+        PropertyFactory.textIgnorePlacement(true),
+      ),
+    )
+  }
+
   if (style.getLayer(LYR_STREET_LABELS) == null) {
     // Street-name badges (bitmap, like the landmark pins): Android shapes Arabic correctly and the
     // badge reads on both light and dark maps. MapLibre still does collision with fade.
@@ -1560,6 +1579,7 @@ private class HudSyncCache {
   var lastTripKey: Any? = null
   var lastDebugEdgesKey: Any? = null
   var lastLandmarksKey: Any? = null
+  var lastRoundaboutKey: Any? = null
   val registeredStreetBadges = LinkedHashSet<String>()
   /** Pin / landmark / saved-pin images added to the style -> sync counter when last used. */
   val dynamicImages = HashMap<String, Long>()
@@ -2080,6 +2100,31 @@ private fun syncHudLayers(
     cache.lastLandmarksKey = landmarkKeyItems.toList()
     style.getSourceAs<GeoJsonSource>(SRC_LANDMARKS)
       ?.setGeoJson(FeatureCollection.fromFeatures(landmarkFeatures))
+  }
+
+  // 8) Roundabout overview: one stable feature set; passed exits dimmed (or hidden when the setting is off).
+  val rb = uiState.roundabout
+  val showPassed = uiState.settings.showPassedStreets
+  val rbKey = rb?.let { Triple(it.id to it.exits.map { e -> e.wayId to e.name?.primaryText }, uiState.roundaboutPassedExits, showPassed) }
+  if (cache.lastRoundaboutKey != rbKey) {
+    cache.lastRoundaboutKey = rbKey
+    val feats = mutableListOf<Feature>()
+    if (rb != null) {
+      fun add(p: GeoPoint, label: String, alpha: Float) {
+        val sp = safePoint(p) ?: return
+        feats += Feature.fromGeometry(sp).apply {
+          addStringProperty("label", label)
+          addNumberProperty("alpha", alpha)
+        }
+      }
+      rb.name?.primaryText?.let { add(rb.center, it, 1f) }
+      for (e in rb.exits) {
+        val passed = e.ordinal <= uiState.roundaboutPassedExits
+        if (passed && !showPassed) continue
+        add(e.labelPoint, listOfNotNull(e.ordinal.toString(), e.name?.primaryText).joinToString(" · "), if (passed) 0.4f else 1f)
+      }
+    }
+    style.getSourceAs<GeoJsonSource>(SRC_ROUNDABOUT)?.setGeoJson(FeatureCollection.fromFeatures(feats))
   }
 }
 

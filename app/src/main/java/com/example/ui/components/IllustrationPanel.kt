@@ -508,6 +508,8 @@ internal fun PortraitAndTabletCardContent(
           windowWidthDp = windowWidthDp,
           onOpenWholeRoad = onOpenWholeRoad,
           isUpdatingState = uiState.isLadderUpdatingState,
+          roundabout = uiState.roundabout,
+          roundaboutPassedExits = uiState.roundaboutPassedExits,
           showLoadingSkeleton = uiState.showLadderLoadingSkeleton,
           modifier = Modifier.fillMaxWidth(),
         )

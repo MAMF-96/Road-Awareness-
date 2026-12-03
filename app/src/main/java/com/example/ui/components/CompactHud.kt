@@ -261,6 +261,8 @@ internal fun CompactHudContent(
         isLandscape = isLandscape,
         windowWidthDp = windowWidthDp,
         isUpdatingState = uiState.isLadderUpdatingState,
+        roundabout = uiState.roundabout,
+        roundaboutPassedExits = uiState.roundaboutPassedExits,
         visibleRowCount = if (bigLandscape) 40 else if (isLandscape) 4 else 2,
         limitToVisibleRows = !bigLandscape,
         nameSpOverride = if (bigScreen) 18f else null,

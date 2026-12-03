@@ -517,4 +517,6 @@
     <string name="area_axis_ne_sw">شمال شرق–جنوب غرب</string>
     <string name="area_axis_e_w">شرق–غرب</string>
     <string name="area_axis_nw_se">شمال غرب–جنوب شرق</string>
+    <string name="roundabout_named">ميدان %1$s</string>
+    <string name="roundabout_exit_line">مخرج %1$d: %2$s</string>
 </resources>
