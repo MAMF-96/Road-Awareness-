@@ -3990,6 +3990,8 @@ object AheadGraphAnalyzer {
             .filter { it.distMeters in 1.0..compositeCorridorMeters }
             .minByOrNull { it.distMeters }
             ?: continue
+        // A U_TURN already classified at this node (median connector) must not be downgraded to MEDIAN_OPENING.
+        if (working.any { it.anchorNodeId == userEntry.nodeId && it.type == FeatureType.U_TURN }) continue
 
         val uIdx = conn.nodeIds.indexOf(userEntry.nodeId!!)
         val pNid = sharedPartnerNids.firstOrNull { it != userEntry.nodeId } ?: continue
