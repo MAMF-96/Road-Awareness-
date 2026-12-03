@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
@@ -62,6 +63,8 @@ fun FloatingActionPill(
   onSettingsClick: () -> Unit,
   modifier: Modifier = Modifier,
   buttonSize: Dp = 48.dp,
+  /** Area exits entry; the button is hidden when null. */
+  onAreaClick: (() -> Unit)? = null,
 ) {
   val minSize = maxOf(buttonSize, 48.dp)
   GlassSurface(
@@ -102,6 +105,17 @@ fun FloatingActionPill(
         testTag = "pill_settings_button",
         onClick = onSettingsClick,
       )
+      if (onAreaClick != null) {
+        PillActionButton(
+          icon = Icons.Default.Explore,
+          label = stringResource(R.string.area_analyze),
+          showLabel = showLabels,
+          active = false,
+          buttonSize = minSize,
+          testTag = "pill_area_button",
+          onClick = onAreaClick,
+        )
+      }
     }
   }
 }

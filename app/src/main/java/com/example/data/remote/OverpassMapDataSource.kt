@@ -38,6 +38,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -557,6 +560,45 @@ class OverpassMapDataSource(
         latest = updateRes.map { it.graph }
       }
       latest ?: Result.failure(IOException("No road graph produced"))
+    }
+
+  /**
+   * Graph for a circle (Area exits): cached cells plus missing ones fetched here (nearest first, capped).
+   * Fails when nothing is cached and the network gave no cell.
+   */
+  suspend fun fetchAreaGraph(center: GeoPoint, radiusMeters: Double): Result<RoadGraph> =
+    withContext(Dispatchers.IO) {
+      val mode = TravelMode.DRIVING
+      val cells =
+        cellsIntersectingBbox(bboxAroundPoint(center, radiusMeters + 60.0), mode)
+          .sortedBy { GeoMath.haversineMeters(center, GeoPoint(it.centerLat, it.centerLon)) }
+          .take(AREA_MAX_CELLS)
+      val keys = cells.map { it.key }
+      val cachedKeys = cacheDao.getCells(keys).map { it.cellKey }.toHashSet()
+      var lastError: Throwable? = null
+      val outcomes =
+        coroutineScope {
+          cells.filter { it.key !in cachedKeys }.map { cell ->
+            async {
+              try {
+                cell to fetchOrJoinSingleCell(cell, GeoPoint(cell.centerLat, cell.centerLon), mode, 1, cachedKeys.size, emptyList())
+              } catch (ce: CancellationException) {
+                // A live corridor update may cancel a shared cell task: only our own cancellation propagates.
+                if (!currentCoroutineContext().isActive) throw ce
+                null
+              }
+            }
+          }.awaitAll()
+        }
+      val fetched = outcomes.filterNotNull().filter { it.second.succeeded }.map { it.first }
+      outcomes.filterNotNull().forEach { if (!it.second.succeeded) lastError = it.second.error ?: lastError }
+      for (cell in fetched) fetchAndMergeDrivingServicePass2(cell)
+      val rows = cacheDao.getCells(keys)
+      if (rows.isEmpty()) {
+        Result.failure(lastError ?: IOException("No road data for this area"))
+      } else {
+        Result.success(mergeGraphs(rows.map { parseOverpassJson(it.rawOverpassJson, it.fetchedAtMs, fromCache = true) }, fromCache = true))
+      }
     }
 
   override suspend fun getCachedCellCount(): Int =
@@ -1522,6 +1564,8 @@ class OverpassMapDataSource(
   }
 
   companion object {
+    private const val AREA_MAX_CELLS = 49
+
     private const val TAG = "OverpassData"
 
     fun defaultOkHttpClient(): OkHttpClient =

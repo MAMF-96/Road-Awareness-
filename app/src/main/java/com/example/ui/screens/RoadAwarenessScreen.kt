@@ -95,6 +95,7 @@ import com.example.data.model.ChaseCameraDistance
 import com.example.data.model.DeveloperOrientation
 import com.example.data.model.FeatureCensusEntry
 import com.example.data.model.FoundRoadMatch
+import com.example.data.model.GeoPoint
 import com.example.data.model.LadderOrder
 import com.example.data.model.LadderTextSize
 import com.example.data.model.LandscapePanelSide
@@ -124,6 +125,7 @@ import com.example.ui.components.GraphInspectorBottomSheet
 import com.example.ui.components.IllustrationPanel
 import com.example.ui.components.LocalNameOrder
 import com.example.ui.components.MapLibreHudView
+import com.example.ui.components.AreaExitsCard
 import com.example.ui.components.TripDetailPanel
 import com.example.ui.components.MapServiceActions
 import com.example.ui.components.TripHistorySheet
@@ -242,6 +244,7 @@ fun RoadAwarenessScreen(
         uiState.isSettingsOpen ||
         uiState.isTripHistoryOpen ||
         uiState.viewedTrip != null ||
+        uiState.areaExits != null ||
         uiState.isInspectorOpen ||
         uiState.selectedPinId != null ||
         uiState.activeFoundRoad != null ||
@@ -254,6 +257,7 @@ fun RoadAwarenessScreen(
       uiState.isPinsSheetOpen -> viewModel.openPinsSheet(false)
       uiState.isSettingsOpen -> viewModel.openSettings(false)
       uiState.viewedTrip != null -> viewModel.closeTripView(backToList = true)
+      uiState.areaExits != null -> viewModel.closeArea()
       uiState.isTripHistoryOpen -> viewModel.openTripHistory(false)
       uiState.isInspectorOpen -> {
         when (uiState.inspectorDetent) {
@@ -446,6 +450,11 @@ fun RoadAwarenessScreen(
     onOpenTripHistory = { viewModel.openTripHistory(it) },
     onViewTrip = { viewModel.viewTrip(it) },
     onCloseTripView = { viewModel.closeTripView(it) },
+    onAnalyzeArea = { viewModel.startAreaAnalysis(it) },
+    onAreaRadius = { viewModel.setAreaRadius(it) },
+    onAreaSelectExit = { viewModel.selectAreaExit(it) },
+    onAreaSelectSpot = { viewModel.selectAreaSpot(it) },
+    onCloseArea = { viewModel.closeArea() },
     onDeleteTrip = { viewModel.deleteTrip(it) },
     onToggleChaseCamera = { viewModel.setChaseCameraEnabled(it) },
     onSelectChaseCameraDistance = { viewModel.setChaseCameraDistance(it) },
@@ -504,6 +513,9 @@ fun RoadAwarenessScreen(
           onOffRoadCandidateClick = { wayId -> viewModel.selectOffRoadCandidate(wayId) },
           onSavedPinClick = { pinId -> viewModel.selectPinForCallout(pinId) },
           onMapTap = { pt -> viewModel.onMapTappedInInspector(pt) },
+          onMapLongPress = { pt -> viewModel.startAreaAnalysis(pt) },
+          onAreaSpotClick = { rank -> viewModel.selectAreaSpot(rank) },
+          onAreaExitClick = { id -> viewModel.selectAreaExit(id) },
           onZoomRequiredForTap = {
             scope.launch {
               snackbarHostState.currentSnackbarData?.dismiss()
@@ -616,6 +628,11 @@ fun RoadAwarenessScreenContent(
   onViewTrip: (com.example.data.local.TripRecord) -> Unit = {},
   /** true = back to the trip list, false = close (map follows again). */
   onCloseTripView: (Boolean) -> Unit = {},
+  onAnalyzeArea: (GeoPoint?) -> Unit = {},
+  onAreaRadius: (Int) -> Unit = {},
+  onAreaSelectExit: (Int?) -> Unit = {},
+  onAreaSelectSpot: (Int?) -> Unit = {},
+  onCloseArea: () -> Unit = {},
   onDeleteTrip: (Long) -> Unit = {},
   onToggleChaseCamera: (Boolean) -> Unit = {},
   onSelectChaseCameraDistance: (ChaseCameraDistance) -> Unit = {},
@@ -1093,6 +1110,7 @@ fun RoadAwarenessScreenContent(
                     onSearchClick = { onOpenSearch(true) },
                     onRecenterClick = onRecenter,
                     onSettingsClick = { onOpenSettings(true) },
+                    onAreaClick = { onAnalyzeArea(null) },
                     modifier =
                       Modifier
                         .align(Alignment.BottomCenter)
@@ -1373,6 +1391,7 @@ fun RoadAwarenessScreenContent(
               onSearchClick = { onOpenSearch(true) },
               onRecenterClick = onRecenter,
               onSettingsClick = { onOpenSettings(true) },
+              onAreaClick = { onAnalyzeArea(null) },
               modifier = Modifier.graphicsLayer { alpha = pillAlpha },
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -1634,6 +1653,25 @@ fun RoadAwarenessScreenContent(
               .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
               .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
               .widthIn(max = 600.dp),
+        )
+      }
+
+      uiState.areaExits?.let { area ->
+        AreaExitsCard(
+          state = area,
+          nameOrder = uiState.settings.nameOrder,
+          unitSystem = uiState.effectiveUnitSystem,
+          maxHeight = if (isLandscape) totalHeight * 0.9f else totalHeight * 0.5f,
+          onRadius = onAreaRadius,
+          onSelectExit = onAreaSelectExit,
+          onSelectSpot = onAreaSelectSpot,
+          onClose = onCloseArea,
+          modifier =
+            Modifier
+              .align(if (isLandscape) Alignment.BottomEnd else Alignment.BottomCenter)
+              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+              .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+              .widthIn(max = if (isLandscape) 360.dp else 600.dp),
         )
       }
 

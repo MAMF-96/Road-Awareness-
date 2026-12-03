@@ -97,6 +97,8 @@ data class UserSettings(
   val protomapsApiKey: String = "",
   /** Original name of the imported .pmtiles file (the copy lives at ProtomapsConfig.importFile), null when none. */
   val protomapsFileName: String? = null,
+  /** Area exits: last used analysis radius in metres (200, 400, 800 or 1500). */
+  val areaExitsRadiusMeters: Int = 400,
 ) {
   fun showSchematic(@Suppress("UNUSED_PARAMETER") isLandscape: Boolean): Boolean = showSchematicOverride ?: true
 }
@@ -168,6 +170,7 @@ class SettingsRepository internal constructor(
   private val keyMapService = stringPreferencesKey("map_service")
   private val keyProtomapsApiKey = stringPreferencesKey("protomaps_api_key")
   private val keyProtomapsFileName = stringPreferencesKey("protomaps_file_name")
+  private val keyAreaExitsRadius = androidx.datastore.preferences.core.intPreferencesKey("area_exits_radius_m")
 
   /** One-time move of position keys out of the backed-up store; no-op when both stores are the same. */
   private suspend fun migrateLegacyPosition() {
@@ -277,6 +280,7 @@ class SettingsRepository internal constructor(
         mapService = runCatching { MapService.valueOf(prefs[keyMapService] ?: MapService.OPENFREEMAP.name) }.getOrDefault(MapService.OPENFREEMAP),
         protomapsApiKey = prefs[keyProtomapsApiKey] ?: "",
         protomapsFileName = prefs[keyProtomapsFileName],
+        areaExitsRadiusMeters = prefs[keyAreaExitsRadius] ?: 400,
       )
     }
 
@@ -418,6 +422,10 @@ class SettingsRepository internal constructor(
 
   suspend fun setTripHistoryEnabled(enabled: Boolean) {
     store.edit { it[keyTripHistory] = enabled }
+  }
+
+  suspend fun setAreaExitsRadius(meters: Int) {
+    store.edit { it[keyAreaExitsRadius] = meters }
   }
 
   suspend fun setMapService(service: MapService) {

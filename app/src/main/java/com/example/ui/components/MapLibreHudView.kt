@@ -183,6 +183,9 @@ fun MapLibreHudView(
   onOffRoadCandidateClick: (Long) -> Unit,
   onSavedPinClick: (Long) -> Unit = {},
   onMapTap: (GeoPoint) -> Unit,
+  onMapLongPress: (GeoPoint) -> Unit = {},
+  onAreaSpotClick: (Int) -> Unit = {},
+  onAreaExitClick: (Int) -> Unit = {},
   onZoomRequiredForTap: () -> Unit = {},
   onUserPan: () -> Unit,
   onStyleErrorChange: (String?) -> Unit,
@@ -206,6 +209,9 @@ fun MapLibreHudView(
     onOffRoadCandidateClick = onOffRoadCandidateClick,
     onSavedPinClick = onSavedPinClick,
     onMapTap = onMapTap,
+    onMapLongPress = onMapLongPress,
+    onAreaSpotClick = onAreaSpotClick,
+    onAreaExitClick = onAreaExitClick,
     onZoomRequiredForTap = onZoomRequiredForTap,
     onUserPan = onUserPan,
     onStyleErrorChange = onStyleErrorChange,
@@ -232,6 +238,9 @@ private fun MapLibreHudViewInternal(
   onOffRoadCandidateClick: (Long) -> Unit,
   onSavedPinClick: (Long) -> Unit,
   onMapTap: (GeoPoint) -> Unit,
+  onMapLongPress: (GeoPoint) -> Unit,
+  onAreaSpotClick: (Int) -> Unit,
+  onAreaExitClick: (Int) -> Unit,
   onZoomRequiredForTap: () -> Unit,
   onUserPan: () -> Unit,
   onStyleErrorChange: (String?) -> Unit,
@@ -252,6 +261,9 @@ private fun MapLibreHudViewInternal(
   val currentOnOffRoadCandidateClick by rememberUpdatedState(onOffRoadCandidateClick)
   val currentOnSavedPinClick by rememberUpdatedState(onSavedPinClick)
   val currentOnMapTap by rememberUpdatedState(onMapTap)
+  val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
+  val currentOnAreaSpotClick by rememberUpdatedState(onAreaSpotClick)
+  val currentOnAreaExitClick by rememberUpdatedState(onAreaExitClick)
   val currentOnZoomRequiredForTap by rememberUpdatedState(onZoomRequiredForTap)
   val currentOnUserPan by rememberUpdatedState(onUserPan)
   val currentOnStyleErrorChange by rememberUpdatedState(onStyleErrorChange)
@@ -435,6 +447,21 @@ private fun MapLibreHudViewInternal(
         if (!screenPt.x.isFinite() || !screenPt.y.isFinite()) {
           return@addOnMapClickListener false
         }
+        // 0) Area exits overlay pins (only exist while the feature is open)
+        if (currentUiState.areaExits != null) {
+          val spotRank =
+            map.queryRenderedFeatures(screenPt, LYR_AREA_SPOTS).firstOrNull()?.getNumberProperty("spotRank")?.toInt()
+          val exitId =
+            map.queryRenderedFeatures(screenPt, LYR_AREA_EXIT_LABELS).firstOrNull()?.getNumberProperty("exitId")?.toInt()
+          if (spotRank != null) {
+            currentOnAreaSpotClick(spotRank)
+            return@addOnMapClickListener true
+          }
+          if (exitId != null) {
+            currentOnAreaExitClick(exitId)
+            return@addOnMapClickListener true
+          }
+        }
         // 1) Feature pins & off-road R1..R3 pins always have top click priority
         val tappedFeaturePin =
           map.queryRenderedFeatures(screenPt, LYR_PINS).firstOrNull()
@@ -480,6 +507,12 @@ private fun MapLibreHudViewInternal(
             }
           }
         }
+      }
+
+      map.addOnMapLongClickListener { latLng ->
+        if (isMapDestroyed || mapView.isDestroyed) return@addOnMapLongClickListener false
+        currentOnMapLongPress(GeoPoint(latLng.latitude, latLng.longitude))
+        true
       }
 
       val initTarget = currentUiState.location?.point
@@ -707,6 +740,36 @@ private fun MapLibreHudViewInternal(
       prebuilt = built,
     )
     currentOnTileRoadHintChanged(null)
+  }
+
+  // Area exits overlay: layers exist only while the feature is open; re-added after a style swap (loadedStyle changes).
+  LaunchedEffect(mapInstance, loadedStyle, isMapDark, uiState.areaExits, uiState.settings.nameOrder) {
+    if (isMapDestroyed || mapView.isDestroyed) return@LaunchedEffect
+    val map = mapInstance ?: return@LaunchedEffect
+    val style = map.style ?: return@LaunchedEffect
+    if (style !== loadedStyle || !style.isFullyLoaded) return@LaunchedEffect
+    syncAreaExitsOverlay(context, style, uiState.areaExits, isMapDark, uiState.settings.nameOrder)
+  }
+
+  // Fit the camera to the analysis circle when it opens or its radius changes.
+  LaunchedEffect(mapInstance, uiState.areaExits?.center, uiState.areaExits?.radiusMeters) {
+    if (isMapDestroyed || mapView.isDestroyed) return@LaunchedEffect
+    val map = mapInstance ?: return@LaunchedEffect
+    val area = uiState.areaExits ?: return@LaunchedEffect
+    val bounds =
+      LatLngBounds.Builder()
+        .includes(areaCircleRing(area.center, area.radiusMeters.toDouble()).map { LatLng(it.lat, it.lon) })
+        .build()
+    map.animateCamera(
+      CameraUpdateFactory.newLatLngBounds(
+        bounds,
+        cameraPaddingLeftPx.toInt().coerceAtLeast(32),
+        cameraPaddingTopPx.toInt().coerceAtLeast(64),
+        cameraPaddingRightPx.toInt().coerceAtLeast(32),
+        cameraPaddingBottomPx.toInt().coerceAtLeast(64),
+      ),
+      400,
+    )
   }
 
   // Part E: Live rendered map fallback — extract transportation & transportation_name features when tile/graph pipeline lacks nearby edges
@@ -2345,7 +2408,7 @@ internal fun debugGraphEdgeColorHex(
  * Generates a purple #7B3FE4 drop pin with a crisp white-capsule bilingual label (max 2 lines)
  * directly above it, anchored at the bottom tip of the pin.
  */
-private fun createSavedPinWithCapsuleBitmap(
+internal fun createSavedPinWithCapsuleBitmap(
   context: Context,
   label: String,
   pinColorArgb: Int,
@@ -2474,7 +2537,7 @@ private fun createSavedPinWithCapsuleBitmap(
 /**
  * Generates a 44dp teardrop pin bitmap with 18sp bold ID text.
  */
-private fun createPinBitmap(
+internal fun createPinBitmap(
   context: Context,
   label: String,
   colorArgb: Int,

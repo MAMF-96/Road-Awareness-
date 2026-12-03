@@ -181,6 +181,8 @@ data class RoadHudUiState(
   val isTripHistoryOpen: Boolean = false,
   /** Trip drawn on the map with its detail panel; null when none is open. */
   val viewedTrip: com.example.data.local.TripRecord? = null,
+  /** Area exits analysis shown on the map and in its card; null when closed. */
+  val areaExits: AreaExitsUiState? = null,
   /** Bumped to fit the camera to [viewedTrip]. */
   val tripFocusSignal: Int = 0,
   /** "2nd on the right": per-side street numbers (from the car, or from [countAnchorLabel]). */
@@ -1761,6 +1763,77 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
     _uiState.update { it.copy(viewedTrip = null, isTripHistoryOpen = backToList) }
     if (followBeforeTripView) recenter()
+  }
+
+  private var areaJob: Job? = null
+  private var followBeforeArea = true
+
+  /** Area exits around [center] (long-press) or the current location when null. */
+  fun startAreaAnalysis(center: GeoPoint?) {
+    val c = center ?: _uiState.value.location?.point ?: return
+    runAreaAnalysis(c, _uiState.value.settings.areaExitsRadiusMeters)
+  }
+
+  private fun runAreaAnalysis(center: GeoPoint, radius: Int) {
+    areaJob?.cancel()
+    if (_uiState.value.areaExits == null) followBeforeArea = _uiState.value.isFollowingUser
+    _uiState.update { it.copy(areaExits = AreaExitsUiState(center, radius), isFollowingUser = false, isOverviewMode = false) }
+    areaJob =
+      viewModelScope.launch {
+        val result =
+          try {
+            withContext(Dispatchers.Default) {
+              overpassDataSource.fetchAreaGraph(center, radius.toDouble()).map {
+                com.example.domain.AreaExitsAnalyzer.analyze(it, center, radius.toDouble())
+              }
+            }
+          } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+          } catch (t: Throwable) {
+            Result.failure(t)
+          }
+        val analysis = result.getOrNull()
+        _uiState.update { st ->
+          val cur = st.areaExits
+          if (cur == null || cur.center != center || cur.radiusMeters != radius) return@update st
+          st.copy(
+            areaExits =
+              when {
+                analysis == null -> cur.copy(isLoading = false, error = AreaExitsError.NO_DATA)
+                analysis.exits.isEmpty() -> cur.copy(isLoading = false, error = AreaExitsError.NO_EXITS, analysis = analysis)
+                else -> cur.copy(isLoading = false, analysis = analysis, spots = analysis.topSpots(null))
+              },
+          )
+        }
+      }
+  }
+
+  fun setAreaRadius(meters: Int) {
+    val area = _uiState.value.areaExits ?: return
+    _uiState.update { it.copy(settings = it.settings.copy(areaExitsRadiusMeters = meters)) }
+    viewModelScope.launch { settingsRepo.setAreaExitsRadius(meters) }
+    if (meters != area.radiusMeters) runAreaAnalysis(area.center, meters)
+  }
+
+  /** Tap an exit to rank spots for it; tap it again to go back to the mean over all exits. */
+  fun selectAreaExit(id: Int?) {
+    _uiState.update { st ->
+      val a = st.areaExits ?: return@update st
+      val analysis = a.analysis ?: return@update st
+      val sel = if (id == a.selectedExitId) null else id
+      st.copy(areaExits = a.copy(selectedExitId = sel, selectedSpotRank = null, spots = analysis.topSpots(sel)))
+    }
+  }
+
+  fun selectAreaSpot(rank: Int?) {
+    _uiState.update { st -> st.areaExits?.let { st.copy(areaExits = it.copy(selectedSpotRank = rank)) } ?: st }
+  }
+
+  fun closeArea() {
+    areaJob?.cancel()
+    if (_uiState.value.areaExits == null) return
+    _uiState.update { it.copy(areaExits = null) }
+    if (followBeforeArea) recenter()
   }
 
   /**
