@@ -288,7 +288,8 @@ class RoadClassificationPureTest {
     assertTrue(divided.isDivided)
     assertTrue(divided.separationMeters in 15.0..28.0)
     assertTrue(divided.partnerSideOffsetMeters < 0.0)
-    assertTrue(result.features.any { it.type == FeatureType.MEDIAN_OPENING })
+    // The oneway connector lands on the same-named opposite carriageway, so it is reported as a U-turn now.
+    assertTrue(result.features.any { it.type == FeatureType.U_TURN })
     // Verify road name itself is untouched (still pure "Corniche")
     assertEquals("Corniche", primary.name.english)
   }
