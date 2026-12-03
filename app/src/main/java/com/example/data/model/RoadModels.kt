@@ -1011,7 +1011,11 @@ data class SearchPlaceResult(
   val placeType: String = "place",
   val isStreet: Boolean = false,
   val streetLines: List<List<GeoPoint>> = emptyList(),
-)
+  /** Polygon rings (outer + holes) when the result is a real area (island, suburb...); empty for points and buildings. */
+  val areaRings: List<List<GeoPoint>> = emptyList(),
+) {
+  val isArea: Boolean get() = areaRings.isNotEmpty()
+}
 
 enum class PinSortOrder {
   NEAREST,

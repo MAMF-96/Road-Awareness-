@@ -515,4 +515,19 @@
     <string name="area_axis_ne_sw">شمال شرق–جنوب غرب</string>
     <string name="area_axis_e_w">شرق–غرب</string>
     <string name="area_axis_nw_se">شمال غرب–جنوب شرق</string>
+    <string name="area_search_hint">ابحث عن منطقة بالاسم</string>
+    <string name="area_search_action">بحث</string>
+    <string name="area_search_failed">فشل البحث. تحقق من الاتصال.</string>
+    <string name="area_result_area">%1$s · المنطقة كاملة</string>
+    <string name="area_result_point">%1$s · دائرة حول النقطة</string>
+    <string name="area_draw">ارسم منطقة</string>
+    <string name="area_draw_hint">اضغط على الخريطة لإضافة الزوايا (%1$d). 3 على الأقل.</string>
+    <string name="area_draw_undo">تراجع</string>
+    <string name="area_draw_clear">مسح</string>
+    <string name="area_draw_analyze">تحليل</string>
+    <string name="area_error_too_big">المنطقة كبيرة جدًا (حتى 3 × 3 كم تقريبًا). اختر منطقة أصغر.</string>
+    <string name="area_park_facing">اركن في اتجاه %1$s</string>
+    <string name="area_uturn_needed">يحتاج دوران للخلف</string>
+    <string name="area_uturn_none">بدون دوران للخلف</string>
+    <string name="area_dead_end">طريق مسدود</string>
 </resources>

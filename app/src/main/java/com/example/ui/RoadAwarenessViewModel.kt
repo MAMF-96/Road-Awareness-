@@ -105,6 +105,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1766,26 +1767,44 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   private var areaJob: Job? = null
+  private var areaSearchJob: Job? = null
+  private var areaRunId = 0
   private var followBeforeArea = true
+
+  private fun updateArea(f: AreaExitsUiState.() -> AreaExitsUiState) {
+    _uiState.update { st -> st.areaExits?.let { st.copy(areaExits = it.f()) } ?: st }
+  }
 
   /** Area exits around [center] (long-press) or the current location when null. */
   fun startAreaAnalysis(center: GeoPoint?) {
+    if (_uiState.value.areaExits?.drawPoints != null) return // a long-press must not wipe a drawing
     val c = center ?: _uiState.value.location?.point ?: return
-    runAreaAnalysis(c, _uiState.value.settings.areaExitsRadiusMeters)
+    runAreaAnalysis(c, _uiState.value.settings.areaExitsRadiusMeters, null)
   }
 
-  private fun runAreaAnalysis(center: GeoPoint, radius: Int) {
+  /** Circle ([polygon] null) or polygon analysis; polygons come from a searched area or the drawn outline. */
+  private fun runAreaAnalysis(center: GeoPoint, radius: Int, polygon: List<List<GeoPoint>>?) {
     areaJob?.cancel()
-    if (_uiState.value.areaExits == null) followBeforeArea = _uiState.value.isFollowingUser
-    _uiState.update { it.copy(areaExits = AreaExitsUiState(center, radius), isFollowingUser = false, isOverviewMode = false) }
+    val run = ++areaRunId
+    val prev = _uiState.value.areaExits
+    if (prev == null) followBeforeArea = _uiState.value.isFollowingUser
+    val shape: com.example.domain.AreaShape = polygon?.let { com.example.domain.PolygonArea(it) } ?: com.example.domain.CircleArea(center, radius.toDouble())
+    val fits = com.example.domain.AreaShapes.fits(shape.bounds)
+    val fresh =
+      AreaExitsUiState(
+        center, radius, polygon,
+        isLoading = fits,
+        error = if (fits) null else AreaExitsError.TOO_BIG,
+        searchResults = prev?.searchResults.orEmpty(),
+      )
+    _uiState.update { it.copy(areaExits = fresh, isFollowingUser = false, isOverviewMode = false) }
+    if (!fits) return
     areaJob =
       viewModelScope.launch {
         val result =
           try {
             withContext(Dispatchers.Default) {
-              overpassDataSource.fetchAreaGraph(center, radius.toDouble()).map {
-                com.example.domain.AreaExitsAnalyzer.analyze(it, center, radius.toDouble())
-              }
+              overpassDataSource.fetchAreaGraph(shape).map { com.example.domain.AreaExitsAnalyzer.analyze(it, shape) }
             }
           } catch (ce: kotlinx.coroutines.CancellationException) {
             throw ce
@@ -1795,7 +1814,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         val analysis = result.getOrNull()
         _uiState.update { st ->
           val cur = st.areaExits
-          if (cur == null || cur.center != center || cur.radiusMeters != radius) return@update st
+          if (cur == null || run != areaRunId) return@update st
           st.copy(
             areaExits =
               when {
@@ -1812,7 +1831,52 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val area = _uiState.value.areaExits ?: return
     _uiState.update { it.copy(settings = it.settings.copy(areaExitsRadiusMeters = meters)) }
     viewModelScope.launch { settingsRepo.setAreaExitsRadius(meters) }
-    if (meters != area.radiusMeters) runAreaAnalysis(area.center, meters)
+    if (meters != area.radiusMeters || area.polygon != null) runAreaAnalysis(area.center, meters, null)
+  }
+
+  /** Looks the area up by name with the app's search service (results keep their polygon when they are real areas). */
+  fun searchAreaPlaces(query: String) {
+    areaSearchJob?.cancel()
+    val area = _uiState.value.areaExits ?: return
+    val q = query.trim()
+    if (q.isEmpty()) {
+      updateArea { copy(searchResults = emptyList(), isSearching = false, searchFailed = false) }
+      return
+    }
+    updateArea { copy(isSearching = true, searchFailed = false) }
+    areaSearchJob =
+      viewModelScope.launch {
+        val r = searchService.searchPlaces(q, area.center, limit = 8)
+        ensureActive() // searchPlaces turns cancellation into a failure result
+        updateArea { copy(isSearching = false, searchFailed = r.isFailure, searchResults = r.getOrNull().orEmpty()) }
+      }
+  }
+
+  /** Analyzes inside the result's polygon when it is an area, else a circle of the selected radius around its point. */
+  fun analyzeAreaPlace(place: SearchPlaceResult) {
+    runAreaAnalysis(place.point, _uiState.value.settings.areaExitsRadiusMeters, place.areaRings.takeIf { it.isNotEmpty() })
+  }
+
+  fun startAreaDraw() {
+    areaJob?.cancel()
+    areaRunId++
+    updateArea {
+      copy(
+        drawPoints = emptyList(), polygon = null, isLoading = false, error = null, analysis = null,
+        spots = emptyList(), selectedExitId = null, selectedSpotRank = null,
+      )
+    }
+  }
+
+  fun addAreaDrawPoint(p: GeoPoint) = updateArea { drawPoints?.let { copy(drawPoints = it + p) } ?: this }
+
+  fun undoAreaDrawPoint() = updateArea { drawPoints?.let { copy(drawPoints = it.dropLast(1)) } ?: this }
+
+  fun clearAreaDraw() = updateArea { drawPoints?.let { copy(drawPoints = emptyList()) } ?: this }
+
+  fun analyzeAreaDraw() {
+    val pts = _uiState.value.areaExits?.drawPoints?.takeIf { it.size >= 3 } ?: return
+    runAreaAnalysis(com.example.domain.PolygonArea(listOf(pts)).center, _uiState.value.settings.areaExitsRadiusMeters, listOf(pts))
   }
 
   /** Tap an exit to rank spots for it; tap it again to go back to the mean over all exits. */
@@ -1829,8 +1893,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     _uiState.update { st -> st.areaExits?.let { st.copy(areaExits = it.copy(selectedSpotRank = rank)) } ?: st }
   }
 
+  /** Closing also leaves draw mode. */
   fun closeArea() {
     areaJob?.cancel()
+    areaSearchJob?.cancel()
     if (_uiState.value.areaExits == null) return
     _uiState.update { it.copy(areaExits = null) }
     if (followBeforeArea) recenter()

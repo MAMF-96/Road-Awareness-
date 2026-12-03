@@ -114,4 +114,90 @@ class AreaExitsAnalyzerTest {
     val idx = a.exits.indexOf(west)
     assertEquals(a.candidates.minOf { it.driveToExit[idx] }, toWest[0].driveMeters, 1e-6)
   }
+
+  private fun square(h: Double) = PolygonArea(listOf(listOf(p(-h, -h), p(h, -h), p(h, h), p(-h, h))))
+
+  private fun analyzeIn(g: RoadGraph, shape: AreaShape) = runBlocking { AreaExitsAnalyzer.analyze(g, shape) }
+
+  @Test
+  fun polygonExitsAreBoundaryCrossingsOnly() {
+    val a = analyzeIn(scene(), square(300.0))
+    val keys = a.exits.map { it.tags.name to it.direction }.toSet()
+    assertEquals(setOf("Side" to Compass8.W, "Main" to Compass8.NE, "Main" to Compass8.SE), keys)
+  }
+
+  @Test
+  fun bridgeIsAnExitButNeverASpot() {
+    val g =
+      graph(
+        way(1, listOf(60, 41), listOf(p(-500.0, -100.0), p(100.0, -100.0)), OsmTags(name = "Inner", highway = "residential")),
+        way(
+          2,
+          listOf(41, 42, 43),
+          listOf(p(100.0, -100.0), p(100.0, -250.0), p(100.0, -500.0)),
+          OsmTags(name = "Br", highway = "residential", bridge = "yes"),
+        ),
+      )
+    val a = analyzeIn(g, square(300.0))
+    assertTrue(a.exits.any { it.tags.name == "Br" })
+    assertTrue(a.candidates.isNotEmpty())
+    for (c in a.candidates) for (y in -250..-130 step 5) assertTrue(GeoMath.haversineMeters(c.point, p(100.0, y.toDouble())) > 10.0)
+  }
+
+  @Test
+  fun deadEndStreetHostsNoSpotAndIsFlagged() {
+    val a = analyze(scene())
+    // Stub (x=0, y=0..200) ends inside the circle.
+    for (c in a.candidates) for (y in 30..200 step 5) assertTrue(GeoMath.haversineMeters(c.point, p(0.0, y.toDouble())) > 10.0)
+    assertTrue(a.deadEnds.flatten().any { GeoMath.haversineMeters(it, p(0.0, 150.0)) < 60.0 })
+  }
+
+  @Test
+  fun gateCutsRouteAndSpotsBehindItCannotReachOutside() {
+    val open = analyze(scene())
+    val gated = scene().let { it.copy(nodes = it.nodes + (4L to OsmNode(4L, p(150.0, 0.0), OsmTags(barrier = "gate")))) }
+    val g = analyze(gated)
+    val mainIdx = open.exits.indexOfFirst { it.tags.name == "Main" }
+    assertTrue(open.candidates.any { it.point.lon < p(100.0, 0.0).lon && it.driveToExit[mainIdx].isFinite() })
+    val gMain = g.exits.indexOfFirst { it.tags.name == "Main" }
+    for (c in g.candidates) if (c.point.lon < p(140.0, 0.0).lon) assertFalse(c.driveToExit[gMain].isFinite())
+    // An open gate (access=yes) does not block.
+    val openGate = scene().let { it.copy(nodes = it.nodes + (4L to OsmNode(4L, p(150.0, 0.0), OsmTags(barrier = "gate", access = "yes")))) }
+    val og = analyze(openGate)
+    val ogMain = og.exits.indexOfFirst { it.tags.name == "Main" }
+    assertTrue(og.candidates.any { it.point.lon < p(100.0, 0.0).lon && it.driveToExit[ogMain].isFinite() })
+  }
+
+  @Test
+  fun parkingHeadingFacesTheWayToTheExit() {
+    val a = analyze(scene())
+    val west = a.exits.first { it.tags.name == "Side" && it.direction == Compass8.W }
+    val east = a.exits.first { it.tags.name == "Side" && it.direction == Compass8.E }
+    assertEquals(270.0, a.topSpots(west.id)[0].headingDeg, 1.0)
+    assertEquals(90.0, a.topSpots(east.id)[0].headingDeg, 1.0)
+    // One-way eastbound street: the only legal way to face is east.
+    val oneWay = analyze(scene(sideOneway = "yes")).candidates.filter { kotlin.math.abs(it.point.lat - 30.0) < 1e-6 }
+    assertTrue(oneWay.isNotEmpty())
+    for (c in oneWay) assertEquals(90.0, c.headingTo(0), 1.0)
+  }
+
+  /** Divided primary road (N northbound x=0, S southbound x=20) with a side street joining N; no crossover inside the circle. */
+  private fun divided(): RoadGraph =
+    graph(
+      way(1, listOf(101, 102, 103, 104), listOf(p(0.0, -400.0), p(0.0, 0.0), p(0.0, 100.0), p(0.0, 400.0)), OsmTags(name = "N", highway = "primary", oneway = "yes")),
+      way(2, listOf(111, 112, 113, 114), listOf(p(20.0, 400.0), p(20.0, 100.0), p(20.0, 0.0), p(20.0, -400.0)), OsmTags(name = "S", highway = "primary", oneway = "yes")),
+      way(3, listOf(121, 103), listOf(p(-400.0, 100.0), p(0.0, 100.0)), OsmTags(name = "Side", highway = "residential")),
+    )
+
+  @Test
+  fun uTurnIsFlaggedOnlyForExitOnTheOppositeCarriageway() {
+    val a = analyze(divided())
+    val s = a.exits.first { it.tags.name == "S" }
+    assertTrue(s.needsUTurn)
+    assertTrue(GeoMath.haversineMeters(s.uTurnPoint!!, p(0.0, 400.0)) < 10.0)
+    for (e in a.exits.filter { it.tags.name != "S" }) {
+      assertFalse(e.needsUTurn)
+      assertTrue(e.uTurnPoint == null)
+    }
+  }
 }

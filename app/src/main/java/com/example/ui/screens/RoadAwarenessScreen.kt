@@ -454,6 +454,12 @@ fun RoadAwarenessScreen(
     onAreaRadius = { viewModel.setAreaRadius(it) },
     onAreaSelectExit = { viewModel.selectAreaExit(it) },
     onAreaSelectSpot = { viewModel.selectAreaSpot(it) },
+    onAreaSearch = { viewModel.searchAreaPlaces(it) },
+    onAreaPickPlace = { viewModel.analyzeAreaPlace(it) },
+    onAreaDrawStart = { viewModel.startAreaDraw() },
+    onAreaDrawUndo = { viewModel.undoAreaDrawPoint() },
+    onAreaDrawClear = { viewModel.clearAreaDraw() },
+    onAreaDrawAnalyze = { viewModel.analyzeAreaDraw() },
     onCloseArea = { viewModel.closeArea() },
     onDeleteTrip = { viewModel.deleteTrip(it) },
     onToggleChaseCamera = { viewModel.setChaseCameraEnabled(it) },
@@ -516,6 +522,7 @@ fun RoadAwarenessScreen(
           onMapLongPress = { pt -> viewModel.startAreaAnalysis(pt) },
           onAreaSpotClick = { rank -> viewModel.selectAreaSpot(rank) },
           onAreaExitClick = { id -> viewModel.selectAreaExit(id) },
+          onAreaDrawTap = { pt -> viewModel.addAreaDrawPoint(pt) },
           onZoomRequiredForTap = {
             scope.launch {
               snackbarHostState.currentSnackbarData?.dismiss()
@@ -632,6 +639,12 @@ fun RoadAwarenessScreenContent(
   onAreaRadius: (Int) -> Unit = {},
   onAreaSelectExit: (Int?) -> Unit = {},
   onAreaSelectSpot: (Int?) -> Unit = {},
+  onAreaSearch: (String) -> Unit = {},
+  onAreaPickPlace: (com.example.data.model.SearchPlaceResult) -> Unit = {},
+  onAreaDrawStart: () -> Unit = {},
+  onAreaDrawUndo: () -> Unit = {},
+  onAreaDrawClear: () -> Unit = {},
+  onAreaDrawAnalyze: () -> Unit = {},
   onCloseArea: () -> Unit = {},
   onDeleteTrip: (Long) -> Unit = {},
   onToggleChaseCamera: (Boolean) -> Unit = {},
@@ -1665,6 +1678,12 @@ fun RoadAwarenessScreenContent(
           onRadius = onAreaRadius,
           onSelectExit = onAreaSelectExit,
           onSelectSpot = onAreaSelectSpot,
+          onSearch = onAreaSearch,
+          onPickPlace = onAreaPickPlace,
+          onDrawStart = onAreaDrawStart,
+          onDrawUndo = onAreaDrawUndo,
+          onDrawClear = onAreaDrawClear,
+          onDrawAnalyze = onAreaDrawAnalyze,
           onClose = onCloseArea,
           modifier =
             Modifier
