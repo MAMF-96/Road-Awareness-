@@ -17,6 +17,8 @@ import com.example.data.model.OverpassEndpointTestResult
 import com.example.data.model.OverpassRequestLog
 import com.example.data.model.RoadGraph
 import com.example.data.model.TravelMode
+import com.example.domain.AreaShape
+import com.example.domain.CircleArea
 import com.example.domain.GeoMath
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -567,10 +569,24 @@ class OverpassMapDataSource(
    * Fails when nothing is cached and the network gave no cell.
    */
   suspend fun fetchAreaGraph(center: GeoPoint, radiusMeters: Double): Result<RoadGraph> =
+    fetchAreaGraph(CircleArea(center, radiusMeters))
+
+  /** Graph for the bounding box of [shape] (circle or polygon); the caller checks [AreaShapes.fits] first. */
+  suspend fun fetchAreaGraph(shape: AreaShape): Result<RoadGraph> =
     withContext(Dispatchers.IO) {
       val mode = TravelMode.DRIVING
+      val center = shape.center
+      val b = shape.bounds
+      val margin = 60.0
+      val bbox =
+        GeoBbox(
+          south = GeoMath.clampMercatorLat(b.south - margin / 111_320.0),
+          west = GeoMath.normalizeLon(b.west - margin / (111_320.0 * cos(Math.toRadians(center.lat)).coerceAtLeast(0.2))),
+          north = GeoMath.clampMercatorLat(b.north + margin / 111_320.0),
+          east = GeoMath.normalizeLon(b.east + margin / (111_320.0 * cos(Math.toRadians(center.lat)).coerceAtLeast(0.2))),
+        )
       val cells =
-        cellsIntersectingBbox(bboxAroundPoint(center, radiusMeters + 60.0), mode)
+        cellsIntersectingBbox(bbox, mode)
           .sortedBy { GeoMath.haversineMeters(center, GeoPoint(it.centerLat, it.centerLon)) }
           .take(AREA_MAX_CELLS)
       val keys = cells.map { it.key }
@@ -601,7 +617,16 @@ class OverpassMapDataSource(
       if (rows.isEmpty()) {
         Result.failure(lastError ?: IOException("No road data for this area"))
       } else {
-        Result.success(mergeGraphs(rows.map { parseOverpassJson(it.rawOverpassJson, it.fetchedAtMs, fromCache = true) }, fromCache = true))
+        val graph = mergeGraphs(rows.map { parseOverpassJson(it.rawOverpassJson, it.fetchedAtMs, fromCache = true) }, fromCache = true)
+        // Barrier / turning-circle nodes are not in the cached cells: one small extra query; failure only loses those hints.
+        val extra =
+          runCatching {
+            withTimeoutOrNull(EXTRA_NODES_TIMEOUT_MS) {
+              val res = executeOverpassHedged(bbox, center, mode, cachedKeys.size, 1, extraNodesOnly = true, logOnResult = false)
+              res.rawJson?.let { parseOverpassJson(it, 0L, fromCache = false).nodes.filterValues { n -> n.tags.hasAnyTag() } }
+            }
+          }.getOrNull()
+        Result.success(if (extra.isNullOrEmpty()) graph else graph.copy(nodes = graph.nodes + extra))
       }
     }
 
@@ -789,6 +814,7 @@ class OverpassMapDataSource(
     cellsCached: Int,
     cellsRequested: Int,
     servicePassOnly: Boolean = false,
+    extraNodesOnly: Boolean = false,
     priorFailures: List<String> = emptyList(),
     logOnResult: Boolean = true,
   ): NetworkOutcome = coroutineScope {
@@ -819,7 +845,7 @@ class OverpassMapDataSource(
     val epB = ordered.getOrNull(1)
     lastEndpoint = epA
 
-    val queryA = buildBboxQuery(activeBbox, mode, AppConfig.OVERPASS_QUERY_TIMEOUT_SEC, servicePassOnly)
+    val queryA = buildBboxQuery(activeBbox, mode, AppConfig.OVERPASS_QUERY_TIMEOUT_SEC, servicePassOnly, extraNodesOnly)
     val jobA =
       async {
         executeSingleHttpAttempt(
@@ -864,7 +890,7 @@ class OverpassMapDataSource(
       }
     } else if (epB != null) {
       // Hedge after hedgeDelayMs (default 2s) on epB; max 2 in flight via semaphore
-      val queryB = buildBboxQuery(activeBbox, mode, AppConfig.OVERPASS_QUERY_TIMEOUT_SEC, servicePassOnly)
+      val queryB = buildBboxQuery(activeBbox, mode, AppConfig.OVERPASS_QUERY_TIMEOUT_SEC, servicePassOnly, extraNodesOnly)
       val jobB =
         async {
           executeSingleHttpAttempt(
@@ -932,7 +958,7 @@ class OverpassMapDataSource(
     for (idx in startRemainingIdx until ordered.size) {
       val url = ordered[idx]
       lastEndpoint = url
-      val q = buildBboxQuery(activeBbox, mode, AppConfig.OVERPASS_QUERY_TIMEOUT_SEC, servicePassOnly)
+      val q = buildBboxQuery(activeBbox, mode, AppConfig.OVERPASS_QUERY_TIMEOUT_SEC, servicePassOnly, extraNodesOnly)
       val attempt =
         executeSingleHttpAttempt(
           url = url,
@@ -1568,7 +1594,8 @@ class OverpassMapDataSource(
   }
 
   companion object {
-    private const val AREA_MAX_CELLS = 49
+    private const val EXTRA_NODES_TIMEOUT_MS = 4_000L
+    private const val AREA_MAX_CELLS = 100
 
     private const val TAG = "OverpassData"
 
@@ -1670,8 +1697,18 @@ class OverpassMapDataSource(
       mode: TravelMode,
       timeoutSec: Int = AppConfig.OVERPASS_QUERY_TIMEOUT_SEC,
       servicePassOnly: Boolean = false,
+      /** Area exits only: barrier and turning-circle nodes (no ways). */
+      extraNodesOnly: Boolean = false,
     ): String {
       val boxes = GeoMath.splitBboxAtAntimeridian(bbox.south, bbox.west, bbox.north, bbox.east)
+      if (extraNodesOnly) {
+        val parts =
+          boxes.joinToString(" ") { b ->
+            val s = String.format(Locale.US, "%.6f,%.6f,%.6f,%.6f", b.south, b.west, b.north, b.east)
+            """node["barrier"]($s); node["highway"~"^(turning_circle|turning_loop)$"]($s); node["noexit"="yes"]($s);"""
+          }
+        return """[out:json][timeout:$timeoutSec]; ($parts); out;"""
+      }
       val wayClause =
         if (servicePassOnly) {
           """way["highway"="service"]"""

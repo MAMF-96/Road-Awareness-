@@ -188,6 +188,7 @@ fun MapLibreHudView(
   onMapLongPress: (GeoPoint) -> Unit = {},
   onAreaSpotClick: (Int) -> Unit = {},
   onAreaExitClick: (Int) -> Unit = {},
+  onAreaDrawTap: (GeoPoint) -> Unit = {},
   onZoomRequiredForTap: () -> Unit = {},
   onUserPan: () -> Unit,
   onStyleErrorChange: (String?) -> Unit,
@@ -214,6 +215,7 @@ fun MapLibreHudView(
     onMapLongPress = onMapLongPress,
     onAreaSpotClick = onAreaSpotClick,
     onAreaExitClick = onAreaExitClick,
+    onAreaDrawTap = onAreaDrawTap,
     onZoomRequiredForTap = onZoomRequiredForTap,
     onUserPan = onUserPan,
     onStyleErrorChange = onStyleErrorChange,
@@ -243,6 +245,7 @@ private fun MapLibreHudViewInternal(
   onMapLongPress: (GeoPoint) -> Unit,
   onAreaSpotClick: (Int) -> Unit,
   onAreaExitClick: (Int) -> Unit,
+  onAreaDrawTap: (GeoPoint) -> Unit,
   onZoomRequiredForTap: () -> Unit,
   onUserPan: () -> Unit,
   onStyleErrorChange: (String?) -> Unit,
@@ -266,6 +269,7 @@ private fun MapLibreHudViewInternal(
   val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
   val currentOnAreaSpotClick by rememberUpdatedState(onAreaSpotClick)
   val currentOnAreaExitClick by rememberUpdatedState(onAreaExitClick)
+  val currentOnAreaDrawTap by rememberUpdatedState(onAreaDrawTap)
   val currentOnZoomRequiredForTap by rememberUpdatedState(onZoomRequiredForTap)
   val currentOnUserPan by rememberUpdatedState(onUserPan)
   val currentOnStyleErrorChange by rememberUpdatedState(onStyleErrorChange)
@@ -448,6 +452,11 @@ private fun MapLibreHudViewInternal(
         val screenPt = map.projection.toScreenLocation(latLng)
         if (!screenPt.x.isFinite() || !screenPt.y.isFinite()) {
           return@addOnMapClickListener false
+        }
+        // Draw mode: every tap adds a polygon vertex
+        if (currentUiState.areaExits?.drawPoints != null) {
+          currentOnAreaDrawTap(GeoPoint(latLng.latitude, latLng.longitude))
+          return@addOnMapClickListener true
         }
         // 0) Area exits overlay pins (only exist while the feature is open)
         if (currentUiState.areaExits != null) {
@@ -754,13 +763,14 @@ private fun MapLibreHudViewInternal(
   }
 
   // Fit the camera to the analysis circle when it opens or its radius changes.
-  LaunchedEffect(mapInstance, uiState.areaExits?.center, uiState.areaExits?.radiusMeters) {
+  LaunchedEffect(mapInstance, uiState.areaExits?.center, uiState.areaExits?.radiusMeters, uiState.areaExits?.polygon) {
     if (isMapDestroyed || mapView.isDestroyed) return@LaunchedEffect
     val map = mapInstance ?: return@LaunchedEffect
     val area = uiState.areaExits ?: return@LaunchedEffect
+    if (area.drawPoints != null) return@LaunchedEffect
     val bounds =
       LatLngBounds.Builder()
-        .includes(areaCircleRing(area.center, area.radiusMeters.toDouble()).map { LatLng(it.lat, it.lon) })
+        .includes(area.shape.rings.flatten().map { LatLng(it.lat, it.lon) })
         .build()
     map.animateCamera(
       CameraUpdateFactory.newLatLngBounds(

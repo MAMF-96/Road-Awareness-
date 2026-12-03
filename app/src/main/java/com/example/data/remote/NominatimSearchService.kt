@@ -7,6 +7,7 @@ import com.example.data.model.DistanceKind
 import com.example.data.model.GeoPoint
 import com.example.data.model.OsmTags
 import com.example.data.model.SearchPlaceResult
+import com.example.domain.AreaShapes
 import com.example.domain.GeoMath
 import java.io.IOException
 import java.net.URLEncoder
@@ -59,7 +60,7 @@ class NominatimSearchService(
           Locale.getDefault().toLanguageTag().takeIf { it.isNotBlank() && it != "und" }?.let { "$it,en;q=0.7" }
             ?: "en"
         val url =
-          "${AppConfig.NOMINATIM_BASE_URL}search?q=$encoded&format=jsonv2&addressdetails=1&namedetails=1&polygon_geojson=1&viewbox=$left,$top,$right,$bottom&limit=$limit"
+          "${AppConfig.NOMINATIM_BASE_URL}search?q=$encoded&format=jsonv2&addressdetails=1&namedetails=1&polygon_geojson=1&polygon_threshold=0.00005&viewbox=$left,$top,$right,$bottom&limit=$limit"
 
         val request =
           Request.Builder()
@@ -146,6 +147,10 @@ class NominatimSearchService(
         val streetLines =
           if (isStreet) parseGeoJsonLines(obj.optJSONObject("geojson")) else emptyList()
 
+        val geo = obj.optJSONObject("geojson")
+        val areaRings =
+          if (AreaShapes.isAreaPlace(obj.optString("osm_type"), osmType, geo?.optString("type").orEmpty())) parsePolygonRings(geo) else emptyList()
+
         results +=
           SearchPlaceResult(
             placeId = placeId,
@@ -159,6 +164,7 @@ class NominatimSearchService(
             placeType = placeTypeLabel,
             isStreet = isStreet,
             streetLines = streetLines,
+            areaRings = areaRings,
           )
       }
       return results
@@ -184,6 +190,13 @@ class NominatimSearchService(
         }
         else -> emptyList()
       }
+    }
+
+    /** Polygon / MultiPolygon coordinates as rings (outer rings and holes; even-odd containment handles both). */
+    private fun parsePolygonRings(geojson: JSONObject?): List<List<GeoPoint>> {
+      val coords = geojson?.optJSONArray("coordinates") ?: return emptyList()
+      val polys = if (geojson.optString("type") == "MultiPolygon") (0 until coords.length()).mapNotNull { coords.optJSONArray(it) } else listOf(coords)
+      return polys.flatMap { poly -> (0 until poly.length()).mapNotNull { poly.optJSONArray(it) }.map { parseCoordRing(it) } }.filter { it.size >= 3 }
     }
 
     private fun parseCoordRing(arr: JSONArray): List<GeoPoint> {

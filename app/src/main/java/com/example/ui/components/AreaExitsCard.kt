@@ -17,9 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,16 +31,24 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +56,7 @@ import com.example.R
 import com.example.data.model.GeoPoint
 import com.example.data.model.NameOrder
 import com.example.data.model.OsmTags
+import com.example.data.model.SearchPlaceResult
 import com.example.data.model.UnitSystem
 import com.example.domain.AreaExit
 import com.example.domain.Compass8
@@ -108,10 +121,22 @@ fun AreaExitsCard(
   onRadius: (Int) -> Unit,
   onSelectExit: (Int?) -> Unit,
   onSelectSpot: (Int?) -> Unit,
+  onSearch: (String) -> Unit,
+  onPickPlace: (SearchPlaceResult) -> Unit,
+  onDrawStart: () -> Unit,
+  onDrawUndo: () -> Unit,
+  onDrawClear: () -> Unit,
+  onDrawAnalyze: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val unnamed = stringResource(R.string.area_unnamed)
+  var query by rememberSaveable { mutableStateOf("") }
+  val keyboard = LocalSoftwareKeyboardController.current
+  val search = {
+    keyboard?.hide()
+    onSearch(query)
+  }
   val context = LocalContext.current
   GlassSurface(
     shape = RoundedCornerShape(24.dp),
@@ -134,17 +159,95 @@ fun AreaExitsCard(
           Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
         }
       }
-      Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        for (r in AreaExitsUiState.RADII) {
+      val draw = state.drawPoints
+      if (draw != null) {
+        Text(
+          stringResource(R.string.area_draw_hint, draw.size),
+          fontSize = 14.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          OutlinedButton(
+            onClick = onDrawUndo,
+            enabled = draw.isNotEmpty(),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_undo"),
+          ) { Text(stringResource(R.string.area_draw_undo)) }
+          OutlinedButton(
+            onClick = onDrawClear,
+            enabled = draw.isNotEmpty(),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_clear"),
+          ) { Text(stringResource(R.string.area_draw_clear)) }
+          Button(
+            onClick = onDrawAnalyze,
+            enabled = draw.size >= 3,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_analyze"),
+          ) { Text(stringResource(R.string.area_draw_analyze)) }
+        }
+      } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.area_search_hint), fontSize = 14.sp) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { search() }),
+            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("area_search_field"),
+          )
+          IconButton(onClick = { search() }, modifier = Modifier.size(48.dp).testTag("area_search_go")) {
+            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.area_search_action))
+          }
+        }
+        if (state.isSearching) {
+          Text(stringResource(R.string.area_loading), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (state.searchFailed) {
+          Text(stringResource(R.string.area_search_failed), fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+        }
+        if (state.searchResults.isNotEmpty()) {
+          Column(modifier = Modifier.fillMaxWidth().heightIn(max = 144.dp).verticalScroll(rememberScrollState())) {
+            for (place in state.searchResults) {
+              Column(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clickable { onPickPlace(place) }
+                    .padding(vertical = 6.dp)
+                    .testTag("area_place_${place.placeId}"),
+              ) {
+                Text(place.primaryName, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                // The type keeps a hotel from being mistaken for a district.
+                Text(
+                  stringResource(if (place.isArea) R.string.area_result_area else R.string.area_result_point, place.placeType),
+                  fontSize = 13.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          for (r in AreaExitsUiState.RADII) {
+            FilterChip(
+              selected = r == state.radiusMeters && state.polygon == null,
+              onClick = { onRadius(r) },
+              label = { Text(formatRoadDistance(r.toDouble(), unitSystem), fontSize = 14.sp) },
+              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_radius_$r"),
+            )
+          }
           FilterChip(
-            selected = r == state.radiusMeters,
-            onClick = { onRadius(r) },
-            label = { Text(formatRoadDistance(r.toDouble(), unitSystem), fontSize = 14.sp) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_radius_$r"),
+            selected = false,
+            onClick = onDrawStart,
+            label = { Text(stringResource(R.string.area_draw), fontSize = 14.sp) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_start"),
           )
         }
       }
@@ -163,7 +266,11 @@ fun AreaExitsCard(
           Text(
             text =
               stringResource(
-                if (state.error == AreaExitsError.NO_DATA) R.string.area_error_no_data else R.string.area_error_no_exits,
+                when (state.error) {
+                  AreaExitsError.NO_DATA -> R.string.area_error_no_data
+                  AreaExitsError.TOO_BIG -> R.string.area_error_too_big
+                  else -> R.string.area_error_no_exits
+                },
               ),
             fontSize = 15.sp,
             color = MaterialTheme.colorScheme.error,
@@ -244,6 +351,14 @@ fun AreaExitsCard(
               )
             val shareText = stringResource(R.string.area_share_text, "%LINK%")
             Text(line, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("area_leave_line"))
+            val facing = Compass8.of(spot.headingDeg)
+            Text(
+              "${compassArrow(facing)} ${stringResource(R.string.area_park_facing, stringResource(compassNameRes(facing)))}",
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Medium,
+              color = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.testTag("area_park_facing"),
+            )
             Button(
               onClick = { shareSpot(context, spot.point, shareText) },
               modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_share"),
@@ -275,5 +390,7 @@ private fun exitLine(exit: AreaExit, nameOrder: NameOrder, unnamed: String): Str
   val name = areaRoadName(exit.tags, nameOrder, unnamed)
   val dir = stringResource(compassNameRes(exit.direction))
   val to = exit.leadsTo?.takeIf { it.key != exit.key }?.let { " → ${areaRoadName(it.tags, nameOrder, unnamed)}" }.orEmpty()
-  return "${compassArrow(exit.direction)} $name · $dir$to"
+  val uTurn = stringResource(if (exit.needsUTurn) R.string.area_uturn_needed else R.string.area_uturn_none)
+  val dead = if (exit.deadEnd) " · ${stringResource(R.string.area_dead_end)}" else ""
+  return "${compassArrow(exit.direction)} $name · $dir$to · $uTurn$dead"
 }

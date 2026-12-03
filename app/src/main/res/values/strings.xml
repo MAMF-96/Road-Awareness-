@@ -511,4 +511,19 @@
     <string name="area_axis_nw_se">NW–SE</string>
     <string name="roundabout_named">Roundabout: %1$s</string>
     <string name="roundabout_exit_line">Exit %1$d: %2$s</string>
+    <string name="area_search_hint">Search an area by name</string>
+    <string name="area_search_action">Search</string>
+    <string name="area_search_failed">Search failed. Check your connection.</string>
+    <string name="area_result_area">%1$s · whole area</string>
+    <string name="area_result_point">%1$s · circle around the point</string>
+    <string name="area_draw">Draw area</string>
+    <string name="area_draw_hint">Tap the map to add corners (%1$d). At least 3.</string>
+    <string name="area_draw_undo">Undo</string>
+    <string name="area_draw_clear">Clear</string>
+    <string name="area_draw_analyze">Analyze</string>
+    <string name="area_error_too_big">This area is too big (about 10 km² at most). Pick a smaller one.</string>
+    <string name="area_park_facing">Park facing %1$s</string>
+    <string name="area_uturn_needed">needs a U-turn</string>
+    <string name="area_uturn_none">no U-turn</string>
+    <string name="area_dead_end">dead end</string>
 </resources>
