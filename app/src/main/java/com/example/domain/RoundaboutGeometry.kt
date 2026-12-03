@@ -1,23 +1,28 @@
 package com.example.domain
 
-import com.example.data.model.GeoPoint
 import com.example.data.model.OsmWay
 import com.example.data.model.RoadGraph
 import java.lang.ref.WeakReference
 import kotlin.math.abs
-import kotlin.math.ceil
 
 /**
  * Untagged-roundabout fallback for tile-derived graphs (vector tiles carry no `junction` tag): a short
- * directed cycle of oneway ways that is roughly circular, turns one way and has >= 3 legs.
- * Used only when no way of the graph carries a roundabout tag. Pure; result cached per graph instance.
+ * directed cycle of oneway ways (any convex-ish shape: circle, oval, rounded rectangle) that turns one way
+ * ~360 deg without sharp corners, spans <= 300 m, has >= 3 legs and a leg at least every 120 m of ring.
+ * Runs on every graph (tagged rings keep priority via isTagRing). Pure; result cached per graph instance.
  */
 internal object RoundaboutGeometry {
   private const val MIN_M = 40.0
-  private const val MAX_M = 600.0
-  private const val MAX_RADIUS_RATIO = 1.3
+  private const val MAX_M = 1_500.0 // DFS bound = named-ring perimeter cap
+  private const val MAX_PERIMETER_M = 900.0
+  private const val MAX_DIAMETER_M = 300.0
+  private const val MAX_NODE_TURN_DEG = 75.0
+  private const val MAX_LEG_GAP_M = 120.0
+  private const val NAMED_MAX_DIAMETER_M = 500.0
+  private const val NAMED_MAX_NODE_TURN_DEG = 110.0
+  private const val NAMED_MAX_LEG_GAP_M = 250.0
+  private val SQUARE_NAME = Regex("ميدان|midan|maidan|square", RegexOption.IGNORE_CASE)
   private const val MIN_LEGS = 3
-  private const val SAMPLE_M = 4.0
   private const val STEPS_PER_START = 1_500
   private const val STEPS_TOTAL = 200_000
   private val NON_DRIVING = setOf("footway", "path", "pedestrian", "steps", "cycleway", "corridor", "raceway", "bus_guideway", "construction")
@@ -41,7 +46,6 @@ internal object RoundaboutGeometry {
   }
 
   private fun compute(graph: RoadGraph): Set<Long> {
-    if (graph.ways.values.any(RoundaboutResolver::isTagRing)) return emptySet()
     val adj = HashMap<Long, MutableList<Edge>>()
     val hasIn = HashSet<Long>()
     for (w in graph.ways.values) {
@@ -75,7 +79,7 @@ internal object RoundaboutGeometry {
           path += e
           if (e.to == s) {
             if (nd >= MIN_M && looksLikeRing(graph, s, path)) path.forEach { found += it.wayId }
-          } else if (e.to !in onPath && nd + GeoMath.haversineMeters(graph.nodes.getValue(e.to).point, sp) <= MAX_M) {
+          } else if (e.to !in onPath && GeoMath.haversineMeters(graph.nodes.getValue(e.to).point, sp) <= NAMED_MAX_DIAMETER_M) {
             onPath += e.to
             dfs(e.to, nd)
             onPath -= e.to
@@ -99,7 +103,7 @@ internal object RoundaboutGeometry {
     }
     if (legs.size < MIN_LEGS) return false
 
-    // consistent turn direction, total turning ~ 360 deg
+    // consistent turn direction, total turning ~ 360 deg; shape-agnostic (circles, ovals, rounded rectangles)
     var sum = 0.0
     val turns = pts.indices.map { i ->
       val p = pts[(i + pts.size - 1) % pts.size]
@@ -108,18 +112,27 @@ internal object RoundaboutGeometry {
       ((GeoMath.bearingDeg(q, r) - GeoMath.bearingDeg(p, q) + 540.0) % 360.0 - 180.0).also { sum += it }
     }
     if (abs(sum) !in 300.0..420.0 || turns.any { abs(it) >= 10.0 && it * sum < 0 }) return false
-
-    // circularity: dense samples keep corner-only polygons (squares) from looking round
-    val dense = ArrayList<GeoPoint>()
-    for (i in pts.indices) {
-      val a = pts[i]
-      val b = pts[(i + 1) % pts.size]
-      val n = ceil(GeoMath.haversineMeters(a, b) / SAMPLE_M).toInt().coerceAtLeast(1)
-      for (k in 0 until n) dense += GeoPoint(a.lat + (b.lat - a.lat) * k / n, a.lon + (b.lon - a.lon) * k / n)
+    // Name signal: ring ways called ميدان/Midan/Maidan/Square, or all one shared name, are a plaza even when
+    // rectangular/large; unnamed rings must be rounded (a 90-degree corner node is a city block), <= 300 m.
+    val ringTags = path.map { it.wayId }.distinct().map { graph.ways.getValue(it).tags }
+    fun names(t: com.example.data.model.OsmTags) = listOfNotNull(t.name, t.nameAr, t.nameEn)
+    val shared = ringTags.map { it.name?.trim() }.distinct().singleOrNull()?.takeIf { it.isNotEmpty() }
+    // shared name only counts when it does not continue on a non-ring way at the ring nodes (else: through-street block loop)
+    val continues = shared != null && nodeIds.any { n ->
+      graph.nodeToWays[n].orEmpty().any { it !in wayIds && graph.ways[it]?.tags?.name?.trim() == shared }
     }
-    val c = GeoPoint(dense.sumOf { it.lat } / dense.size, dense.sumOf { it.lon } / dense.size)
-    val d = dense.map { GeoMath.haversineMeters(it, c) }
-    val min = d.min()
-    return min > 0.0 && d.max() / min <= MAX_RADIUS_RATIO
+    val named = ringTags.any { t -> names(t).any { SQUARE_NAME.containsMatchIn(it) } } || (shared != null && !continues)
+    val perimeter = path.sumOf { it.len }
+    if (!named && perimeter > MAX_PERIMETER_M) return false
+    if (turns.any { abs(it) > if (named) NAMED_MAX_NODE_TURN_DEG else MAX_NODE_TURN_DEG }) return false
+    val diameter = pts.maxOf { a -> pts.maxOf { b -> GeoMath.haversineMeters(a, b) } }
+    if (diameter > if (named) NAMED_MAX_DIAMETER_M else MAX_DIAMETER_M) return false
+
+    // leg density: a junction has legs along its whole ring; a block loop has them only at far-apart corners
+    val cum = DoubleArray(pts.size + 1)
+    for (i in pts.indices) cum[i + 1] = cum[i] + path[i].len
+    val at = nodeIds.indices.filter { i -> graph.nodeToWays[nodeIds[i]].orEmpty().any { it !in wayIds && graph.ways[it]?.let(::drivable) == true } }
+    val gaps = at.mapIndexed { k, i -> if (k + 1 < at.size) cum[at[k + 1]] - cum[i] else cum[pts.size] - cum[i] + cum[at[0]] }
+    return gaps.max() <= if (named) NAMED_MAX_LEG_GAP_M else MAX_LEG_GAP_M
   }
 }
