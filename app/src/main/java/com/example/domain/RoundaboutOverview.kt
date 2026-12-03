@@ -38,10 +38,13 @@ object RoundaboutResolver {
   private const val NAME_FOLLOW_M = 150.0
   private const val NAME_FOLLOW_HOPS = 3
 
-  fun isRingWay(w: OsmWay): Boolean = w.tags.junction?.lowercase()?.trim().let { it == "roundabout" || it == "circular" }
+  fun isTagRing(w: OsmWay): Boolean = w.tags.junction?.lowercase()?.trim().let { it == "roundabout" || it == "circular" }
+
+  /** Tagged ring, or (tile graphs without any junction tag) a ring found by geometry. */
+  fun isRingWay(graph: RoadGraph, w: OsmWay): Boolean = isTagRing(w) || w.id in RoundaboutGeometry.ringWayIds(graph)
 
   fun ringWayAtNode(graph: RoadGraph, nodeId: Long): OsmWay? =
-    graph.nodeToWays[nodeId].orEmpty().mapNotNull { graph.ways[it] }.firstOrNull(::isRingWay)
+    graph.nodeToWays[nodeId].orEmpty().mapNotNull { graph.ways[it] }.firstOrNull { isRingWay(graph, it) }
 
   private fun navigable(w: OsmWay, mode: TravelMode): Boolean {
     val hw = w.tags.highway?.lowercase()?.trim() ?: return false
@@ -63,7 +66,7 @@ object RoundaboutResolver {
     entryNodeId: Long? = null,
     entryPoint: GeoPoint? = null,
   ): RoundaboutOverview? {
-    if (!isRingWay(seed)) return null
+    if (!isRingWay(graph, seed)) return null
     // 1) every connected ring way (closed or split into several): flood over shared nodes.
     val ring = LinkedHashMap<Long, OsmWay>()
     val queue = ArrayDeque<OsmWay>()
@@ -73,7 +76,7 @@ object RoundaboutResolver {
       for (nid in queue.removeFirst().nodeIds) {
         for (wid in graph.nodeToWays[nid].orEmpty()) {
           val w = graph.ways[wid] ?: continue
-          if (wid !in ring && isRingWay(w)) {
+          if (wid !in ring && isRingWay(graph, w)) {
             ring[wid] = w
             queue.add(w)
           }
@@ -110,7 +113,7 @@ object RoundaboutResolver {
       val sortedWays = graph.nodeToWays[node].orEmpty().sorted()
       for (wid in sortedWays) {
         val w = graph.ways[wid] ?: continue
-        if (isRingWay(w) || !navigable(w, mode)) continue
+        if (isRingWay(graph, w) || !navigable(w, mode)) continue
         val oneway = if (mode == TravelMode.DRIVING) w.tags.effectiveOneway() else "no"
         // Two-way street at the entry node is the entry leg itself, not an exit.
         if (ringIdx == 0 && oneway != "yes" && oneway != "-1") continue
@@ -162,7 +165,7 @@ object RoundaboutResolver {
     if (hops == 0 || walkedM > NAME_FOLLOW_M) return null
     val cands =
       graph.nodeToWays[node].orEmpty().sorted().mapNotNull { graph.ways[it] }
-        .filter { it.id != fromWayId && !isRingWay(it) && navigable(it, mode) }
+        .filter { it.id != fromWayId && !isRingWay(graph, it) && navigable(it, mode) }
     cands.firstNotNullOfOrNull(::nameOf)?.let { return it }
     for (c in cands) {
       val far = if (c.nodeIds.first() == node) c.nodeIds.last() else c.nodeIds.first()
@@ -205,7 +208,7 @@ class RoundaboutTracker(
     nowMs: Long,
   ): RoundaboutOverview? {
     val wayId = matchedWayId?.let { graph.wayAliases[it] ?: it }
-    val matchedRing = wayId?.let { graph.ways[it] }?.takeIf(RoundaboutResolver::isRingWay)
+    val matchedRing = wayId?.let { graph.ways[it] }?.takeIf { RoundaboutResolver.isRingWay(graph, it) }
     var cur = current
     if (cur != null) {
       val onCur = wayId != null && wayId in cur.ringWayIds
