@@ -621,8 +621,10 @@ class OverpassMapDataSource(
         // Barrier / turning-circle nodes are not in the cached cells: one small extra query; failure only loses those hints.
         val extra =
           runCatching {
-            val res = executeOverpassHedged(bbox, center, mode, cachedKeys.size, 1, extraNodesOnly = true, logOnResult = false)
-            res.rawJson?.let { parseOverpassJson(it, 0L, fromCache = false).nodes.filterValues { n -> n.tags.hasAnyTag() } }
+            withTimeoutOrNull(EXTRA_NODES_TIMEOUT_MS) {
+              val res = executeOverpassHedged(bbox, center, mode, cachedKeys.size, 1, extraNodesOnly = true, logOnResult = false)
+              res.rawJson?.let { parseOverpassJson(it, 0L, fromCache = false).nodes.filterValues { n -> n.tags.hasAnyTag() } }
+            }
           }.getOrNull()
         Result.success(if (extra.isNullOrEmpty()) graph else graph.copy(nodes = graph.nodes + extra))
       }
@@ -1592,7 +1594,8 @@ class OverpassMapDataSource(
   }
 
   companion object {
-    private const val AREA_MAX_CELLS = 81
+    private const val EXTRA_NODES_TIMEOUT_MS = 4_000L
+    private const val AREA_MAX_CELLS = 100
 
     private const val TAG = "OverpassData"
 

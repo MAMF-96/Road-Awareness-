@@ -49,6 +49,8 @@ class AreaShapeTest {
     val small = PolygonArea(listOf(sq(31.0, 30.0, 31.02, 30.02))) // ~2 km
     val big = PolygonArea(listOf(sq(31.0, 30.0, 31.05, 30.05))) // ~5 km
     assertTrue(AreaShapes.fits(small.bounds))
+    // Zamalek island: ~3.9 km tall, ~1.3 km wide.
+    assertTrue(AreaShapes.fits(PolygonArea(listOf(sq(31.2154, 30.0383, 31.2286, 30.0736))).bounds))
     assertFalse(AreaShapes.fits(big.bounds))
     assertTrue(AreaShapes.fits(CircleArea(GeoPoint(30.0, 31.0), 1500.0).bounds))
   }

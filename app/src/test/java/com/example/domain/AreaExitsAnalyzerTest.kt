@@ -152,17 +152,23 @@ class AreaExitsAnalyzerTest {
     assertTrue(a.deadEnds.flatten().any { GeoMath.haversineMeters(it, p(0.0, 150.0)) < 60.0 })
   }
 
+  /** [scene] plus a southern street from the Side/Stub junction, so the west part stays connected to the outside without Main. */
+  private fun sceneWithLoop(): RoadGraph =
+    scene().let { it.copy(ways = it.ways + (5L to way(5, listOf(3, 30), listOf(p(0.0, 0.0), p(0.0, -400.0)), OsmTags(name = "Loop", highway = "residential")))) }
+
   @Test
   fun gateCutsRouteAndSpotsBehindItCannotReachOutside() {
-    val open = analyze(scene())
-    val gated = scene().let { it.copy(nodes = it.nodes + (4L to OsmNode(4L, p(150.0, 0.0), OsmTags(barrier = "gate")))) }
+    val open = analyze(sceneWithLoop())
+    val gated = sceneWithLoop().let { it.copy(nodes = it.nodes + (4L to OsmNode(4L, p(150.0, 0.0), OsmTags(barrier = "gate")))) }
     val g = analyze(gated)
     val mainIdx = open.exits.indexOfFirst { it.tags.name == "Main" }
     assertTrue(open.candidates.any { it.point.lon < p(100.0, 0.0).lon && it.driveToExit[mainIdx].isFinite() })
     val gMain = g.exits.indexOfFirst { it.tags.name == "Main" }
-    for (c in g.candidates) if (c.point.lon < p(140.0, 0.0).lon) assertFalse(c.driveToExit[gMain].isFinite())
+    val west = g.candidates.filter { it.point.lon < p(140.0, 0.0).lon }
+    assertTrue(west.isNotEmpty())
+    for (c in west) assertFalse(c.driveToExit[gMain].isFinite())
     // An open gate (access=yes) does not block.
-    val openGate = scene().let { it.copy(nodes = it.nodes + (4L to OsmNode(4L, p(150.0, 0.0), OsmTags(barrier = "gate", access = "yes")))) }
+    val openGate = sceneWithLoop().let { it.copy(nodes = it.nodes + (4L to OsmNode(4L, p(150.0, 0.0), OsmTags(barrier = "gate", access = "yes")))) }
     val og = analyze(openGate)
     val ogMain = og.exits.indexOfFirst { it.tags.name == "Main" }
     assertTrue(og.candidates.any { it.point.lon < p(100.0, 0.0).lon && it.driveToExit[ogMain].isFinite() })

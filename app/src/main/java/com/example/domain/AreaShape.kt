@@ -52,8 +52,9 @@ data class PolygonArea(override val rings: List<List<GeoPoint>>) : AreaShape {
 }
 
 object AreaShapes {
-  /** Biggest bounding box side (m) that is analyzed. */
-  const val MAX_SIDE_M = 3_100.0
+  /** Biggest bounding box that is analyzed: a long island fits, a whole district does not (cells stay under the fetch cap). */
+  const val MAX_SIDE_M = 4_500.0
+  const val MAX_AREA_M2 = 9_700_000.0
 
   private val AREA_TYPES =
     setOf(
@@ -61,7 +62,8 @@ object AreaShapes {
       "city_district", "district", "borough", "city_block", "village", "town", "city",
     )
 
-  fun fits(b: ShapeBounds): Boolean = b.widthMeters <= MAX_SIDE_M && b.heightMeters <= MAX_SIDE_M
+  fun fits(b: ShapeBounds): Boolean =
+    b.widthMeters <= MAX_SIDE_M && b.heightMeters <= MAX_SIDE_M && b.widthMeters * b.heightMeters <= MAX_AREA_M2
 
   /** Nominatim result is a real area (not a hotel polygon or a bare point) when it is a way/relation polygon of an area-like type. */
   fun isAreaPlace(osmType: String, type: String, geojsonType: String): Boolean =

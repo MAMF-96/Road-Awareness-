@@ -525,7 +525,7 @@
     <string name="area_draw_undo">تراجع</string>
     <string name="area_draw_clear">مسح</string>
     <string name="area_draw_analyze">تحليل</string>
-    <string name="area_error_too_big">المنطقة كبيرة جدًا (حتى 3 × 3 كم تقريبًا). اختر منطقة أصغر.</string>
+    <string name="area_error_too_big">المنطقة كبيرة جدًا (حتى 10 كم² تقريبًا). اختر منطقة أصغر.</string>
     <string name="area_park_facing">اركن في اتجاه %1$s</string>
     <string name="area_uturn_needed">يحتاج دوران للخلف</string>
     <string name="area_uturn_none">بدون دوران للخلف</string>

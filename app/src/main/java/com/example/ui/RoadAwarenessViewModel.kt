@@ -1795,7 +1795,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         center, radius, polygon,
         isLoading = fits,
         error = if (fits) null else AreaExitsError.TOO_BIG,
-        searchResults = prev?.searchResults.orEmpty(),
       )
     _uiState.update { it.copy(areaExits = fresh, isFollowingUser = false, isOverviewMode = false) }
     if (!fits) return

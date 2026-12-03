@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -131,6 +132,11 @@ fun AreaExitsCard(
 ) {
   val unnamed = stringResource(R.string.area_unnamed)
   var query by rememberSaveable { mutableStateOf("") }
+  val keyboard = LocalSoftwareKeyboardController.current
+  val search = {
+    keyboard?.hide()
+    onSearch(query)
+  }
   val context = LocalContext.current
   GlassSurface(
     shape = RoundedCornerShape(24.dp),
@@ -189,10 +195,10 @@ fun AreaExitsCard(
             singleLine = true,
             placeholder = { Text(stringResource(R.string.area_search_hint), fontSize = 14.sp) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
+            keyboardActions = KeyboardActions(onSearch = { search() }),
             modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("area_search_field"),
           )
-          IconButton(onClick = { onSearch(query) }, modifier = Modifier.size(48.dp).testTag("area_search_go")) {
+          IconButton(onClick = { search() }, modifier = Modifier.size(48.dp).testTag("area_search_go")) {
             Icon(Icons.Default.Search, contentDescription = stringResource(R.string.area_search_action))
           }
         }

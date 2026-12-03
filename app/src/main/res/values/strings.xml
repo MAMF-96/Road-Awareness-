@@ -517,7 +517,7 @@
     <string name="area_draw_undo">Undo</string>
     <string name="area_draw_clear">Clear</string>
     <string name="area_draw_analyze">Analyze</string>
-    <string name="area_error_too_big">This area is too big (up to about 3 × 3 km). Pick a smaller one.</string>
+    <string name="area_error_too_big">This area is too big (about 10 km² at most). Pick a smaller one.</string>
     <string name="area_park_facing">Park facing %1$s</string>
     <string name="area_uturn_needed">needs a U-turn</string>
     <string name="area_uturn_none">no U-turn</string>
