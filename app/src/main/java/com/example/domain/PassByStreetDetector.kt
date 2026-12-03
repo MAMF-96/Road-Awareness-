@@ -425,7 +425,12 @@ object PassByStreetDetector {
       // Median U-turn openings are reported as U_TURN features, never as side streets.
       if (uniqueCorridorWays.any {
           AheadGraphAnalyzer.isMedianUTurnConnector(graph, way, it, mode) ||
-            AheadGraphAnalyzer.isChainedRampPart(graph, way, it, mode)
+            AheadGraphAnalyzer.isChainedRampPart(graph, way, it, mode) { w, pt ->
+              corridorSamples
+                .filter { cs -> cs.way.id == w.id }
+                .minByOrNull { cs -> GeoMath.projectPointOnSegment(pt, cs.p1, cs.p2).distanceMeters }
+                ?.bearingDeg
+            }
         }
       ) {
         diagnostics +=

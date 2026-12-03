@@ -41,16 +41,16 @@ class ChainedRampSplitTest {
     return RoadGraph(nodes, ways.associateBy { it.id }, n2w, 1_000L, false)
   }
 
-  private fun scene(): RoadGraph {
+  private fun scene(rampBearing: Double = 262.0, rampHighway: String = "primary"): RoadGraph {
     val start = off(j, 36.0, 200.0)
     val end = off(j, 217.0, 500.0)
-    val r = off(j, 262.0, 70.0)
+    val r = off(j, rampBearing, 70.0)
     val tunnelNode = off(r, 217.0, 90.0)
     val jaafariEnd = off(r, 250.0, 150.0)
     return build(
       listOf(
         OsmWay(306172938L, listOf(1L, 3110176900L, 3L), listOf(start, j, end), OsmTags(highway = "trunk", oneway = "yes", nameEn = "Salah Salem")),
-        OsmWay(53337148L, listOf(3110176900L, 695612138L), listOf(j, r), OsmTags(highway = "primary", oneway = "yes", nameAr = "نفق الازهر")),
+        OsmWay(53337148L, listOf(3110176900L, 695612138L), listOf(j, r), OsmTags(highway = rampHighway, oneway = "yes", nameAr = "نفق الازهر")),
         OsmWay(895244194L, listOf(695612138L, 6622681629L), listOf(r, tunnelNode), OsmTags(highway = "primary", oneway = "yes", nameAr = "نفق الازهر")),
         OsmWay(935438191L, listOf(695612138L, 50L), listOf(r, jaafariEnd), OsmTags(highway = "primary", oneway = "yes", nameAr = "شارع صالح الجعفري")),
         OsmWay(
@@ -85,5 +85,18 @@ class ChainedRampSplitTest {
     val ramp = setOf(53337148L, 895244194L, 935438191L)
     assertTrue(res.timelineEntries.none { it.isPassByStreet && it.primaryWayId in ramp })
     assertTrue(res.features.none { it.anchorNodeId == 695612138L })
+  }
+
+  @Test
+  fun shortOnewayTertiaryAt90Deg_thatSplits_staysAPassByStreet() {
+    val g = scene(rampBearing = 306.0, rampHighway = "tertiary")
+    val m = MapMatcher.match(g, off(j, 36.0, 100.0), 216.0, TravelMode.DRIVING, null).primary!!
+    AheadGraphAnalyzer.clearCompositeCache()
+    val res = AheadGraphAnalyzer.analyzeAheadDetailed(g, m, TravelMode.DRIVING, 15.0)
+    assertTrue(
+      "side street must stay visible",
+      res.timelineEntries.any { it.isPassByStreet && it.primaryWayId == 53337148L } ||
+        res.features.any { f -> f.branches.any { it.wayId == 53337148L } },
+    )
   }
 }

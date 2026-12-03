@@ -2439,8 +2439,8 @@ object AheadGraphAnalyzer {
             else -> RelativeDirection.AHEAD
           }
         val chain =
-          if (edge.way.id != incomingWay.id && abs(edge.bearingDelta) in 15.0..60.0) {
-            chainedRampSplit(graph, edge.way, junctionNodeId, mode)
+          if (edge.way.id != incomingWay.id) {
+            chainedRampSplit(graph, edge.way, junctionNodeId, mode, incomingBearing)
           } else {
             null
           }
@@ -2780,7 +2780,13 @@ object AheadGraphAnalyzer {
    * A short oneway non-link road that leaves [fromNodeId] and splits again within 150 m (Al-Azhar tunnel portal).
    * Returns the leaf options, or null when [ramp] is not such a ramp. Shared by the junction and pass-by code.
    */
-  internal fun chainedRampSplit(graph: RoadGraph, ramp: OsmWay, fromNodeId: Long, mode: TravelMode): ChainedRamp? {
+  internal fun chainedRampSplit(
+    graph: RoadGraph,
+    ramp: OsmWay,
+    fromNodeId: Long,
+    mode: TravelMode,
+    incomingBearing: Double,
+  ): ChainedRamp? {
     if (ramp.points.size < 2 || ramp.nodeIds.size != ramp.points.size) return null
     if (ramp.tags.effectiveOneway().let { it != "yes" && it != "-1" }) return null
     val hw = ramp.tags.highway?.lowercase() ?: return null
@@ -2792,6 +2798,8 @@ object AheadGraphAnalyzer {
     val endId = if (fromStart) ramp.nodeIds.last() else ramp.nodeIds.first()
     if (endId == fromNodeId) return null
     val rampPts = if (fromStart) ramp.points else ramp.points.reversed()
+    // Gate shared by junction and pass-by code: must diverge 15-60 deg from the travel direction.
+    if (GeoMath.absAngleDiff(incomingBearing, GeoMath.bearingDeg(rampPts[0], rampPts[1])) !in 15.0..60.0) return null
     val rampEndBrg = GeoMath.bearingDeg(rampPts[rampPts.lastIndex - 1], rampPts.last())
     val leaves = ArrayList<RampLeaf>()
     for (wid in graph.nodeToWays[endId].orEmpty()) {
@@ -2841,11 +2849,21 @@ object AheadGraphAnalyzer {
   }
 
   /** True when [way] is a chained ramp touching [userWay], or one of that ramp's leaf options. */
-  internal fun isChainedRampPart(graph: RoadGraph, way: OsmWay, userWay: OsmWay, mode: TravelMode): Boolean {
+  internal fun isChainedRampPart(
+    graph: RoadGraph,
+    way: OsmWay,
+    userWay: OsmWay,
+    mode: TravelMode,
+    travelBearingAt: (OsmWay, GeoPoint) -> Double?,
+  ): Boolean {
     if (way.id == userWay.id) return false
     val userNodes = userWay.nodeIds.toSet()
     fun rampFrom(r: OsmWay): ChainedRamp? =
-      r.nodeIds.firstOrNull { it in userNodes }?.let { chainedRampSplit(graph, r, it, mode) }
+      r.nodeIds.firstOrNull { it in userNodes }?.let { n ->
+        val pt = graph.nodes[n]?.point ?: return@let null
+        val brg = travelBearingAt(userWay, pt) ?: return@let null
+        chainedRampSplit(graph, r, n, mode, brg)
+      }
     if (rampFrom(way) != null) return true
     for (nid in way.nodeIds) {
       for (rid in graph.nodeToWays[nid].orEmpty()) {
