@@ -586,6 +586,10 @@ class OverpassMapDataSource(
                 // A live corridor update may cancel a shared cell task: only our own cancellation propagates.
                 if (!currentCoroutineContext().isActive) throw ce
                 null
+              } catch (e: Exception) {
+                // One bad cell must not lose the others.
+                lastError = e
+                null
               }
             }
           }.awaitAll()
