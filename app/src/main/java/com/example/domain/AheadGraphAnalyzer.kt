@@ -2402,8 +2402,18 @@ object AheadGraphAnalyzer {
     val hasStraight =
       mainContinuationEdge != null || (straightEdge != null && abs(straightEdge.bearingDelta) <= 22.0)
 
+    val flyoverEdge =
+      if (hasOsmRoundabout || geomCycleId != null) {
+        null
+      } else {
+        branchEdges.firstOrNull { edge ->
+          edge.way.id != incomingWay.id &&
+            flyoverUTurnChain(graph, incomingWay, incomingBearing, junctionNodeId, edge.way, mode) != null
+        }
+      }
+
     val outcome =
-      classifyFeatureOutcome(
+      (if (flyoverEdge != null) ClassificationOutcome(FeatureType.U_TURN, "flyover_u_turn", 0.9) else null) ?: classifyFeatureOutcome(
         hasOsmRoundabout = hasOsmRoundabout,
         geomCycleId = geomCycleId,
         visitedRoundaboutCycles = visitedRoundaboutCycles,
@@ -2889,6 +2899,80 @@ object AheadGraphAnalyzer {
   }
 
   /**
+   * [other] (at node [atNodeId]) is the opposite carriageway of [userWay]: oneway, antiparallel (>= 150 deg) to
+   * [userBrg], same name/ref or (one side unnamed and within [unnamedMaxLateral]). Shared by median and flyover U-turns.
+   */
+  private fun isOppositeCarriageway(
+    userWay: OsmWay,
+    userBrg: Double,
+    other: OsmWay,
+    atNodeId: Long,
+    lateral: Double,
+    unnamedMaxLateral: Double,
+    mode: TravelMode,
+  ): Boolean {
+    if (other.id == userWay.id || other.nodeIds.size != other.points.size || !isRelevantForMode(other, mode)) return false
+    if (other.tags.effectiveOneway().let { it != "yes" && it != "-1" }) return false
+    val otherBrg = directedBearingAtIndex(other, other.nodeIds.indexOf(atNodeId)) ?: return false
+    if (GeoMath.absAngleDiff(userBrg, otherBrg) < 150.0) return false
+    return sameRoadIdentityForDivided(userWay.tags, other.tags) ||
+      ((!hasAnyNameOrRef(userWay.tags) || !hasAnyNameOrRef(other.tags)) && lateral <= unnamedMaxLateral)
+  }
+
+  private fun isGradeSeparatedWay(w: OsmWay): Boolean =
+    (w.tags.bridge != null && w.tags.bridge != "no") || (w.tags.layer?.trim()?.toIntOrNull()?.let { it != 0 } == true)
+
+  /**
+   * Follows the branch [first] leaving [junctionNodeId] of oneway [userWay]: <= 6 ways, <= 1.2 km, at least one
+   * bridge/layer way, ending on the opposite carriageway within 250 m. Returns the ids of the chain ways, or null.
+   * Shared by junction classification (flyover_u_turn) and pass-by exclusion.
+   */
+  internal fun flyoverUTurnChain(
+    graph: RoadGraph,
+    userWay: OsmWay,
+    userBrg: Double,
+    junctionNodeId: Long,
+    first: OsmWay,
+    mode: TravelMode,
+  ): Set<Long>? {
+    if (userWay.tags.effectiveOneway().let { it != "yes" && it != "-1" } || userWay.points.size < 2) return null
+    fun lateralToUser(p: GeoPoint): Double =
+      userWay.points.zipWithNext().minOf { (a, b) -> GeoMath.projectPointOnSegment(p, a, b).distanceMeters }
+
+    fun dfs(way: OsmWay, fromId: Long, depth: Int, len: Double, grade: Boolean, path: Set<Long>): Set<Long>? {
+      if (depth > 6 || way.nodeIds.size != way.points.size) return null
+      for (idx in way.nodeIds.indices) {
+        if (way.nodeIds[idx] != fromId) continue
+        for (fwd in listOf(true, false)) {
+          if (fwd && idx + 1 >= way.points.size) continue
+          if (!fwd && idx == 0) continue
+          if (evaluateBranchStatus(way, fwd, mode) == BranchStatus.BLOCKED) continue
+          val pts = if (fwd) way.points.subList(idx, way.points.size) else way.points.subList(0, idx + 1).reversed()
+          val newLen = len + GeoMath.polylineLengthMeters(pts)
+          if (newLen > 1200.0) continue
+          val g = grade || isGradeSeparatedWay(way)
+          val endId = if (fwd) way.nodeIds.last() else way.nodeIds.first()
+          val newPath = path + way.id
+          val lateral = lateralToUser(pts.last())
+          for (oid in graph.nodeToWays[endId].orEmpty()) {
+            if (oid in newPath || oid == userWay.id) continue
+            val o = graph.ways[oid] ?: continue
+            if (g && lateral <= 250.0 && isOppositeCarriageway(userWay, userBrg, o, endId, lateral, 40.0, mode)) return newPath
+          }
+          for (oid in graph.nodeToWays[endId].orEmpty()) {
+            if (oid in newPath || oid == userWay.id) continue
+            val o = graph.ways[oid] ?: continue
+            if (!isRelevantForMode(o, mode)) continue
+            dfs(o, endId, depth + 1, newLen, g, newPath)?.let { return it }
+          }
+        }
+      }
+      return null
+    }
+    return dfs(first, junctionNodeId, 1, 0.0, false, emptySet())
+  }
+
+  /**
    * Short connector from [userWay] (oneway carriageway) across a median to the antiparallel oneway carriageway
    * of the same divided road. Shared by U-turn classification and pass-by street exclusion.
    */
@@ -2923,14 +3007,7 @@ object AheadGraphAnalyzer {
       for (otherId in graph.nodeToWays[farId].orEmpty()) {
         if (otherId == connector.id || otherId == userWay.id) continue
         val other = graph.ways[otherId] ?: continue
-        if (other.nodeIds.size != other.points.size || !isRelevantForMode(other, mode)) continue
-        if (other.tags.effectiveOneway().let { it != "yes" && it != "-1" }) continue
-        val otherBrg = directedBearingAtIndex(other, other.nodeIds.indexOf(farId)) ?: continue
-        if (GeoMath.absAngleDiff(userBrg, otherBrg) < 150.0) continue
-        val sameRoad =
-          sameRoadIdentityForDivided(userWay.tags, other.tags) ||
-            ((!hasAnyNameOrRef(userWay.tags) || !hasAnyNameOrRef(other.tags)) && lateral <= 40.0)
-        if (sameRoad) return true
+        if (isOppositeCarriageway(userWay, userBrg, other, farId, lateral, 40.0, mode)) return true
       }
     }
     return false

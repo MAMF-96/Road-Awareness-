@@ -88,6 +88,7 @@
     <string name="feature_tunnel">نفق</string>
     <string name="feature_overpass_above">جسر علوي</string>
     <string name="feature_underpass_below">معبر سفلي</string>
+    <string name="feature_flyover_u_turn">يوترن علوي</string>
     <string name="feature_u_turn">التفاف للخلف</string>
     <string name="feature_dead_end">طريق مسدود</string>
     <string name="feature_cul_de_sac">نهاية دائرية</string>

@@ -1012,7 +1012,7 @@ internal fun FeatureHeaderTitle(
         } else {
           distStr
         }
-      val typeStr = featureTypeTitle(selectedFeature.effectiveDisplayType())
+      val typeStr = featureDisplayTitle(selectedFeature)
       AutoShrinkSingleLineText(
         text = "$rangeStr · $typeStr",
         preferredFontSize = preferredFontSize,
