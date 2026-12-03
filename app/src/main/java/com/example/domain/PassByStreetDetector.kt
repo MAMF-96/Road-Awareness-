@@ -423,7 +423,11 @@ object PassByStreetDetector {
       }
 
       // Median U-turn openings are reported as U_TURN features, never as side streets.
-      if (uniqueCorridorWays.any { AheadGraphAnalyzer.isMedianUTurnConnector(graph, way, it, mode) }) {
+      if (uniqueCorridorWays.any {
+          AheadGraphAnalyzer.isMedianUTurnConnector(graph, way, it, mode) ||
+            AheadGraphAnalyzer.isChainedRampPart(graph, way, it, mode)
+        }
+      ) {
         diagnostics +=
           BandRoadDiagnostic(
             wayId = way.id,
@@ -434,7 +438,7 @@ object PassByStreetDetector {
             alongDistMeters = bestApproachDist,
             relation = null,
             included = false,
-            reason = "Excluded: median U-turn opening",
+            reason = "Excluded: median U-turn opening / chained ramp split",
           )
         continue
       }

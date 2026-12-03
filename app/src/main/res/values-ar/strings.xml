@@ -67,6 +67,7 @@
     <string name="dir_left">يسار</string>
     <string name="dir_right">يمين</string>
     <string name="dir_ahead">أمام</string>
+    <string name="dir_then_format">%1$s ثم %2$s</string>
     <string name="dir_across_median_format">%1$s (عبر الجزيرة الوسطى)</string>
     <string name="more_branches_format">+%1$d</string>
     <string name="upcoming_features_title">المعالم القادمة</string>

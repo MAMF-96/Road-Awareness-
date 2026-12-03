@@ -2429,28 +2429,59 @@ object AheadGraphAnalyzer {
     // Branches NEVER include mainContinuationEdge or opposite carriageway
     val sortedBranchEdges = branchEdges.sortedBy { it.bearingDelta }
 
+    var badgeIdx = 0
     val branches =
-      sortedBranchEdges.mapIndexed { idx, edge ->
+      sortedBranchEdges.flatMap { edge ->
         val relDir =
           when {
             edge.bearingDelta < -18.0 -> RelativeDirection.LEFT
             edge.bearingDelta > 18.0 -> RelativeDirection.RIGHT
             else -> RelativeDirection.AHEAD
           }
-        RoadBranch(
-          badgeId = "${featureIndex}${'A' + idx}",
-          wayId = edge.way.id,
-          name = BilingualName.fromOsmTags(edge.way.tags),
-          leadsTo = BilingualName.destinationFromOsmTags(edge.way.tags),
-          distanceMeters = distance,
-          status = edge.status,
-          relativeDirection = relDir,
-          bearingDeltaDeg = edge.bearingDelta,
-          worldPoints = edge.worldPoints,
-          localPoints = edge.worldPoints.map { GeoMath.projectToHeadingFrame(junctionPoint, incomingBearing, it) },
-          osmTags = edge.way.tags,
-          departurePoint = junctionPoint,
-          isMainContinuation = false,
+        val chain =
+          if (edge.way.id != incomingWay.id && abs(edge.bearingDelta) in 15.0..60.0) {
+            chainedRampSplit(graph, edge.way, junctionNodeId, mode)
+          } else {
+            null
+          }
+        if (chain != null) {
+          // The ramp splits again shortly after: show every leaf as one option of this decision.
+          return@flatMap chain.leaves.map { leaf ->
+            val world = chain.rampPoints + leaf.points.drop(1)
+            RoadBranch(
+              badgeId = "${featureIndex}${'A' + badgeIdx++}",
+              wayId = leaf.way.id,
+              name = BilingualName.fromOsmTags(leaf.way.tags),
+              leadsTo = BilingualName.destinationFromOsmTags(leaf.way.tags),
+              distanceMeters = distance,
+              status = edge.status,
+              relativeDirection = relDir,
+              bearingDeltaDeg = edge.bearingDelta,
+              worldPoints = world,
+              localPoints = world.map { GeoMath.projectToHeadingFrame(junctionPoint, incomingBearing, it) },
+              osmTags = leaf.tags,
+              departurePoint = junctionPoint,
+              isMainContinuation = false,
+              thenDirection = leaf.thenDirection,
+            )
+          }
+        }
+        listOf(
+          RoadBranch(
+            badgeId = "${featureIndex}${'A' + badgeIdx++}",
+            wayId = edge.way.id,
+            name = BilingualName.fromOsmTags(edge.way.tags),
+            leadsTo = BilingualName.destinationFromOsmTags(edge.way.tags),
+            distanceMeters = distance,
+            status = edge.status,
+            relativeDirection = relDir,
+            bearingDeltaDeg = edge.bearingDelta,
+            worldPoints = edge.worldPoints,
+            localPoints = edge.worldPoints.map { GeoMath.projectToHeadingFrame(junctionPoint, incomingBearing, it) },
+            osmTags = edge.way.tags,
+            departurePoint = junctionPoint,
+            isMainContinuation = false,
+          ),
         )
       }
 
@@ -2734,6 +2765,96 @@ object AheadGraphAnalyzer {
         }
       }
     }
+  }
+
+  internal data class RampLeaf(
+    val way: OsmWay,
+    val points: List<GeoPoint>,
+    val tags: OsmTags,
+    val thenDirection: RelativeDirection,
+  )
+
+  internal data class ChainedRamp(val endNodeId: Long, val rampPoints: List<GeoPoint>, val leaves: List<RampLeaf>)
+
+  /**
+   * A short oneway non-link road that leaves [fromNodeId] and splits again within 150 m (Al-Azhar tunnel portal).
+   * Returns the leaf options, or null when [ramp] is not such a ramp. Shared by the junction and pass-by code.
+   */
+  internal fun chainedRampSplit(graph: RoadGraph, ramp: OsmWay, fromNodeId: Long, mode: TravelMode): ChainedRamp? {
+    if (ramp.points.size < 2 || ramp.nodeIds.size != ramp.points.size) return null
+    if (ramp.tags.effectiveOneway().let { it != "yes" && it != "-1" }) return null
+    val hw = ramp.tags.highway?.lowercase() ?: return null
+    if (hw !in setOf("motorway", "trunk", "primary", "secondary", "tertiary")) return null
+    if (GeoMath.polylineLengthMeters(ramp.points) > 150.0) return null
+    val fromStart = ramp.nodeIds.first() == fromNodeId
+    if (!fromStart && ramp.nodeIds.last() != fromNodeId) return null
+    if (evaluateBranchStatus(ramp, fromStart, mode) == BranchStatus.BLOCKED) return null
+    val endId = if (fromStart) ramp.nodeIds.last() else ramp.nodeIds.first()
+    if (endId == fromNodeId) return null
+    val rampPts = if (fromStart) ramp.points else ramp.points.reversed()
+    val rampEndBrg = GeoMath.bearingDeg(rampPts[rampPts.lastIndex - 1], rampPts.last())
+    val leaves = ArrayList<RampLeaf>()
+    for (wid in graph.nodeToWays[endId].orEmpty()) {
+      if (wid == ramp.id) continue
+      val w = graph.ways[wid] ?: continue
+      if (w.nodeIds.size != w.points.size || !isRelevantForMode(w, mode)) continue
+      w.nodeIds.forEachIndexed { idx, nid ->
+        if (nid != endId) return@forEachIndexed
+        for (fwd in listOf(true, false)) {
+          if (fwd && idx + 1 >= w.points.size) continue
+          if (!fwd && idx == 0) continue
+          if (evaluateBranchStatus(w, fwd, mode) == BranchStatus.BLOCKED) continue
+          val pts = sliceWorldPath(w, idx, fwd, takeBack = false, maxMeters = 65.0)
+          if (pts.size < 2) continue
+          val d = GeoMath.signedAngleDelta(rampEndBrg, GeoMath.bearingDeg(pts[0], pts[1]))
+          val then =
+            when {
+              d < -18.0 -> RelativeDirection.LEFT
+              d > 18.0 -> RelativeDirection.RIGHT
+              else -> RelativeDirection.AHEAD
+            }
+          // Tunnel/layer tags on the leaf, or on a way joined within 100 m of the split, apply to the option.
+          var tags = w.tags
+          if (tags.tunnel.isNullOrBlank() || tags.tunnel == "no") {
+            var walked = 0.0
+            var i = idx
+            val step = if (fwd) 1 else -1
+            while (i in w.points.indices && walked <= 100.0) {
+              val tw =
+                graph.nodeToWays[w.nodeIds[i]].orEmpty().firstNotNullOfOrNull { id ->
+                  graph.ways[id]?.takeIf { it.id != w.id && it.id != ramp.id && !it.tags.tunnel.isNullOrBlank() && it.tags.tunnel != "no" }
+                }
+              if (tw != null) {
+                tags = tags.copy(tunnel = tw.tags.tunnel, layer = tags.layer ?: tw.tags.layer)
+                break
+              }
+              if (i + step !in w.points.indices) break
+              walked += GeoMath.haversineMeters(w.points[i], w.points[i + step])
+              i += step
+            }
+          }
+          leaves += RampLeaf(w, pts, tags, then)
+        }
+      }
+    }
+    return if (leaves.size >= 2) ChainedRamp(endId, rampPts, leaves) else null
+  }
+
+  /** True when [way] is a chained ramp touching [userWay], or one of that ramp's leaf options. */
+  internal fun isChainedRampPart(graph: RoadGraph, way: OsmWay, userWay: OsmWay, mode: TravelMode): Boolean {
+    if (way.id == userWay.id) return false
+    val userNodes = userWay.nodeIds.toSet()
+    fun rampFrom(r: OsmWay): ChainedRamp? =
+      r.nodeIds.firstOrNull { it in userNodes }?.let { chainedRampSplit(graph, r, it, mode) }
+    if (rampFrom(way) != null) return true
+    for (nid in way.nodeIds) {
+      for (rid in graph.nodeToWays[nid].orEmpty()) {
+        val r = graph.ways[rid]?.takeIf { it.id != way.id && it.id != userWay.id } ?: continue
+        val chain = rampFrom(r) ?: continue
+        if (chain.endNodeId == nid && chain.leaves.any { it.way.id == way.id }) return true
+      }
+    }
+    return false
   }
 
   /** Bearing of a oneway [way] in its travel direction at node index [idx]. */

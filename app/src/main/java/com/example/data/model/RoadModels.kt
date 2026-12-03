@@ -592,6 +592,8 @@ data class RoadBranch(
   val isAcrossMedian: Boolean = false,
   val departurePoint: GeoPoint? = null,
   val isMainContinuation: Boolean = false,
+  /** Second-stage turn when this branch is a leaf of a chained ramp split (keep right, then left/straight). */
+  val thenDirection: RelativeDirection? = null,
 )
 
 @Immutable

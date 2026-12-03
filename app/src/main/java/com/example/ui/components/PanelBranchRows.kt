@@ -424,9 +424,12 @@ internal fun PortraitBranchRow(
   val isDark = LocalGlassConfig.current.isDark
   val badgeColor = RoadColors.pinColorForIndex(featureIndex)
   val rawDirLabel = relativeDirText(branch.relativeDirection)
-  val dirLabel =
+  val baseDirLabel =
     if (branch.isAcrossMedian) stringResource(R.string.dir_across_median_format, rawDirLabel)
     else rawDirLabel
+  val dirLabel =
+    branch.thenDirection?.let { stringResource(R.string.dir_then_format, baseDirLabel, relativeDirText(it)) }
+      ?: baseDirLabel
   val classIcon = branchRoadClassIcon(branch.osmTags.highway)
   val (statusWord, statusIcon, statusFg, statusBg) = branchStatusVisuals(branch.status)
   val isLink = branch.osmTags.highway?.lowercase()?.endsWith("_link") == true
@@ -480,6 +483,14 @@ internal fun PortraitBranchRow(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          if (!branch.osmTags.tunnel.isNullOrBlank() && branch.osmTags.tunnel != "no") {
+            Text(
+              text = stringResource(R.string.feature_tunnel),
+              fontSize = 12.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
           Box(modifier = Modifier.weight(1f)) {
             BilingualNameStack(
               name = branch.name,
