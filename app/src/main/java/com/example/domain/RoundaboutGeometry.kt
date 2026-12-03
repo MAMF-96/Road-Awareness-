@@ -9,7 +9,7 @@ import kotlin.math.abs
  * Untagged-roundabout fallback for tile-derived graphs (vector tiles carry no `junction` tag): a short
  * directed cycle of oneway ways (any convex-ish shape: circle, oval, rounded rectangle) that turns one way
  * ~360 deg without sharp corners, spans <= 300 m, has >= 3 legs and a leg at least every 120 m of ring.
- * Used only when no way of the graph carries a roundabout tag. Pure; result cached per graph instance.
+ * Runs on every graph (tagged rings keep priority via isTagRing). Pure; result cached per graph instance.
  */
 internal object RoundaboutGeometry {
   private const val MIN_M = 40.0
@@ -46,7 +46,6 @@ internal object RoundaboutGeometry {
   }
 
   private fun compute(graph: RoadGraph): Set<Long> {
-    if (graph.ways.values.any(RoundaboutResolver::isTagRing)) return emptySet()
     val adj = HashMap<Long, MutableList<Edge>>()
     val hasIn = HashSet<Long>()
     for (w in graph.ways.values) {
@@ -117,8 +116,12 @@ internal object RoundaboutGeometry {
     // rectangular/large; unnamed rings must be rounded (a 90-degree corner node is a city block), <= 300 m.
     val ringTags = path.map { it.wayId }.distinct().map { graph.ways.getValue(it).tags }
     fun names(t: com.example.data.model.OsmTags) = listOfNotNull(t.name, t.nameAr, t.nameEn)
-    val named = ringTags.any { t -> names(t).any { SQUARE_NAME.containsMatchIn(it) } } ||
-      ringTags.map { it.name?.trim() }.distinct().let { it.size == 1 && !it[0].isNullOrEmpty() }
+    val shared = ringTags.map { it.name?.trim() }.distinct().singleOrNull()?.takeIf { it.isNotEmpty() }
+    // shared name only counts when it does not continue on a non-ring way at the ring nodes (else: through-street block loop)
+    val continues = shared != null && nodeIds.any { n ->
+      graph.nodeToWays[n].orEmpty().any { it !in wayIds && graph.ways[it]?.tags?.name?.trim() == shared }
+    }
+    val named = ringTags.any { t -> names(t).any { SQUARE_NAME.containsMatchIn(it) } } || (shared != null && !continues)
     val perimeter = path.sumOf { it.len }
     if (!named && perimeter > MAX_PERIMETER_M) return false
     if (turns.any { abs(it) > if (named) NAMED_MAX_NODE_TURN_DEG else MAX_NODE_TURN_DEG }) return false

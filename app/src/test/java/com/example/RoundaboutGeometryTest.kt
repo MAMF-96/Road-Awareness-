@@ -170,6 +170,14 @@ class RoundaboutGeometryTest {
   }
 
   @Test
+  fun sharedNameBlockLoop_continuingAsThroughStreet_isRejected() {
+    val loop = block(150.0) { named("شارع الهرم") }
+    val through = OsmWay(900L, listOf(1L, 901L), listOf(pt(0.0, 0.0), pt(-100.0, -100.0)), named("شارع الهرم"))
+    val g = build(loop + through)
+    assertTrue(g.ways.values.none { RoundaboutResolver.isRingWay(g, it) && it.id in 300L..303L })
+  }
+
+  @Test
   fun clockwiseRing_viaMinusOneOneway_resolves() {
     val g = build(roundabout(1000L, 0.0, 0.0, ringTags = OsmTags(highway = "primary", oneway = "-1")))
     // way drawn CCW but oneway=-1 => traffic CW; still a ring (cycle in the other direction)
@@ -190,11 +198,11 @@ class RoundaboutGeometryTest {
   }
 
   @Test
-  fun anyTaggedRoundaboutInGraph_disablesGeometryFallback() {
+  fun taggedRoundaboutInGraph_doesNotDisableGeometryFallback() {
     val tagged = roundabout(2000L, 500.0, 0.0, ringTags = OsmTags(highway = "primary", junction = "roundabout"))
     val g = build(roundabout(1000L, 0.0, 0.0) + tagged)
     assertTrue(RoundaboutResolver.isRingWay(g, g.ways.getValue(2100L)))
-    assertFalse(RoundaboutResolver.isRingWay(g, g.ways.getValue(1100L)))
+    assertTrue(RoundaboutResolver.isRingWay(g, g.ways.getValue(1100L)))
     assertNotNull(RoundaboutResolver.resolve(g, g.ways.getValue(2100L), mode))
   }
 
