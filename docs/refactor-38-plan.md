@@ -121,3 +121,4 @@ Steps:
 - step 25h, c44c5f6, CI green (AnalyzerJunctions + AnalyzerCensus)
 - step 25i, 5f307dc, CI green (AnalyzerAheadSupport; analyzeAheadDetailed body untouched; AheadGraphAnalyzer now 1293 lines)
 - step 10 (deferred part), 54e93b9, CI green after rerun (robolectric fetch flake): OverpassEndpointClient.kt holds HTTP/failover/backoff/log cluster; shared state still owned by OverpassMapDataSource and passed by reference
+- step 14 (deferred part), 9d0c376, CI green: TileVectorSourceResolver (TileSourceResolver.kt) + TileOfflineDownloader.kt; cachedVectorSource stays in TileRoadGraphSource (accessor lambdas); fetchCorridorStreamWithWindow untouched
