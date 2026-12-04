@@ -52,9 +52,9 @@
   - Leave fetchCorridorStreamWithWindow untouched.
 
 ## C. MapLibreHudView
-- [ ] 15 `HudBitmaps.kt`: debugGraphEdgeColorHex and the create*Bitmap functions.
-- [ ] 16 `HudStyleSetup.kt`: applyLightRoadContrast, setupHudLayers, buildRasterStyleJson, pruneHudImages. Keep the layer order verbatim.
-- [ ] 17 HUD features and sync.
+- [x] 15 `HudBitmaps.kt`: debugGraphEdgeColorHex and the create*Bitmap functions.
+- [x] 16 `HudStyleSetup.kt`: applyLightRoadContrast, setupHudLayers, buildRasterStyleJson, pruneHudImages. Keep the layer order verbatim.
+- [x] 17 HUD features and sync.
   - `HudFeatureBuilder.kt`: HudFeatureBuild, buildHudFeatures and its helpers.
   - `HudLayerSync.kt`: HudSyncCache and syncHudLayers. Don't change how the cache is retained.
 
@@ -101,3 +101,6 @@ Steps:
 - step 12, 64be99a, CI green
 - step 13, 33f09ce, CI green (after rerun: robolectric artifact fetch flake)
 - step 14 (partial), 4c820d2, CI green: only tileUrlFor/buildTileRequest moved. Deferred: resolveVectorSource, fetchTextWithDiskFallback (use client, clockMs, _tileUrlInfo, cachedVectorSource), offline downloader (shares binaryCodec/_requestLogs/client).
+- step 15, 2e29432, CI green
+- step 16, ab78ab1, CI green (HudSyncCache and shared IMG/LYR/SRC consts made internal)
+- step 17, f7dd035, CI green (HudSyncCache + hudSyncCaches map moved unchanged)
