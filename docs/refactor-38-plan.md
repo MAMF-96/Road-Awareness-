@@ -78,7 +78,7 @@ Steps:
 - [x] 25a `AnalyzerTags.kt` (highway sets, name and ref helpers) and `AnalyzerGeometry.kt` (geometry helpers).
 - [x] 25b `AnalyzerCurves.kt`: curve detection and SQUARE_NAME_HINTS.
 - [x] 25c `AnalyzerCycles.kt`: cycle and roundabout detection, plus roundaboutCycleCache.
-- [ ] 25d `AnalyzerRamps.kt`: grade-separated crossings, chainedRampSplit, flyoverUTurnChain, isMedianUTurnConnector, isOppositeCarriageway.
+- [x] 25d `AnalyzerRamps.kt`: grade-separated crossings, chainedRampSplit, flyoverUTurnChain, isMedianUTurnConnector, isOppositeCarriageway.
 - [ ] 25e `AnalyzerDividedRoad.kt`: continuation and divided-road partner. Check where ScoredHop is declared.
 - [ ] 25f `AnalyzerInterchanges.kt`: interchange grouping and logical ramps.
 - [ ] 25g `AnalyzerComposite.kt`: composite cache, keys and hashes, applyCompositeGrouping. Risk: high.
@@ -114,3 +114,4 @@ Steps:
 - step 25a, 166edf5, CI green (AnalyzerTags, AnalyzerGeometry; moved via script, private members used across files made internal, delegates kept for non-private funs)
 - step 25b, 2e8fce7, CI green (AnalyzerCurves)
 - step 25c, 4b02bca, CI green (AnalyzerCycles; cache + types moved, compositeCacheLock stays in AheadGraphAnalyzer and is imported; first push 29e777c failed on private type exposure, fixed forward)
+- step 25d, bc6afa4, CI: build + R8 green; only ReliableDataAndSimTest g_drivingWalkingSwitch flake failed (rerun blocked by hung lint job); verified by step 25e CI

@@ -44,8 +44,8 @@ import com.example.domain.AheadGraphAnalyzer.ChainedRamp
 import com.example.domain.AheadGraphAnalyzer.RampLeaf
 import com.example.domain.AheadGraphAnalyzer.TracedSegment
 import com.example.domain.AheadGraphAnalyzer.evaluateBranchStatus
-import com.example.domain.AheadGraphAnalyzer.sameRoadIdentityForDivided
-import com.example.domain.AheadGraphAnalyzer.sliceWorldPath
+import com.example.domain.AnalyzerDividedRoad.sameRoadIdentityForDivided
+import com.example.domain.AnalyzerDividedRoad.sliceWorldPath
 import com.example.domain.AnalyzerGeometry.directedBearingAtIndex
 import com.example.domain.AnalyzerGeometry.segmentIntersection
 import com.example.domain.AnalyzerTags.effectiveLayer
