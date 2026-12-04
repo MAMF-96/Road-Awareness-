@@ -120,3 +120,4 @@ Steps:
 - step 25g, cb4c2d6, CI green (AnalyzerComposite; verbatim move, lock + both caches single instances, clearCompositeCache untouched in AheadGraphAnalyzer)
 - step 25h, c44c5f6, CI green (AnalyzerJunctions + AnalyzerCensus)
 - step 25i, 5f307dc, CI green (AnalyzerAheadSupport; analyzeAheadDetailed body untouched; AheadGraphAnalyzer now 1293 lines)
+- step 10 (deferred part), 54e93b9, CI green after rerun (robolectric fetch flake): OverpassEndpointClient.kt holds HTTP/failover/backoff/log cluster; shared state still owned by OverpassMapDataSource and passed by reference
