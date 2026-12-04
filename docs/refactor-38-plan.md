@@ -82,7 +82,7 @@ Steps:
 - [x] 25e `AnalyzerDividedRoad.kt`: continuation and divided-road partner. Check where ScoredHop is declared.
 - [x] 25f `AnalyzerInterchanges.kt`: interchange grouping and logical ramps.
 - [x] 25g `AnalyzerComposite.kt`: composite cache, keys and hashes, applyCompositeGrouping. Risk: high.
-- [ ] 25h `AnalyzerJunctions.kt` and `AnalyzerCensus.kt`. Split into two sessions if >1500 lines.
+- [x] 25h `AnalyzerJunctions.kt` and `AnalyzerCensus.kt`. Split into two sessions if >1500 lines.
 - [ ] 25i `AnalyzerAheadSupport.kt`: the helpers around analyzeAheadDetailed. Do not split its body.
 
 ## Progress log
@@ -118,3 +118,4 @@ Steps:
 - step 25e, b4fa84c, CI: build + R8 green; unit tests hit OOM flake in RoadAnalysisFixPassTest scenario2 (Java heap); verified by step 25f CI. ScoredHop is a local class inside findContinuationWay and moved with it; NextHop stays nested in AheadGraphAnalyzer (made internal).
 - step 25f, abfa7ff, CI green (AnalyzerInterchanges; also verified 25e)
 - step 25g, cb4c2d6, CI green (AnalyzerComposite; verbatim move, lock + both caches single instances, clearCompositeCache untouched in AheadGraphAnalyzer)
+- step 25h, c44c5f6, CI green (AnalyzerJunctions + AnalyzerCensus)
