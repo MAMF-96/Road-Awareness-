@@ -96,3 +96,198 @@ internal object TileSourceResolver {
       .get()
       .build()
 }
+
+internal class TileVectorSourceResolver(
+  private val client: OkHttpClient,
+  private val styleCacheDir: File,
+  private val styleUrl: String,
+  private val clockMs: () -> Long,
+  private val tileUrlInfo: MutableStateFlow<TileUrlResolutionInfo>,
+  private val getCachedSource: () -> ResolvedVectorSource?,
+  private val setCachedSource: (ResolvedVectorSource?) -> Unit,
+) {
+  /** Offline-area downloads pass OPENFREEMAP explicitly; everything else follows the live road service. */
+  internal fun resolveVectorSource(
+    forceNetwork: Boolean = false,
+    service: MapService = MapServiceRuntime.roadService(),
+  ): Result<ResolvedVectorSource> {
+    if (service == MapService.PROTOMAPS) {
+      val key = MapServiceRuntime.state.value.apiKey
+      val template = ProtomapsConfig.tileUrlTemplate(key)
+      val now = clockMs()
+      tileUrlInfo.value =
+        TileUrlResolutionInfo(
+          ok = true,
+          howResolved = "protomaps",
+          template = ProtomapsConfig.redact(template),
+          scheme = "xyz",
+          fetchedAtMs = now,
+          reason = null,
+        )
+      return Result.success(
+        ResolvedVectorSource(
+          tileUrlTemplate = template,
+          maxZoom = ProtomapsConfig.TILES_MAX_ZOOM,
+          hasTransportationLayer = true,
+          diagnosticError = null,
+          fetchedAtMs = now,
+          howResolved = "protomaps",
+          service = MapService.PROTOMAPS,
+        )
+      )
+    }
+    val cached = getCachedSource()
+    if (!forceNetwork && cached != null && cached.service == service &&
+      (clockMs() - cached.fetchedAtMs) < AppConfig.TILEJSON_TTL_MS
+    ) {
+      return Result.success(cached)
+    }
+    styleCacheDir.mkdirs()
+
+    val styleFile = File(styleCacheDir, "light_style.json")
+    val tileJsonFile = File(styleCacheDir, "vector_tilejson.json")
+
+    val styleJsonRes =
+      fetchTextWithDiskFallback(styleUrl, styleFile, AppConfig.TILEJSON_TTL_MS, forceNetwork)
+    if (styleJsonRes.isFailure) {
+      return Result.failure(styleJsonRes.exceptionOrNull() ?: IOException("Style load failed"))
+    }
+
+    return runCatching {
+      val root = JSONObject(styleJsonRes.getOrThrow())
+      val sources = root.optJSONObject("sources") ?: throw IOException("Style JSON missing sources")
+      var vectorSrcObj: JSONObject? = null
+      val keys = sources.keys()
+      while (keys.hasNext()) {
+        val key = keys.next()
+        val src = sources.optJSONObject(key) ?: continue
+        if (src.optString("type").equals("vector", ignoreCase = true)) {
+          vectorSrcObj = src
+          break
+        }
+      }
+      val srcObj = vectorSrcObj ?: throw IOException("No vector source in style JSON")
+
+      val directTiles = srcObj.optJSONArray("tiles")
+      val tileJsonUrl = srcObj.optString("url", "").takeIf { it.isNotBlank() }
+
+      val tileJsonObj: JSONObject? =
+        if (tileJsonUrl != null) {
+          val tjRes =
+            fetchTextWithDiskFallback(tileJsonUrl, tileJsonFile, AppConfig.TILEJSON_TTL_MS, forceNetwork)
+          if (tjRes.isSuccess) JSONObject(tjRes.getOrThrow()) else null
+        } else {
+          null
+        }
+
+      val howResolved = if (tileJsonObj != null) "style->tilejson" else "style-inline-tiles"
+
+      val tilesArr =
+        tileJsonObj?.optJSONArray("tiles")
+          ?: directTiles
+          ?: throw IOException("Vector source missing tiles template")
+      val tileTemplate =
+        (0 until tilesArr.length())
+          .map { tilesArr.optString(it) }
+          .firstOrNull { it.isNotBlank() }
+          ?: throw IOException("Empty tiles URL template")
+
+      val scheme =
+        tileJsonObj?.optString("scheme", "")?.takeIf { it.isNotBlank() }
+          ?: srcObj.optString("scheme", "xyz").ifBlank { "xyz" }
+
+      val maxZoom =
+        tileJsonObj?.optInt("maxzoom", AppConfig.TILE_GRAPH_ZOOM)
+          ?: srcObj.optInt("maxzoom", AppConfig.TILE_GRAPH_ZOOM)
+
+      val vectorLayers =
+        tileJsonObj?.optJSONArray("vector_layers")
+          ?: srcObj.optJSONArray("vector_layers")
+          ?: root.optJSONArray("vector_layers")
+
+      val hasTransportation =
+        if (vectorLayers != null) {
+          (0 until vectorLayers.length()).any { idx ->
+            vectorLayers.optJSONObject(idx)?.optString("id") == "transportation"
+          }
+        } else {
+          val layersArr = root.optJSONArray("layers")
+          layersArr != null &&
+            (0 until layersArr.length()).any { idx ->
+              layersArr.optJSONObject(idx)?.optString("source-layer") == "transportation"
+            }
+        }
+
+      val now = clockMs()
+      val resolved =
+        ResolvedVectorSource(
+          tileUrlTemplate = tileTemplate,
+          maxZoom = maxZoom,
+          hasTransportationLayer = hasTransportation,
+          diagnosticError = if (hasTransportation) null else "vector_layers missing 'transportation'",
+          scheme = scheme,
+          fetchedAtMs = now,
+          howResolved = howResolved,
+        )
+      tileUrlInfo.value =
+        TileUrlResolutionInfo(
+          ok = hasTransportation,
+          howResolved = howResolved,
+          template = tileTemplate,
+          scheme = scheme,
+          fetchedAtMs = now,
+          reason = resolved.diagnosticError,
+        )
+      if (hasTransportation) {
+        setCachedSource(resolved)
+      }
+      resolved
+    }
+  }
+
+  private fun fetchTextWithDiskFallback(
+    url: String,
+    cacheFile: File,
+    ttlMs: Long,
+    forceNetwork: Boolean,
+  ): Result<String> {
+    val cached = runCatching { cacheFile.takeIf { it.exists() }?.readText() }.getOrNull()
+    val ageMs = if (cacheFile.exists()) clockMs() - cacheFile.lastModified() else Long.MAX_VALUE
+    if (!forceNetwork && !cached.isNullOrBlank() && ageMs < ttlMs) {
+      return Result.success(cached)
+    }
+    if (DebugNetworkSimulator.isOfflineBlocked() || DebugNetworkSimulator.isTilesBlocked()) {
+      if (!cached.isNullOrBlank()) return Result.success(cached)
+    }
+
+    val netRes =
+      runCatching {
+        val req =
+          Request.Builder()
+            .url(url)
+            .header("User-Agent", AppConfig.USER_AGENT)
+            .header("Accept", "*/*")
+            .header("X-Road-Tile-Request", "1")
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+          if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+          val body = resp.body?.string()
+          if (body.isNullOrBlank()) throw IOException("Empty JSON body")
+          runCatching {
+            // Atomic: a truncated file would count as fresh for 6 h and block every tile load.
+            val tmp = java.io.File(cacheFile.parentFile, "${cacheFile.name}.tmp")
+            tmp.writeText(body)
+            if (!tmp.renameTo(cacheFile)) {
+              cacheFile.delete()
+              tmp.renameTo(cacheFile)
+            }
+          }
+          body
+        }
+      }
+    if (netRes.isSuccess) return netRes
+    if (!forceNetwork && !cached.isNullOrBlank()) return Result.success(cached)
+    return netRes
+  }
+}

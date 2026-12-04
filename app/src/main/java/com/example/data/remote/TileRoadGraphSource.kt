@@ -107,6 +107,10 @@ class TileRoadGraphSource(
   val mvtDecodeInfo: StateFlow<MvtDecodeStageInfo> = _mvtDecodeInfo.asStateFlow()
 
   @Volatile private var cachedVectorSource: ResolvedVectorSource? = null
+  private val vectorSourceResolver =
+    TileVectorSourceResolver(client, styleCacheDir, styleUrl, clockMs, _tileUrlInfo, { cachedVectorSource }, { cachedVectorSource = it })
+  private val offlineDownloader =
+    TileOfflineDownloader(tileCacheDao, binaryCodec, client, clockMs, vectorSourceResolver, ::invalidateTileJsonCache)
   @Volatile private var lastTileRowsPruneMs = 0L
 
   fun diskStats(): TileBinaryCodec.DiskStats = binaryCodec.getDiskStats()
@@ -805,187 +809,13 @@ class TileRoadGraphSource(
 
   fun pinnedDiskStats(): TileBinaryCodec.DiskStats = binaryCodec.pinnedStats()
 
-  /**
-   * Pins [tiles] for offline use (Settings -> Offline areas): the same request, Room row and decode
-   * path as live loading, written to the pinned dir. Already pinned tiles are skipped; a valid rolling
-   * `.bin` plus its Room row is pinned with no network. 404/410 refreshes the TileJSON once and retries.
-   * [onTile] is called once per tile, never concurrently. Cancellation-cooperative.
-   */
   suspend fun downloadTilesForOffline(
     tiles: List<ZxyTile>,
     mode: TravelMode = TravelMode.DRIVING,
     /** Update: re-download every tile (ignore already pinned and rolling copies). Old pinned files stay until replaced. */
     force: Boolean = false,
     onTile: suspend (OfflineTileResult) -> Unit,
-  ) {
-    withContext(Dispatchers.IO) {
-      val callbackLock = Mutex()
-      suspend fun report(r: OfflineTileResult) {
-        callbackLock.withLock { onTile(r) }
-      }
-
-      binaryCodec.sweepPinnedTmp()
-      // Phase 1: local only (already pinned, or rolling .bin + Room raw bytes).
-      val needNet = ArrayList<ZxyTile>()
-      if (force) needNet.addAll(tiles)
-      for (chunk in (if (force) emptyList() else tiles).chunked(OFFLINE_LOCAL_CHUNK)) {
-        ensureActive()
-        val notPinned = ArrayList<ZxyTile>(chunk.size)
-        for (t in chunk) {
-          if (binaryCodec.hasPinned(t.key)) {
-            report(OfflineTileResult.Pinned(t.key, binaryCodec.pinnedBytes(listOf(t.key)), fromNetwork = false))
-          } else {
-            notPinned += t
-          }
-        }
-        if (notPinned.isEmpty()) continue
-        val rows = tileCacheDao.getTiles(notPinned.map { it.key }).associateBy { it.tileKey }
-        for (t in notPinned) {
-          val row = rows[t.key]
-          val bin = if (row != null) binaryCodec.readIfValid(t.key, mode) else null
-          if (row != null && bin != null) {
-            binaryCodec.writePinned(bin, row.rawBytes)
-            if (binaryCodec.hasPinned(t.key)) {
-              report(OfflineTileResult.Pinned(t.key, binaryCodec.pinnedBytes(listOf(t.key)), fromNetwork = false))
-              continue
-            }
-          }
-          needNet += t
-        }
-      }
-      if (needNet.isEmpty()) return@withContext
-
-      // Phase 2: network.
-      if (DebugNetworkSimulator.isOfflineBlocked() || DebugNetworkSimulator.isTilesBlocked()) {
-        for (t in needNet) report(OfflineTileResult.Failed(t.key, "offline", isNetworkError = true))
-        return@withContext
-      }
-      val resolved = resolveVectorSource(forceNetwork = false, service = MapService.OPENFREEMAP)
-      val firstSrc = resolved.getOrNull()
-      if (firstSrc == null || !firstSrc.hasTransportationLayer) {
-        val reason =
-          firstSrc?.diagnosticError
-            ?: resolved.exceptionOrNull()?.message
-            ?: "TileJSON unavailable"
-        val networkError = firstSrc == null && resolved.exceptionOrNull() is IOException
-        for (t in needNet) report(OfflineTileResult.Failed(t.key, reason, isNetworkError = networkError))
-        return@withContext
-      }
-      val srcRef = AtomicReference<ResolvedVectorSource>(firstSrc)
-      val refreshLock = Mutex()
-      val netSem = Semaphore(AppConfig.MAX_PARALLEL_TILE_DECODES)
-      for (chunk in needNet.chunked(OFFLINE_NET_CHUNK)) {
-        ensureActive()
-        coroutineScope {
-          chunk.map { tile ->
-            async {
-              netSem.withPermit {
-                report(downloadOneTileForOffline(tile, mode, srcRef, refreshLock))
-              }
-            }
-          }.awaitAll()
-        }
-      }
-    }
-  }
-
-  private suspend fun downloadOneTileForOffline(
-    tile: ZxyTile,
-    mode: TravelMode,
-    srcRef: AtomicReference<ResolvedVectorSource>,
-    refreshLock: Mutex,
-  ): OfflineTileResult {
-    var retried404 = false
-    while (true) {
-      currentCoroutineContext().ensureActive()
-      val src = srcRef.get()
-      val response: Pair<Int, ByteArray?> =
-        try {
-          executeCancellable(buildTileRequest(src, tile))
-        } catch (ce: CancellationException) {
-          throw ce
-        } catch (t: Throwable) {
-          return OfflineTileResult.Failed(tile.key, t.message ?: t::class.java.simpleName, isNetworkError = t is IOException)
-        }
-      val code = response.first
-      val bytes = response.second
-      if (code in 200..299) return pinNetworkTile(tile, bytes, mode)
-      if ((code == 404 || code == 410) && !retried404) {
-        retried404 = true
-        // Same recovery as live loading: the TileJSON template rolled over. Refresh once for all tiles.
-        val refreshFailed =
-          refreshLock.withLock {
-            if (srcRef.get() !== src) {
-              false
-            } else {
-              invalidateTileJsonCache()
-              val re = resolveVectorSource(forceNetwork = true, service = MapService.OPENFREEMAP).getOrNull()
-              if (re != null) srcRef.set(re)
-              re == null
-            }
-          }
-        if (refreshFailed) return OfflineTileResult.Failed(tile.key, "HTTP $code (TileJSON refresh failed)")
-        continue
-      }
-      return OfflineTileResult.Failed(tile.key, "HTTP $code")
-    }
-  }
-
-  /** Async OkHttp call: Cancel aborts the in-flight request instead of waiting for it. Returns (code, body if 2xx). */
-  private suspend fun executeCancellable(request: Request): Pair<Int, ByteArray?> =
-    suspendCancellableCoroutine { cont ->
-      val call = client.newCall(request)
-      cont.invokeOnCancellation { runCatching { call.cancel() } }
-      call.enqueue(
-        object : Callback {
-          override fun onFailure(call: Call, e: IOException) {
-            cont.resumeWithException(e)
-          }
-
-          override fun onResponse(call: Call, response: Response) {
-            val result =
-              runCatching {
-                response.use { resp -> resp.code to (if (resp.isSuccessful) resp.body?.bytes() else null) }
-              }
-            result.fold(
-              onSuccess = { cont.resume(it) },
-              onFailure = { cont.resumeWithException(it) },
-            )
-          }
-        },
-      )
-    }
-
-  private suspend fun pinNetworkTile(tile: ZxyTile, bytes: ByteArray?, mode: TravelMode): OfflineTileResult {
-    val nowTs = clockMs()
-    if (bytes != null && bytes.isNotEmpty()) {
-      val entity = TileCacheEntity(tile.key, tile.z, tile.x, tile.y, bytes, nowTs)
-      tileCacheDao.upsertTiles(listOf(entity))
-      val dec = decodeEntityToArtifact(entity, mode, fromCache = false, clockMs)
-      val art = dec.getOrNull() ?: return OfflineTileResult.Failed(tile.key, dec.exceptionOrNull()?.message ?: "decode error")
-      binaryCodec.write(art, mode)
-      binaryCodec.writePinned(art, bytes)
-    } else {
-      // HTTP 200 with an empty body = genuinely empty tile (ocean/desert): pin as an .empty marker.
-      val emptyBounds = computeTileBounds(tile.z, tile.x, tile.y)
-      val emptyArt =
-        DecodedTileArtifact(
-          tileKey = tile.key,
-          z = tile.z,
-          x = tile.x,
-          y = tile.y,
-          bounds = emptyBounds,
-          graph = RoadGraph(emptyMap(), emptyMap(), emptyMap(), nowTs, fromCache = false, GraphDataSource.TILES, listOf(emptyBounds)),
-          labels = emptyList(),
-          pois = emptyList(),
-          fetchedAtMs = nowTs,
-          isEmptyDecoded = true,
-        )
-      binaryCodec.writePinned(emptyArt, null)
-    }
-    if (!binaryCodec.hasPinned(tile.key)) return OfflineTileResult.Failed(tile.key, "disk write failed")
-    return OfflineTileResult.Pinned(tile.key, binaryCodec.pinnedBytes(listOf(tile.key)), fromNetwork = true)
-  }
+  ) = offlineDownloader.downloadTilesForOffline(tiles, mode, force, onTile)
 
   /**
    * Rolling cache, then pinned copy (inside [TileBinaryCodec.readIfValid]); when the pinned `.bin` is
@@ -1006,190 +836,10 @@ class TileRoadGraphSource(
     _requestLogs.value = (listOf(log.copy(endpoint = ProtomapsConfig.redact(log.endpoint))) + _requestLogs.value).take(12)
   }
 
-  /** Offline-area downloads pass OPENFREEMAP explicitly; everything else follows the live road service. */
   private fun resolveVectorSource(
     forceNetwork: Boolean = false,
     service: MapService = MapServiceRuntime.roadService(),
-  ): Result<ResolvedVectorSource> {
-    if (service == MapService.PROTOMAPS) {
-      val key = MapServiceRuntime.state.value.apiKey
-      val template = ProtomapsConfig.tileUrlTemplate(key)
-      val now = clockMs()
-      _tileUrlInfo.value =
-        TileUrlResolutionInfo(
-          ok = true,
-          howResolved = "protomaps",
-          template = ProtomapsConfig.redact(template),
-          scheme = "xyz",
-          fetchedAtMs = now,
-          reason = null,
-        )
-      return Result.success(
-        ResolvedVectorSource(
-          tileUrlTemplate = template,
-          maxZoom = ProtomapsConfig.TILES_MAX_ZOOM,
-          hasTransportationLayer = true,
-          diagnosticError = null,
-          fetchedAtMs = now,
-          howResolved = "protomaps",
-          service = MapService.PROTOMAPS,
-        )
-      )
-    }
-    val cached = cachedVectorSource
-    if (!forceNetwork && cached != null && cached.service == service &&
-      (clockMs() - cached.fetchedAtMs) < AppConfig.TILEJSON_TTL_MS
-    ) {
-      return Result.success(cached)
-    }
-    styleCacheDir.mkdirs()
-
-    val styleFile = File(styleCacheDir, "light_style.json")
-    val tileJsonFile = File(styleCacheDir, "vector_tilejson.json")
-
-    val styleJsonRes =
-      fetchTextWithDiskFallback(styleUrl, styleFile, AppConfig.TILEJSON_TTL_MS, forceNetwork)
-    if (styleJsonRes.isFailure) {
-      return Result.failure(styleJsonRes.exceptionOrNull() ?: IOException("Style load failed"))
-    }
-
-    return runCatching {
-      val root = JSONObject(styleJsonRes.getOrThrow())
-      val sources = root.optJSONObject("sources") ?: throw IOException("Style JSON missing sources")
-      var vectorSrcObj: JSONObject? = null
-      val keys = sources.keys()
-      while (keys.hasNext()) {
-        val key = keys.next()
-        val src = sources.optJSONObject(key) ?: continue
-        if (src.optString("type").equals("vector", ignoreCase = true)) {
-          vectorSrcObj = src
-          break
-        }
-      }
-      val srcObj = vectorSrcObj ?: throw IOException("No vector source in style JSON")
-
-      val directTiles = srcObj.optJSONArray("tiles")
-      val tileJsonUrl = srcObj.optString("url", "").takeIf { it.isNotBlank() }
-
-      val tileJsonObj: JSONObject? =
-        if (tileJsonUrl != null) {
-          val tjRes =
-            fetchTextWithDiskFallback(tileJsonUrl, tileJsonFile, AppConfig.TILEJSON_TTL_MS, forceNetwork)
-          if (tjRes.isSuccess) JSONObject(tjRes.getOrThrow()) else null
-        } else {
-          null
-        }
-
-      val howResolved = if (tileJsonObj != null) "style->tilejson" else "style-inline-tiles"
-
-      val tilesArr =
-        tileJsonObj?.optJSONArray("tiles")
-          ?: directTiles
-          ?: throw IOException("Vector source missing tiles template")
-      val tileTemplate =
-        (0 until tilesArr.length())
-          .map { tilesArr.optString(it) }
-          .firstOrNull { it.isNotBlank() }
-          ?: throw IOException("Empty tiles URL template")
-
-      val scheme =
-        tileJsonObj?.optString("scheme", "")?.takeIf { it.isNotBlank() }
-          ?: srcObj.optString("scheme", "xyz").ifBlank { "xyz" }
-
-      val maxZoom =
-        tileJsonObj?.optInt("maxzoom", AppConfig.TILE_GRAPH_ZOOM)
-          ?: srcObj.optInt("maxzoom", AppConfig.TILE_GRAPH_ZOOM)
-
-      val vectorLayers =
-        tileJsonObj?.optJSONArray("vector_layers")
-          ?: srcObj.optJSONArray("vector_layers")
-          ?: root.optJSONArray("vector_layers")
-
-      val hasTransportation =
-        if (vectorLayers != null) {
-          (0 until vectorLayers.length()).any { idx ->
-            vectorLayers.optJSONObject(idx)?.optString("id") == "transportation"
-          }
-        } else {
-          val layersArr = root.optJSONArray("layers")
-          layersArr != null &&
-            (0 until layersArr.length()).any { idx ->
-              layersArr.optJSONObject(idx)?.optString("source-layer") == "transportation"
-            }
-        }
-
-      val now = clockMs()
-      val resolved =
-        ResolvedVectorSource(
-          tileUrlTemplate = tileTemplate,
-          maxZoom = maxZoom,
-          hasTransportationLayer = hasTransportation,
-          diagnosticError = if (hasTransportation) null else "vector_layers missing 'transportation'",
-          scheme = scheme,
-          fetchedAtMs = now,
-          howResolved = howResolved,
-        )
-      _tileUrlInfo.value =
-        TileUrlResolutionInfo(
-          ok = hasTransportation,
-          howResolved = howResolved,
-          template = tileTemplate,
-          scheme = scheme,
-          fetchedAtMs = now,
-          reason = resolved.diagnosticError,
-        )
-      if (hasTransportation) {
-        cachedVectorSource = resolved
-      }
-      resolved
-    }
-  }
-
-  private fun fetchTextWithDiskFallback(
-    url: String,
-    cacheFile: File,
-    ttlMs: Long,
-    forceNetwork: Boolean,
-  ): Result<String> {
-    val cached = runCatching { cacheFile.takeIf { it.exists() }?.readText() }.getOrNull()
-    val ageMs = if (cacheFile.exists()) clockMs() - cacheFile.lastModified() else Long.MAX_VALUE
-    if (!forceNetwork && !cached.isNullOrBlank() && ageMs < ttlMs) {
-      return Result.success(cached)
-    }
-    if (DebugNetworkSimulator.isOfflineBlocked() || DebugNetworkSimulator.isTilesBlocked()) {
-      if (!cached.isNullOrBlank()) return Result.success(cached)
-    }
-
-    val netRes =
-      runCatching {
-        val req =
-          Request.Builder()
-            .url(url)
-            .header("User-Agent", AppConfig.USER_AGENT)
-            .header("Accept", "*/*")
-            .header("X-Road-Tile-Request", "1")
-            .get()
-            .build()
-        client.newCall(req).execute().use { resp ->
-          if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-          val body = resp.body?.string()
-          if (body.isNullOrBlank()) throw IOException("Empty JSON body")
-          runCatching {
-            // Atomic: a truncated file would count as fresh for 6 h and block every tile load.
-            val tmp = java.io.File(cacheFile.parentFile, "${cacheFile.name}.tmp")
-            tmp.writeText(body)
-            if (!tmp.renameTo(cacheFile)) {
-              cacheFile.delete()
-              tmp.renameTo(cacheFile)
-            }
-          }
-          body
-        }
-      }
-    if (netRes.isSuccess) return netRes
-    if (!forceNetwork && !cached.isNullOrBlank()) return Result.success(cached)
-    return netRes
-  }
+  ): Result<ResolvedVectorSource> = vectorSourceResolver.resolveVectorSource(forceNetwork, service)
 
   companion object {
     data class DecodeBuildOutput(
@@ -1282,8 +932,6 @@ class TileRoadGraphSource(
     internal fun classFamily(cls: String): String = TileGraphBuilder.classFamily(cls)
 
     const val DECODER_VERSION = 4
-    private const val OFFLINE_LOCAL_CHUNK = 64
-    private const val OFFLINE_NET_CHUNK = 24
     const val WAY_NS_TILES = 1
     const val WAY_NS_MAP = 2
     const val MAX_WAY_COUNTER = 1L shl 20
