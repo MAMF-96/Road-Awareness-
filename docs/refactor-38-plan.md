@@ -29,7 +29,7 @@
 - [x] 6 Ladder sheet and text blocks.
   - `RoadLadderWholeRoadSheet.kt`: WholeRoadSheet.
   - `RoadLadderTextBlocks.kt`: name and text blocks, text helpers, RoundaboutExitsBlock.
-- [ ] 7 RoadAwarenessScreen.kt: `ScreenAttribution.kt` gets FoundTargetOffScreenIndicator, AttributionInfoIcon, MapAttributionChip.
+- [x] 7 RoadAwarenessScreen.kt: `ScreenAttribution.kt` gets FoundTargetOffScreenIndicator, AttributionInfoIcon, MapAttributionChip.
 - [ ] 8 RoadAwarenessScreenContent: move overlay and panel blocks to `ScreenOverlays.kt` as BoxScope extensions. Keep z-order. Split into 8a and 8b if too big.
 
 ## B. Data sources
@@ -91,3 +91,4 @@ Steps:
 - step 4, 09c0763, CI green
 - step 5, e28a891, CI green
 - step 6, 1f1bb31, unrelated OOM flake in ReliableDataAndSimTest; re-verifying on next commit
+- step 7, 6a960b7, CI green
