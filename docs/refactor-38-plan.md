@@ -79,7 +79,7 @@ Steps:
 - [x] 25b `AnalyzerCurves.kt`: curve detection and SQUARE_NAME_HINTS.
 - [x] 25c `AnalyzerCycles.kt`: cycle and roundabout detection, plus roundaboutCycleCache.
 - [x] 25d `AnalyzerRamps.kt`: grade-separated crossings, chainedRampSplit, flyoverUTurnChain, isMedianUTurnConnector, isOppositeCarriageway.
-- [ ] 25e `AnalyzerDividedRoad.kt`: continuation and divided-road partner. Check where ScoredHop is declared.
+- [x] 25e `AnalyzerDividedRoad.kt`: continuation and divided-road partner. Check where ScoredHop is declared.
 - [ ] 25f `AnalyzerInterchanges.kt`: interchange grouping and logical ramps.
 - [ ] 25g `AnalyzerComposite.kt`: composite cache, keys and hashes, applyCompositeGrouping. Risk: high.
 - [ ] 25h `AnalyzerJunctions.kt` and `AnalyzerCensus.kt`. Split into two sessions if >1500 lines.
@@ -115,3 +115,4 @@ Steps:
 - step 25b, 2e8fce7, CI green (AnalyzerCurves)
 - step 25c, 4b02bca, CI green (AnalyzerCycles; cache + types moved, compositeCacheLock stays in AheadGraphAnalyzer and is imported; first push 29e777c failed on private type exposure, fixed forward)
 - step 25d, bc6afa4, CI: build + R8 green; only ReliableDataAndSimTest g_drivingWalkingSwitch flake failed (rerun blocked by hung lint job); verified by step 25e CI
+- step 25e, b4fa84c, CI: build + R8 green; unit tests hit OOM flake in RoadAnalysisFixPassTest scenario2 (Java heap); verified by step 25f CI. ScoredHop is a local class inside findContinuationWay and moved with it; NextHop stays nested in AheadGraphAnalyzer (made internal).
