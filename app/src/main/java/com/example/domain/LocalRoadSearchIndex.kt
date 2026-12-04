@@ -364,7 +364,7 @@ object LocalRoadSearchIndex {
           searchTexts = emptyList(),
           anchorPoint = existing.targetPoint,
         )
-      return evaluateGroup(
+      return keepKnownIfDegraded(existing, evaluateGroup(
         group = group,
         graph = graph,
         matched = matched,
@@ -375,7 +375,7 @@ object LocalRoadSearchIndex {
         timelineEntries = timelineEntries,
         walk = walk,
         wayBoxes = wayBoxes,
-      )
+      ))
     } else {
       val poi =
         existing.poiId?.let { id -> pois.firstOrNull { it.id == id } }
@@ -398,7 +398,7 @@ object LocalRoadSearchIndex {
           searchTexts = emptyList(),
           anchorPoint = poi.point,
         )
-      return evaluateGroup(
+      return keepKnownIfDegraded(existing, evaluateGroup(
         group = group,
         graph = graph,
         matched = matched,
@@ -409,8 +409,26 @@ object LocalRoadSearchIndex {
         timelineEntries = timelineEntries,
         walk = walk,
         wayBoxes = wayBoxes,
-      )
+      ))
     }
+  }
+
+  /**
+   * A refresh that could not compute a distance (place absent from the graph, no route) must not erase what the
+   * user already saw: keep the old poiId/wayId, entry, polyline, distance and its kind. Only a successful result replaces them.
+   */
+  internal fun keepKnownIfDegraded(existing: FoundRoadMatch, fresh: FoundRoadMatch): FoundRoadMatch {
+    val merged = fresh.copy(poiId = existing.poiId, wayId = fresh.wayId ?: existing.wayId)
+    if (fresh.alongRoadDistanceMeters != null || fresh.distanceKind != DistanceKind.UNAVAILABLE) return merged
+    // shortcut: old distance may be stale if the user moved; no straight-line DistanceKind exists, add one to improve.
+    return merged.copy(
+      entryPoint = existing.entryPoint,
+      entryStatus = existing.entryStatus,
+      entryNote = existing.entryNote,
+      polyline = existing.polyline.ifEmpty { fresh.polyline },
+      alongRoadDistanceMeters = existing.alongRoadDistanceMeters,
+      distanceKind = existing.distanceKind,
+    )
   }
 
   /** Name match score (0-100) of [query] against [texts]; same scoring as the local index (used by offline search). */
