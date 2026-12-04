@@ -43,7 +43,7 @@ import kotlin.math.roundToLong
 import com.example.domain.AheadGraphAnalyzer.TracedSegment
 
 internal object AnalyzerCurves {
-  private data class RawCurveCandidate(
+  internal data class RawCurveCandidate(
     val startSampleIdx: Int,
     val endSampleIdx: Int,
     val startDist: Double,

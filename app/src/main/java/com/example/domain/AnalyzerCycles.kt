@@ -46,7 +46,7 @@ import com.example.domain.AnalyzerGeometry.waysInBox
 import com.example.domain.AnalyzerTags.NON_DRIVING_HIGHWAYS
 
 internal object AnalyzerCycles {
-  private data class CycleCacheKey(
+  internal data class CycleCacheKey(
     val fetchedAtMs: Long,
     val wayCount: Int,
     val nodeCount: Int,
@@ -61,7 +61,7 @@ internal object AnalyzerCycles {
         size > 2
     }
 
-  private data class TopoEdge(
+  internal data class TopoEdge(
     val id: Int,
     val u: Long,
     val v: Long,
@@ -323,7 +323,7 @@ internal object AnalyzerCycles {
     return ring
   }
 
-  private data class CycleGeomStats(val meanRadius: Double)
+  internal data class CycleGeomStats(val meanRadius: Double)
 
   private fun evaluateCycleGeometry(ringPts: List<GeoPoint>): CycleGeomStats? {
     if (ringPts.size < 3) return null
