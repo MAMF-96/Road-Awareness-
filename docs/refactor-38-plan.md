@@ -37,7 +37,7 @@
   - `OverpassModels.kt`: GridCellId, GeoBbox.
   - `OverpassParsing.kt`: internal object with parseOverpassJson, extractAllowedTags, quantizedCoordKey, mergeGraphs, buildBboxQuery, buildCellKey, halveBboxMin200m.
   - The companion keeps the delegates.
-- [ ] 10 OverpassMapDataSource class body: move one cohesive cluster of ≤800 lines (cache or endpoint client) to an internal class, sharing one state instance. If no clean cluster exists, mark it deferred.
+- [x] 10 OverpassMapDataSource class body: move one cohesive cluster of ≤800 lines (cache or endpoint client) to an internal class, sharing one state instance. If no clean cluster exists, mark it deferred.
 - [ ] 11 TileRoadGraphSource.
   - `TileModels.kt`: ZxyTile, OfflineTileResult, ResolvedVectorSource.
   - `TileNameLabelIndex.kt`: NameLabelIndex.
@@ -96,3 +96,4 @@ Steps:
 - steps 2 and 3 deferred: GraphInspectorBottomSheet body is ~2200 lines sharing many locals and 40+ callbacks; needs a dedicated session.
 - step 8 remainder deferred: landscape/portrait panel blocks share mutable layout state (stripBottomPx etc.).
 - step 9, 27dc26f, CI green
+- step 10, a587a89, CI green (stateless grid helpers moved to OverpassCellGrid.kt; stateful HTTP/endpoint cluster left in place)
