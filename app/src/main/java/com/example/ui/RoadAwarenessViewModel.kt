@@ -3707,9 +3707,16 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
         scheduleLazyCensus(snap)
 
         if (_uiState.value.settings.arabicTtsEnabled && features.isNotEmpty()) {
-          val first = features.first()
-          val label = arabicFeatureAnnouncement(first)
-          ttsAnnouncer.speakIfNew("${first.effectiveDisplayType()}_${first.anchorNodeId}", label)
+          // Bumps are only worth speaking when close; farther ones wait for the 150 m mark.
+          val bump = features.firstOrNull { it.type == FeatureType.SPEED_BUMP && it.distanceMeters <= 150.0 }
+          val first = features.firstOrNull { it.type != FeatureType.SPEED_BUMP }
+          if (bump != null) {
+            val n = 1 + bump.hiddenSubFeatures.size
+            val what = when (n) { 1 -> "مطب"; 2 -> "مطبان"; else -> "$n مطبات" }
+            ttsAnnouncer.speakIfNew("BUMP_${bump.anchorNodeId}", "$what بعد ${bump.distanceMeters.toInt()} متر")
+          } else if (first != null) {
+            ttsAnnouncer.speakIfNew("${first.effectiveDisplayType()}_${first.anchorNodeId}", arabicFeatureAnnouncement(first))
+          }
         }
         if (detailed?.horizonStoppedAtUnloadedBorder == true && detailed.loadingAheadTileKeys.isNotEmpty()) {
           // Reached an unloaded tile border: request the next tiles immediately.
