@@ -229,7 +229,7 @@ fun AreaExitsCard(
         }
       }
       val draw = state.drawPoints
-      // Choosing an area (no result yet) shows the search at half; once results exist it needs the expanded sheet.
+      // Choosing an area (no result yet) shows the search at half; once results exist it needs the expanded sheet. The chip row (radius, draw) always shows.
       val showChooser = !collapsed && (expanded || analysis == null)
       if (collapsed) {
         // summary row only
@@ -260,8 +260,8 @@ fun AreaExitsCard(
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_analyze"),
           ) { Text(stringResource(R.string.area_draw_analyze)) }
         }
-      } else if (showChooser) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+      } else {
+        if (showChooser) Row(verticalAlignment = Alignment.CenterVertically) {
           OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -275,12 +275,12 @@ fun AreaExitsCard(
             Icon(Icons.Default.Search, contentDescription = stringResource(R.string.area_search_action))
           }
         }
-        if (state.isSearching) {
+        if (showChooser && state.isSearching) {
           Text(stringResource(R.string.area_loading), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (state.searchFailed) {
+        } else if (showChooser && state.searchFailed) {
           Text(stringResource(R.string.area_search_failed), fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
         }
-        if (state.searchResults.isNotEmpty()) {
+        if (showChooser && state.searchResults.isNotEmpty()) {
           Column(modifier = Modifier.fillMaxWidth().heightIn(max = 144.dp).verticalScroll(rememberScrollState())) {
             for (place in state.searchResults) {
               Column(

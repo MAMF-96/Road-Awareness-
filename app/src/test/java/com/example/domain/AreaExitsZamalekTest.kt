@@ -83,4 +83,11 @@ class AreaExitsZamalekTest {
     // Oneway-in ramps are entries, never in the exit list.
     assertTrue(analysis.exits.none { it.kind == ExitKind.ENTRY })
   }
+
+  @Test
+  fun nothingIsFartherThanToleranceFromThePolygon() {
+    val shape = analysis.shape
+    for (e in all) assertTrue(nm(e), AreaShapes.outsideMeters(shape, e.point) <= 150.0)
+    for (s in analysis.topSpots()) assertTrue(AreaShapes.outsideMeters(shape, s.point) <= AreaShapes.SPOT_OUTSIDE_TOL_M)
+  }
 }

@@ -95,6 +95,7 @@ data class AreaAnalysis(
     val selIdx = selectedExitId?.let { id -> exits.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
     val scored = ArrayList<AreaSpot>()
     for (c in candidates) {
+      if (AreaShapes.outsideMeters(shape, c.point) > AreaShapes.SPOT_OUTSIDE_TOL_M) continue
       val reach = c.driveToExit.indices.filter { c.driveToExit[it].isFinite() }
       if (reach.isEmpty()) continue
       val spot =

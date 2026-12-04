@@ -18,6 +18,7 @@ import com.example.data.model.OverpassRequestLog
 import com.example.data.model.RoadGraph
 import com.example.data.model.TravelMode
 import com.example.domain.AreaShape
+import com.example.domain.AreaShapes
 import com.example.domain.CircleArea
 import com.example.domain.GeoMath
 import java.io.IOException
@@ -607,6 +608,17 @@ class OverpassMapDataSource(
       }
     }
 
+  /** Smallest enclosing island/suburb/quarter/neighbourhood/admin(>=8) area around [point] that fits the area cap; null when none or offline. */
+  suspend fun fetchEnclosingArea(point: GeoPoint): List<List<GeoPoint>>? =
+    withContext(Dispatchers.IO) {
+      val q = buildEnclosingAreaQuery(point)
+      for (url in endpointClient.rankEndpoints().take(3)) {
+        val raw = endpointClient.executeSingleHttpAttempt(url, q, hedged = false, cellsCached = 0, cellsFetchedOnSuccess = 0, logOnResult = false).rawJson ?: continue
+        return@withContext runCatching { AreaShapes.smallestFitting(parseEnclosingAreas(raw)) }.getOrNull()
+      }
+      null
+    }
+
   override suspend fun getCachedCellCount(): Int =
     withContext(Dispatchers.IO) { cacheDao.countCells() }
 
@@ -763,6 +775,54 @@ class OverpassMapDataSource(
   }
 
   companion object {
+    private val ENCLOSING_PLACES = setOf("island", "suburb", "quarter", "neighbourhood")
+
+    fun buildEnclosingAreaQuery(p: GeoPoint): String {
+      val place = "[\"place\"~\"^(${ENCLOSING_PLACES.joinToString("|")})$\"]"
+      val admin = "[\"boundary\"=\"administrative\"][\"admin_level\"~\"^(8|9|10|11)$\"]"
+      return String.format(
+        Locale.US,
+        "[out:json][timeout:25];is_in(%.6f,%.6f)->.a;(way(pivot.a)%s;rel(pivot.a)%s;rel(pivot.a)%s;);out geom;",
+        p.lat, p.lon, place, place, admin,
+      )
+    }
+
+    /** Rings of every qualifying `out geom` element (ways, and relations whose outer/inner ways stitch into closed rings). */
+    fun parseEnclosingAreas(json: String): List<List<List<GeoPoint>>> {
+      val els = JSONObject(json).optJSONArray("elements") ?: return emptyList()
+      val out = ArrayList<List<List<GeoPoint>>>()
+      for (i in 0 until els.length()) {
+        val el = els.optJSONObject(i) ?: continue
+        val tags = el.optJSONObject("tags") ?: continue
+        val ok = tags.optString("place") in ENCLOSING_PLACES ||
+          (tags.optString("boundary") == "administrative" && (tags.optString("admin_level").toIntOrNull() ?: 0) >= 8)
+        if (!ok) continue
+        fun line(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it)?.let { o -> GeoPoint(o.optDouble("lat"), o.optDouble("lon")) } }
+        val segs =
+          if (el.optString("type") == "way") listOf(line(el.optJSONArray("geometry")))
+          else el.optJSONArray("members")?.let { m -> (0 until m.length()).mapNotNull { m.optJSONObject(it) }.filter { it.optString("type") == "way" }.map { line(it.optJSONArray("geometry")) } }.orEmpty()
+        stitchRings(segs)?.let { out += it }
+      }
+      return out
+    }
+
+    /** Joins way fragments end to end into closed rings; null when any fragment chain stays open (partial polygon = wrong area). */
+    fun stitchRings(segs: List<List<GeoPoint>>): List<List<GeoPoint>>? {
+      val left = segs.filter { it.size >= 2 }.toMutableList()
+      val rings = ArrayList<List<GeoPoint>>()
+      while (left.isNotEmpty()) {
+        val cur = left.removeAt(0).toMutableList()
+        while (cur.first() != cur.last()) {
+          val i = left.indexOfFirst { it.first() == cur.last() || it.last() == cur.last() }
+          if (i < 0) return null
+          val n = left.removeAt(i)
+          cur += if (n.first() == cur.last()) n.drop(1) else n.reversed().drop(1)
+        }
+        if (cur.size >= 4) rings += cur
+      }
+      return rings.takeIf { it.isNotEmpty() }
+    }
+
     private const val EXTRA_NODES_TIMEOUT_MS = 4_000L
     private const val AREA_MAX_CELLS = 100
 

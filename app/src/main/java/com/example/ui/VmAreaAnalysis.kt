@@ -197,9 +197,20 @@ internal fun RoadAwarenessViewModel.searchAreaPlacesImpl(query: String) {
     }
 }
 
-/** Analyzes inside the result's polygon when it is an area, else a circle of the selected radius around its point. */
+/** Analyzes inside the result's polygon when it is an area; else inside the smallest enclosing area of its point, else a small circle. */
 internal fun RoadAwarenessViewModel.analyzeAreaPlaceImpl(place: SearchPlaceResult) {
-  runAreaAnalysis(place.point, _uiState.value.settings.areaExitsRadiusMeters, place.areaRings.takeIf { it.isNotEmpty() })
+  val radius = _uiState.value.settings.areaExitsRadiusMeters
+  if (place.isArea) return runAreaAnalysis(place.point, radius, place.areaRings)
+  areaJob?.cancel()
+  areaRunId++
+  updateArea { copy(isLoading = true, error = null, analysis = null, spots = emptyList(), selectedExitId = null, selectedSpotRank = null) }
+  areaJob =
+    viewModelScope.launch {
+      val ring = overpassDataSource.fetchEnclosingArea(place.point)
+      ensureActive()
+      if (ring != null) runAreaAnalysis(com.example.domain.PolygonArea(ring).center, radius, ring)
+      else runAreaAnalysis(place.point, com.example.domain.AreaShapes.pointRadius(radius), null)
+    }
 }
 
 internal fun RoadAwarenessViewModel.startAreaDrawImpl() {
