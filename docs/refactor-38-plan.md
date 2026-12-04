@@ -93,3 +93,5 @@ Steps:
 - step 6, 1f1bb31, unrelated OOM flake in ReliableDataAndSimTest; re-verifying on next commit
 - step 7, 6a960b7, CI green
 - step 8, a0cb8ab, CI green (partial: only trip/area overlays moved)
+- steps 2 and 3 deferred: GraphInspectorBottomSheet body is ~2200 lines sharing many locals and 40+ callbacks; needs a dedicated session.
+- step 8 remainder deferred: landscape/portrait panel blocks share mutable layout state (stripBottomPx etc.).
