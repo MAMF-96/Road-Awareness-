@@ -739,8 +739,8 @@ internal fun RoadAheadTimelineSection(
         uiState.highwayInfo?.let { hw ->
           val parts =
             listOfNotNull(
-              hw.fuelM?.let { stringResource(R.string.highway_fuel_format, it.toInt()) },
-              hw.restM?.let { stringResource(R.string.highway_rest_format, it.toInt()) },
+              hw.fuelM?.let { stringResource(R.string.highway_fuel_format, it.toInt()) + (hw.fuelLabel?.let { l -> " ($l)" } ?: "") },
+              hw.restM?.let { stringResource(R.string.highway_rest_format, it.toInt()) + (hw.restLabel?.let { l -> " ($l)" } ?: "") },
               hw.uTurnM?.let { stringResource(R.string.highway_uturn_format, it.toInt()) },
             )
           Text(

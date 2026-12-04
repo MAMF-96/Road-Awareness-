@@ -310,6 +310,10 @@ private const val LOCAL_SEARCH_TIMEOUT_MS = 5_000L
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
   private val overpassDataSource = OverpassMapDataSource(db.corridorCacheDao())
+  private val highwayPoiSource = com.example.data.remote.HighwayPoiSource(db.corridorCacheDao())
+  @Volatile private var highwayPois: List<com.example.data.model.PoiItem> = emptyList()
+  @Volatile private var highwayPoiCells: List<Pair<Int, Int>> = emptyList()
+  private var highwayPoiJob: Job? = null
   // One TileRoadGraphSource per process (shared with offline-area downloads, so one codec owns the tile dirs).
   private val offlineRegions = com.example.data.offline.OfflineRegionManager.getInstance(application)
   private val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
@@ -3679,7 +3683,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             loadedCorridorMeters = detailed?.loadedCorridorMeters ?: 0.0,
             highwayInfo =
               if (HighwayInfoCalculator.isHighway(match.primary?.way?.tags?.highway, snapshot.speedMps)) {
-                HighwayInfoCalculator.compute(preservedCorridor, snap.pois, features).takeUnless { it.isEmpty }
+                HighwayInfoCalculator.compute(preservedCorridor, snap.pois + highwayPois, features).takeUnless { it.isEmpty }
               } else {
                 null
               },
@@ -3711,6 +3715,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             dividedRoadConfidence = dividedRoad?.confidence ?: 0.0,
           )
         }
+        maybeLoadHighwayPois(match.primary?.way?.tags?.highway, snapshot.speedMps, _uiState.value.corridorWorldPoints)
         refreshPipelineDiagnostics(snap)
         rebuildDebugEdges(snap)
         scheduleLazyCensus(snap)
@@ -3749,6 +3754,18 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       analyzeJob = job
     }
     job.start()
+  }
+
+  /** Highway card POIs: only while on a highway, one fetch at a time, only when the touched cells change. */
+  private fun maybeLoadHighwayPois(wayHighway: String?, speedMps: Double, corridor: List<GeoPoint>) {
+    if (!HighwayInfoCalculator.isHighway(wayHighway, speedMps) || corridor.size < 2) return
+    val cells = com.example.data.remote.HighwayPoiSource.cellsOf(corridor)
+    if (cells == highwayPoiCells || highwayPoiJob?.isActive == true) return
+    highwayPoiCells = cells
+    highwayPoiJob =
+      viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+        highwayPois = highwayPoiSource.poisAlong(corridor)
+      }
   }
 
   private fun enqueueMissingAheadTiles(

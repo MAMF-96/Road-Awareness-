@@ -7,7 +7,14 @@ import com.example.data.model.PoiItem
 import com.example.data.model.RoadFeature
 
 /** Distances (m) along the path ahead; null = none found. */
-data class HighwayInfo(val fuelM: Double?, val restM: Double?, val uTurnM: Double?) {
+data class HighwayInfo(
+  val fuelM: Double?,
+  val restM: Double?,
+  val uTurnM: Double?,
+  /** brand/operator/name when tagged; the card shows a generic label otherwise. */
+  val fuelLabel: String? = null,
+  val restLabel: String? = null,
+) {
   val isEmpty: Boolean get() = fuelM == null && restM == null && uTurnM == null
 }
 
@@ -25,6 +32,9 @@ object HighwayInfoCalculator {
   private fun isRest(p: PoiItem): Boolean =
     listOf(p.osmTags["highway"], p.osmTags["class"], p.osmTags["subclass"]).any { it == "services" || it == "rest_area" }
 
+  private fun label(p: PoiItem): String? =
+    listOf(p.osmTags["brand"], p.osmTags["operator"], p.osmTags["name:ar"], p.osmTags["name"]).firstOrNull { !it.isNullOrBlank() }
+
   private fun isFuel(p: PoiItem): Boolean = p.category == PoiCategory.FUEL || p.osmTags["amenity"] == "fuel"
 
   /** [corridor] is the travel-ordered polyline starting at the user. Behind-start and opposite-side POIs are ignored. */
@@ -32,6 +42,8 @@ object HighwayInfoCalculator {
     val uTurn = features.filter { it.type == FeatureType.U_TURN && it.distanceMeters > 0 }.minOfOrNull { it.distanceMeters }
     var fuel: Double? = null
     var rest: Double? = null
+    var fuelP: PoiItem? = null
+    var restP: PoiItem? = null
     if (corridor.size >= 2 && pois.isNotEmpty()) {
       val cum = DoubleArray(corridor.size)
       for (i in 1 until corridor.size) cum[i] = cum[i - 1] + GeoMath.haversineMeters(corridor[i - 1], corridor[i])
@@ -48,10 +60,10 @@ object HighwayInfoCalculator {
         val rel = GeoMath.signedAngleDelta(s.segmentBearingDeg, GeoMath.bearingDeg(s.snappedPoint, p.point))
         val lateral = if (rel >= 0.0) s.distanceMeters else -s.distanceMeters
         if (lateral < -MAX_LEFT_M) continue
-        if (f && (fuel == null || along < fuel)) fuel = along
-        if (r && (rest == null || along < rest)) rest = along
+        if (f && (fuel == null || along < fuel)) { fuel = along; fuelP = p }
+        if (r && !f && (rest == null || along < rest)) { rest = along; restP = p }
       }
     }
-    return HighwayInfo(fuel, rest, uTurn)
+    return HighwayInfo(fuel, rest, uTurn, fuelP?.let(::label), restP?.let(::label))
   }
 }

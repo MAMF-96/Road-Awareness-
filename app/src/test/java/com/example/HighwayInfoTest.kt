@@ -76,4 +76,23 @@ class HighwayInfoTest {
     assertTrue(HighwayInfoCalculator.isHighway("residential", 80 / 3.6))
     assertFalse(HighwayInfoCalculator.isHighway("residential", 30 / 3.6))
   }
+
+  @Test
+  fun overpassParserKeepsUnnamedFuelAndWayCenter() {
+    val json = """{"elements":[
+      {"type":"node","id":1,"lat":30.0,"lon":31.0,"tags":{"amenity":"fuel","brand":"Misr"}},
+      {"type":"way","id":2,"center":{"lat":30.1,"lon":31.1},"tags":{"highway":"services"}},
+      {"type":"node","id":3,"tags":{"amenity":"fuel"}}]}"""
+    val pois = com.example.data.remote.HighwayPoiSource.parseHighwayPois(json)
+    assertEquals(2, pois.size)
+    assertEquals(PoiCategory.FUEL, pois[0].category)
+    assertEquals(30.1, pois[1].point.lat, 1e-9)
+    assertEquals(2, pois.map { it.id }.toSet().size)
+  }
+
+  @Test
+  fun fuelLabelUsesBrand() {
+    val p = poi(1, 20.0, 1000.0, tags = mapOf("brand" to "Total"))
+    assertEquals("Total", HighwayInfoCalculator.compute(corridor, listOf(p), emptyList()).fuelLabel)
+  }
 }
