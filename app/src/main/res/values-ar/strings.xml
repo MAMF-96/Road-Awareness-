@@ -273,6 +273,9 @@
     <string name="action_overview">نظرة شاملة</string>
     <string name="action_exit_overview">إنهاء النظرة</string>
     <string name="landmarks_ahead_format">معالم بارزة (%1$d)</string>
+    <string name="highway_fuel_format">بنزينة %1$d م</string>
+    <string name="highway_rest_format">استراحة %1$d م</string>
+    <string name="highway_uturn_format">اليوترن الجاي %1$d م</string>
     <string name="search_scope_on_road">على طريقي</string>
     <string name="search_scope_everywhere">في كل مكان</string>
     <string name="search_moving_caution">أثناء الحركة — نظرة سريعة فقط مع الانتباه للطريق</string>

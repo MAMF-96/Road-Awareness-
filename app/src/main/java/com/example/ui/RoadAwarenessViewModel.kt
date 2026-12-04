@@ -83,6 +83,8 @@ import com.example.domain.AheadTilePrefetchPlanner
 import com.example.domain.ArabicTtsAnnouncer
 import com.example.domain.FeatureTracker
 import com.example.domain.GeoMath
+import com.example.domain.HighwayInfo
+import com.example.domain.HighwayInfoCalculator
 import com.example.domain.LocalRoadSearchIndex
 import com.example.domain.MapMatcher
 import com.example.domain.RoadGeometryStepper
@@ -156,6 +158,7 @@ data class RoadHudUiState(
   val loadedCorridorMeters: Double = 0.0,
   val hiddenMinorCount: Int = 0,
   val landmarksAhead: List<LandmarkAheadItem> = emptyList(),
+  val highwayInfo: HighwayInfo? = null,
   val tracedPathSegments: List<TracedPathSegment> = emptyList(),
   val hasConfirmedEmptyAhead: Boolean = false,
   val horizonStoppedAtUnloadedBorder: Boolean = false,
@@ -307,6 +310,10 @@ private const val LOCAL_SEARCH_TIMEOUT_MS = 5_000L
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
   private val overpassDataSource = OverpassMapDataSource(db.corridorCacheDao())
+  private val highwayPoiSource = com.example.data.remote.HighwayPoiSource(db.corridorCacheDao())
+  @Volatile private var highwayPois: List<com.example.data.model.PoiItem> = emptyList()
+  @Volatile private var highwayPoiCells: List<Pair<Int, Int>> = emptyList()
+  private var highwayPoiJob: Job? = null
   // One TileRoadGraphSource per process (shared with offline-area downloads, so one codec owns the tile dirs).
   private val offlineRegions = com.example.data.offline.OfflineRegionManager.getInstance(application)
   private val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
@@ -3674,6 +3681,12 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             countAnchorLabel = countAnchorLabel,
             corridorWorldPoints = preservedCorridor,
             loadedCorridorMeters = detailed?.loadedCorridorMeters ?: 0.0,
+            highwayInfo =
+              if (HighwayInfoCalculator.isHighway(match.primary?.way?.tags?.highway, snapshot.speedMps)) {
+                HighwayInfoCalculator.compute(preservedCorridor, snap.pois + highwayPois, features).takeUnless { it.isEmpty }
+              } else {
+                null
+              },
             hiddenMinorCount = detailed?.hiddenMinorCount ?: 0,
             landmarksAhead = output.reconciledLandmarks ?: detailed?.landmarksAhead ?: emptyList(),
             tracedPathSegments = detailed?.tracedPathSegments ?: emptyList(),
@@ -3702,6 +3715,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             dividedRoadConfidence = dividedRoad?.confidence ?: 0.0,
           )
         }
+        maybeLoadHighwayPois(match.primary?.way?.tags?.highway, snapshot.speedMps, _uiState.value.corridorWorldPoints)
         refreshPipelineDiagnostics(snap)
         rebuildDebugEdges(snap)
         scheduleLazyCensus(snap)
@@ -3747,6 +3761,18 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       analyzeJob = job
     }
     job.start()
+  }
+
+  /** Highway card POIs: only while on a highway, one fetch at a time, only when the touched cells change. */
+  private fun maybeLoadHighwayPois(wayHighway: String?, speedMps: Double, corridor: List<GeoPoint>) {
+    if (!HighwayInfoCalculator.isHighway(wayHighway, speedMps) || corridor.size < 2) return
+    val cells = com.example.data.remote.HighwayPoiSource.cellsOf(corridor)
+    if (cells == highwayPoiCells || highwayPoiJob?.isActive == true) return
+    highwayPoiCells = cells
+    highwayPoiJob =
+      viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+        highwayPois = highwayPoiSource.poisAlong(corridor)
+      }
   }
 
   private fun enqueueMissingAheadTiles(
