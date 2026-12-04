@@ -66,7 +66,7 @@ Method: clusters become `internal fun RoadAwarenessViewModel.xxx()` extensions i
 - [x] 21 `VmMockDrive.kt` (mock and simulate) and `VmTestSpots.kt`.
 - [x] 22 `VmInspectorDebug.kt`. `VmSettings.kt` is optional.
 - [x] 23 `VmDiagnostics.kt`: diagnostics, plus arabicFeatureAnnouncement as a top-level function.
-- [ ] 24 `VmCorridorFetch.kt` (fetch, retry, tiles, POIs, census) and `VmRunAnalysis.kt` (runAnalysis verbatim). Risk: high.
+- [x] 24 `VmCorridorFetch.kt` (fetch, retry, tiles, POIs, census) and `VmRunAnalysis.kt` (runAnalysis verbatim). Risk: high.
 
 ## E. AheadGraphAnalyzer (last)
 Pattern:

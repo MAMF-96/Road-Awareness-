@@ -122,10 +122,10 @@ internal const val LOCAL_SEARCH_TIMEOUT_MS = 5_000L
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
   internal val overpassDataSource = OverpassMapDataSource(db.corridorCacheDao())
-  private val highwayPoiSource = com.example.data.remote.HighwayPoiSource(db.corridorCacheDao())
-  @Volatile private var highwayPois: List<com.example.data.model.PoiItem> = emptyList()
-  @Volatile private var highwayPoiCells: List<Pair<Int, Int>> = emptyList()
-  private var highwayPoiJob: Job? = null
+  internal val highwayPoiSource = com.example.data.remote.HighwayPoiSource(db.corridorCacheDao())
+  @Volatile internal var highwayPois: List<com.example.data.model.PoiItem> = emptyList()
+  @Volatile internal var highwayPoiCells: List<Pair<Int, Int>> = emptyList()
+  internal var highwayPoiJob: Job? = null
   // One TileRoadGraphSource per process (shared with offline-area downloads, so one codec owns the tile dirs).
   private val offlineRegions = com.example.data.offline.OfflineRegionManager.getInstance(application)
   internal val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
@@ -139,7 +139,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   internal val settingsRepo = SettingsRepository(application)
   internal val savedPinRepository = SavedPinRepository(db.savedPinDao())
   internal val locationTracker = LocationTracker(application)
-  private val ttsAnnouncer = ArabicTtsAnnouncer(application)
+  internal val ttsAnnouncer = ArabicTtsAnnouncer(application)
 
   internal val _uiState = MutableStateFlow(RoadHudUiState())
   val uiState: StateFlow<RoadHudUiState> = _uiState.asStateFlow()
@@ -152,9 +152,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   @Volatile internal var overpassFailedForArea: Boolean = false
   @Volatile internal var tileFailedForArea: Boolean = false
 
-  private var lastFetchCenter: GeoPoint? = null
-  private var lastFetchHeading: Double? = null
-  private var lastFetchMode: TravelMode? = null
+  internal var lastFetchCenter: GeoPoint? = null
+  internal var lastFetchHeading: Double? = null
+  internal var lastFetchMode: TravelMode? = null
   private var lastSavedLivePoint: GeoPoint? = null
   @Volatile internal var previousMatchedWayId: Long? = null
   @Volatile internal var selectedOffRoadWayId: Long? = null
@@ -166,15 +166,15 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   internal var lastPinsMatrixMode: TravelMode? = null
   internal var lastPinsMatrixAtMs: Long = 0L
 
-  private var tileFetchJob: Job? = null
-  private var overpassFetchJob: Job? = null
-  private var statusTimingJob: Job? = null
-  private var retryFetchJob: Job? = null
-  private var analyzeJob: Job? = null
-  private val analyzeLock = Any()
+  internal var tileFetchJob: Job? = null
+  internal var overpassFetchJob: Job? = null
+  internal var statusTimingJob: Job? = null
+  internal var retryFetchJob: Job? = null
+  internal var analyzeJob: Job? = null
+  internal val analyzeLock = Any()
 
   // A throw in analysis / tile / Overpass code must not kill the app on the road; log it and keep tracking.
-  private val backgroundErrorHandler = CoroutineExceptionHandler { _, t ->
+  internal val backgroundErrorHandler = CoroutineExceptionHandler { _, t ->
     Log.e("RoadPipeline", "Background job failed", t)
     CrashDiagnostics.recordNonFatal(getApplication(), t)
     // Don't leave a spinner up for a job that died; the next fix or fetch starts over.
@@ -182,10 +182,10 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   /** Pipeline state (match/fetch/fallback fields) has one owner: the pipeline thread. Hop there from Main/IO/Default. */
-  private fun postToPipeline(block: () -> Unit) {
+  internal fun postToPipeline(block: () -> Unit) {
     viewModelScope.launch(pipelineDispatcher + backgroundErrorHandler) { block() }
   }
-  private var censusJob: Job? = null
+  internal var censusJob: Job? = null
   internal var searchJob: Job? = null
   internal var routeJob: Job? = null
   internal var pinsMatrixJob: Job? = null
@@ -203,38 +203,38 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var initializedFromSettings = false
   internal var userTouchedInspectorOrMock = false
 
-  private var loadingOrFailureStartedMs: Long = 0L
-  private var offlineStartedMs: Long = 0L
+  internal var loadingOrFailureStartedMs: Long = 0L
+  internal var offlineStartedMs: Long = 0L
   @Volatile internal var lastConfirmedRoadPoint: GeoPoint? = null
-  private var overpassAutoRetryCount: Int = 0
-  private var overpassAutoRetryCellKey: String? = null
+  internal var overpassAutoRetryCount: Int = 0
+  internal var overpassAutoRetryCellKey: String? = null
   @Volatile internal var lastMapFeaturesQueriedCount: Int = 0
-  @Volatile private var lastFallbackTriggerPoint: GeoPoint? = null
+  @Volatile internal var lastFallbackTriggerPoint: GeoPoint? = null
   internal val trailingBreadcrumbs = ArrayDeque<GeoPoint>()
-  private var allTileLabelsVersion: Long = Long.MIN_VALUE
-  private var allTileLabelsCache: List<TileNameLabelRecord> = emptyList()
+  internal var allTileLabelsVersion: Long = Long.MIN_VALUE
+  internal var allTileLabelsCache: List<TileNameLabelRecord> = emptyList()
   private val positionSourceFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
   @Volatile internal var latestUnsnappedCount: Int = 0
   @Volatile internal var latestUnsnappedSamples: List<String> = emptyList()
-  private var aheadPrefetchJob: Job? = null
-  @Volatile private var lastAheadPrefetchKeys: Set<String> = emptySet()
-  @Volatile private var lastAheadPrefetchAtMs: Long = 0L
+  internal var aheadPrefetchJob: Job? = null
+  @Volatile internal var lastAheadPrefetchKeys: Set<String> = emptySet()
+  @Volatile internal var lastAheadPrefetchAtMs: Long = 0L
 
   internal val trackerLock = Any()
   internal val featureTracker = FeatureTracker()
   internal val wayMatchHysteresis = WayMatchHysteresis(useHmm = true)
   @Volatile internal var latestTrackerStats: String = "kept=0 add=0 drop=0(none) empty=0/2"
-  @Volatile private var updatingStartedAtMs: Long = 0L
+  @Volatile internal var updatingStartedAtMs: Long = 0L
   @Volatile private var lastActiveMovementAtMs: Long = System.currentTimeMillis()
 
   internal fun currentGraphSnapshot(): RoadGraphRepository.GraphSnapshot =
     roadGraphRepository.currentSnapshot()
 
-  private val sideOrdinalCounter = com.example.domain.SideOrdinalCounter()
-  private val passedTracker = com.example.domain.PassedStreetTracker()
-  private val roundaboutTracker = com.example.domain.RoundaboutTracker()
+  internal val sideOrdinalCounter = com.example.domain.SideOrdinalCounter()
+  internal val passedTracker = com.example.domain.PassedStreetTracker()
+  internal val roundaboutTracker = com.example.domain.RoundaboutTracker()
   // Written only on the pipeline thread; read from analysis (Default) and Main.
-  @Volatile private var odometerMeters = 0.0
+  @Volatile internal var odometerMeters = 0.0
   private var lastOdometerPoint: GeoPoint? = null
 
   private fun sideStreetsOf(
@@ -261,7 +261,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
   }
 
-  private fun computeSideOrdinals(
+  internal fun computeSideOrdinals(
     features: List<com.example.data.model.RoadFeature>,
     timeline: List<com.example.data.model.AheadTimelineEntry>,
   ): List<com.example.domain.SideOrdinal> =
@@ -321,9 +321,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       java.io.File(application.filesDir, com.example.data.local.LearnedUTurnStore.FILE_NAME),
     )
   private val uTurnDetector = com.example.domain.UTurnDetector()
-  @Volatile private var learnedUTurns: List<com.example.domain.LearnedUTurn> = emptyList()
+  @Volatile internal var learnedUTurns: List<com.example.domain.LearnedUTurn> = emptyList()
   /** Anchors of map U-turns seen ahead recently; a maneuver near one is not "new". */
-  @Volatile private var recentMapUTurnAnchors: List<GeoPoint> = emptyList()
+  @Volatile internal var recentMapUTurnAnchors: List<GeoPoint> = emptyList()
 
   /** Feeds the detector; a U-turn away from every known map U-turn is merged into the store. */
   private fun learnUTurn(snapshot: LocationSnapshot) {
@@ -1515,12 +1515,12 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
   }
 
-  private fun hasEdgesWithinRadius(snap: RoadGraphRepository.GraphSnapshot, center: GeoPoint, radiusMeters: Double): Boolean =
+  internal fun hasEdgesWithinRadius(snap: RoadGraphRepository.GraphSnapshot, center: GeoPoint, radiusMeters: Double): Boolean =
     snap.index.queryWaysAround(center, radiusMeters).any { w ->
       w.points.size >= 2 && GeoMath.snapToPolyline(center, w.points).distanceMeters <= radiusMeters
     }
 
-  private fun hasPrimaryEdgesWithinRadius(snap: RoadGraphRepository.GraphSnapshot, center: GeoPoint, radiusMeters: Double): Boolean =
+  internal fun hasPrimaryEdgesWithinRadius(snap: RoadGraphRepository.GraphSnapshot, center: GeoPoint, radiusMeters: Double): Boolean =
     snap.index.queryWaysAround(center, radiusMeters).any { w ->
       w.source != GraphDataSource.MAP &&
         w.points.size >= 2 &&
@@ -1650,986 +1650,13 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     forceFetch: Boolean,
     debounceHeadingTurn: Boolean,
   ) {
-    lastFetchCenter = snapshot.point
-    lastFetchHeading = snapshot.headingDeg
-    lastFetchMode = mode
-
-    retryFetchJob?.cancel()
-    overpassFailedForArea = false
-    tileFailedForArea = false
-    val cellKey = OverpassMapDataSource.buildCellKey(snapshot.point, mode)
-    if (cellKey != overpassAutoRetryCellKey) {
-      overpassAutoRetryCellKey = cellKey
-      overpassAutoRetryCount = 0
-    }
-
-    val now = System.currentTimeMillis()
-    val horizonMeters = _uiState.value.lookaheadMeters
-    val breadcrumbs = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
-    val (_, reqTiles) =
-      tileDataSource.computeRequiredTiles(snapshot.point, snapshot.headingDeg, mode, horizonMeters, breadcrumbs)
-    val keepKeys = reqTiles.mapTo(HashSet()) { it.key }
-    val preSnap = roadGraphRepository.updateKeepWindow(snapshot.point, horizonMeters, keepKeys)
-
-    val alreadyInMemoryFreshKeys =
-      if (forceFetch) {
-        emptySet()
-      } else {
-        val fresh = HashSet<String>()
-        for (tile in reqTiles) {
-          val hitFresh = roadGraphRepository.isTileFreshInMemory(tile.key, AppConfig.DATA_UPDATING_STALE_AGE_MS, now)
-          roadGraphRepository.recordMemoryCacheProbe(hitFresh)
-          if (hitFresh) fresh += tile.key
-        }
-        fresh
-      }
-
-    val hadNearbyBefore = hasEdgesWithinRadius(preSnap, snapshot.point, 150.0)
-    val oldestUnderUser = if (hadNearbyBefore) preSnap.oldestAgeUnderPoint(snapshot.point) else null
-    val staleWhileValid =
-      hadNearbyBefore &&
-        oldestUnderUser != null &&
-        oldestUnderUser > AppConfig.DATA_UPDATING_STALE_AGE_MS &&
-        isNetworkOnline()
-
-    if (loadingOrFailureStartedMs == 0L) loadingOrFailureStartedMs = now
-    if (!isNetworkOnline() && offlineStartedMs == 0L) offlineStartedMs = now
-    if (hadNearbyBefore && (staleWhileValid || forceFetch)) {
-      if (updatingStartedAtMs == 0L) updatingStartedAtMs = now
-    } else {
-      updatingStartedAtMs = 0L
-    }
-
-    ensureStatusTimingTicker()
-
-    val keepActiveOverpass = debounceHeadingTurn && !forceFetch && overpassFetchJob?.isActive == true
-
-    tileFetchJob?.cancel()
-    tileFetchJob =
-      viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
-        if (debounceHeadingTurn && roadGraphRepository.currentSnapshot().graph.ways.isNotEmpty()) {
-          delay(220L)
-        }
-        _uiState.update {
-          it.copy(
-            isLoadingGraph = !hadNearbyBefore,
-            isUpdatingStaleData = false,
-            networkError = null,
-            roadDataFailedStage = if (hadNearbyBefore) null else it.roadDataFailedStage,
-          )
-        }
-
-        tileDataSource.fetchCorridorStreamWithWindow(
-          center = snapshot.point,
-          headingDeg = snapshot.headingDeg,
-          mode = mode,
-          horizonMeters = horizonMeters,
-          alreadyInMemoryFreshKeys = alreadyInMemoryFreshKeys,
-          trailingBreadcrumbs = breadcrumbs,
-          forceRefresh = forceFetch,
-        ).collect { res ->
-          res.fold(
-            onSuccess = { update ->
-              tileFailedForArea = false
-              val newSnap =
-                if (update.decodedArtifacts.isNotEmpty()) {
-                  roadGraphRepository.upsertDecodedArtifacts(update.decodedArtifacts)
-                } else {
-                  val key = update.tileKey ?: "batch_${System.currentTimeMillis()}"
-                  val bounds =
-                    update.graph.loadedTiles.firstOrNull()
-                      ?: TileRoadGraphSource.computeTileBounds(
-                        AppConfig.TILE_GRAPH_ZOOM,
-                        TileRoadGraphSource.latLonToTile(snapshot.point.lat, snapshot.point.lon, AppConfig.TILE_GRAPH_ZOOM).first,
-                        TileRoadGraphSource.latLonToTile(snapshot.point.lat, snapshot.point.lon, AppConfig.TILE_GRAPH_ZOOM).second,
-                      )
-                  roadGraphRepository.upsertTileGraph(
-                    tileKey = key,
-                    bounds = bounds,
-                    tileGraph = update.graph,
-                    fetchedAtMs = update.graph.fetchedAtMs,
-                    isEmptyDecoded = update.emptyTileKeys.isNotEmpty(),
-                    pois = update.pois,
-                  )
-                }
-
-              val latestLoc = _uiState.value.location ?: snapshot
-              val hasNearby = hasEdgesWithinRadius(newSnap, latestLoc.point, 150.0)
-              val hasPrimaryNear150 = hasPrimaryEdgesWithinRadius(newSnap, latestLoc.point, 150.0)
-              val basicOnly = newSnap.overpassCellCount == 0 && (overpassFailedForArea || _uiState.value.isLoadingGraph)
-              val allTilesDone = !update.isPartialOrStale
-              if (allTilesDone) {
-                updatingStartedAtMs = 0L
-              }
-              _uiState.update {
-                it.copy(
-                  isLoadingGraph = if (allTilesDone && (hasNearby || hadNearbyBefore)) false else it.isLoadingGraph,
-                  isUpdatingStaleData = if (allTilesDone) false else it.isUpdatingStaleData,
-                  hasConfirmedGraphData = hasNearby || it.hasConfirmedGraphData,
-                  isGraphErrorState = if (hasNearby) false else it.isGraphErrorState,
-                  roadDataFailedStage = if (hasNearby) null else it.roadDataFailedStage,
-                  isUsingBasicTileData = basicOnly,
-                  isOfflineCached = newSnap.graph.fromCache && !isNetworkOnline(),
-                  needsMapFallbackWithin150m = !hasPrimaryNear150,
-                  // New tiles may now be rendered: retry the live-map read (MapLibreHudView spaces these >= 10 s).
-                  mapFallbackTriggerTick = if (!hasPrimaryNear150) it.mapFallbackTriggerTick + 1 else it.mapFallbackTriggerTick,
-                )
-              }
-              refreshCacheCount()
-              postToPipeline {
-                lastFallbackTriggerPoint = if (!hasPrimaryNear150) latestLoc.point else null
-                // A fix processed while this hop was queued is newer than latestLoc.
-                runAnalysis(newSnap, _uiState.value.location ?: latestLoc, mode)
-              }
-              rebuildDebugEdges(newSnap)
-            },
-            onFailure = { err ->
-              tileFailedForArea = true
-              updatingStartedAtMs = 0L
-              Log.w("TileGraphData", "Tile road graph unavailable: ${err.message}")
-              // No roads near us and tiles failed: show the failure instead of an empty HUD.
-              val noRoadsHere = !hasEdgesWithinRadius(roadGraphRepository.currentSnapshot(), (_uiState.value.location ?: snapshot).point, 150.0)
-              _uiState.update {
-                it.copy(
-                  isUpdatingStaleData = false,
-                  isGraphErrorState = it.isGraphErrorState || noRoadsHere,
-                  roadDataFailedStage = if (noRoadsHere) "tiles" else it.roadDataFailedStage,
-                )
-              }
-              refreshPipelineDiagnostics()
-            },
-          )
-        }
-
-        val postSnap = roadGraphRepository.currentSnapshot()
-        val latestPostLoc = _uiState.value.location ?: snapshot
-        val postNearby = hasEdgesWithinRadius(postSnap, latestPostLoc.point, 150.0)
-        val postPrimaryNear150 = hasPrimaryEdgesWithinRadius(postSnap, latestPostLoc.point, 150.0)
-        if (!postPrimaryNear150) {
-          postToPipeline { lastFallbackTriggerPoint = latestPostLoc.point }
-        }
-        updatingStartedAtMs = 0L
-        _uiState.update {
-          it.copy(
-            isLoadingGraph = if (postNearby || hadNearbyBefore || tileFailedForArea) false else it.isLoadingGraph,
-            isUpdatingStaleData = false,
-            hasConfirmedGraphData = postNearby || it.hasConfirmedGraphData,
-            needsMapFallbackWithin150m = !postPrimaryNear150,
-            mapFallbackTriggerTick = if (!postPrimaryNear150) it.mapFallbackTriggerTick + 1 else it.mapFallbackTriggerTick,
-          )
-        }
-        refreshCacheCount()
-        refreshPipelineDiagnostics(postSnap)
-      }
-
-    if (!keepActiveOverpass) {
-      overpassFetchJob?.cancel()
-      overpassFetchJob =
-        viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
-          if (debounceHeadingTurn && roadGraphRepository.currentSnapshot().graph.ways.isNotEmpty()) {
-            delay(280L)
-          }
-          overpassDataSource.fetchCorridorStream(
-            center = snapshot.point,
-            headingDeg = snapshot.headingDeg,
-            mode = mode,
-            forceRefresh = forceFetch,
-          ).collect { result ->
-            result.fold(
-              onSuccess = { update ->
-                overpassFailedForArea = false
-                val cellKey = OverpassMapDataSource.buildCellKey(snapshot.point, mode)
-                val newSnap =
-                  roadGraphRepository.upsertOverpassCell(
-                    cellKey = cellKey,
-                    cellCenter = snapshot.point,
-                    cellGraph = update.graph,
-                    fetchedAtMs = update.graph.fetchedAtMs,
-                    pois = update.pois,
-                  )
-                val freshComplete = !update.isPartialOrStale
-                val online = isNetworkOnline()
-                if (freshComplete) {
-                  loadingOrFailureStartedMs = 0L
-                  updatingStartedAtMs = 0L
-                  statusTimingJob?.cancel()
-                }
-                if (online && update.isFromNetwork) {
-                  offlineStartedMs = 0L
-                }
-                val latestLoc = _uiState.value.location ?: snapshot
-                val hasPrimaryNear150 = hasPrimaryEdgesWithinRadius(newSnap, latestLoc.point, 150.0)
-                _uiState.update {
-                  it.copy(
-                    isLoadingGraph = update.isPartialOrStale && !hadNearbyBefore,
-                    isUpdatingStaleData = if (freshComplete) false else it.isUpdatingStaleData,
-                    hasConfirmedGraphData = true,
-                    isGraphErrorState = false,
-                    roadDataFailedStage = null,
-                    isUsingBasicTileData = false,
-                    isDataStaleOver10s = if (freshComplete) false else it.isDataStaleOver10s,
-                    showSlowDataChipAfter5s = if (freshComplete) false else it.showSlowDataChipAfter5s,
-                    showOfflineChipAfter5s = if (online && update.isFromNetwork) false else it.showOfflineChipAfter5s,
-                    loadingStallReason = if (freshComplete) null else it.loadingStallReason,
-                    isOfflineCached = newSnap.graph.fromCache && !online,
-                    networkError = null,
-                    needsMapFallbackWithin150m = !hasPrimaryNear150,
-                  )
-                }
-                refreshCacheCount()
-                postToPipeline { runAnalysis(newSnap, _uiState.value.location ?: latestLoc, mode) }
-                rebuildDebugEdges(newSnap)
-              },
-              onFailure = { err ->
-                overpassFailedForArea = true
-                val errMsg = err.message ?: "Network error"
-                Log.w("OverpassData", "Corridor load failed: $errMsg")
-                val online = isNetworkOnline()
-                val stallReason =
-                  if (!online) "Offline: no cached Overpass cells for this area"
-                  else "Overpass request failed: $errMsg"
-                if (loadingOrFailureStartedMs == 0L) {
-                  loadingOrFailureStartedMs = System.currentTimeMillis()
-                }
-                if (!online && offlineStartedMs == 0L) {
-                  offlineStartedMs = System.currentTimeMillis()
-                }
-                val snap = roadGraphRepository.currentSnapshot()
-                refreshPipelineDiagnostics(snap)
-                val latestPt = _uiState.value.location?.point ?: snapshot.point
-                val hasNearbyEdges = hasEdgesWithinRadius(snap, latestPt, 150.0)
-                val hasTileFallback = snap.tileEdgeCount > 0 && snap.overpassEdgeCount == 0 && hasNearbyEdges
-                val failedStage =
-                  if (!hasNearbyEdges) _uiState.value.pipelineDiagnostics.firstFailingStageName ?: "Overpass"
-                  else null
-                _uiState.update {
-                  it.copy(
-                    isLoadingGraph = false,
-                    isUpdatingStaleData = false,
-                    isGraphErrorState = !hasNearbyEdges,
-                    roadDataFailedStage = failedStage,
-                    isUsingBasicTileData = hasTileFallback,
-                    loadingStallReason = stallReason,
-                    isOfflineCached = !online || hasNearbyEdges,
-                    networkError = errMsg,
-                  )
-                }
-                ensureStatusTimingTicker()
-                scheduleBackgroundRetry(mode)
-              },
-            )
-          }
-        }
-    }
+    startCorridorFetchImpl(snapshot, mode, forceFetch, debounceHeadingTurn)
   }
 
-  private fun ensureStatusTimingTicker() {
-    if (statusTimingJob?.isActive == true) return
-    statusTimingJob =
-      viewModelScope.launch {
-        while (true) {
-          val state = _uiState.value
-          if (!state.isLoadingGraph && !state.isGraphErrorState && !overpassFailedForArea && updatingStartedAtMs == 0L && isNetworkOnline()) {
-            offlineStartedMs = 0L
-            loadingOrFailureStartedMs = 0L
-            _uiState.update {
-              it.copy(
-                showSlowDataChipAfter5s = false,
-                showOfflineChipAfter5s = false,
-                isDataStaleOver10s = false,
-                isUpdatingStaleData = false,
-                roadDataFailedStage = null,
-                currentActiveOverpassAgeMs = null,
-              )
-            }
-            break
-          }
-
-          val now = System.currentTimeMillis()
-          val online = isNetworkOnline()
-          if (!online && offlineStartedMs == 0L) {
-            offlineStartedMs = now
-          } else if (online) {
-            offlineStartedMs = 0L
-          }
-
-          val loadOrFailElapsed =
-            if (loadingOrFailureStartedMs > 0L) now - loadingOrFailureStartedMs else 0L
-          val offlineElapsed =
-            if (offlineStartedMs > 0L) now - offlineStartedMs else 0L
-          val activeOverpassAge = overpassDataSource.currentActiveRequestAgeMs()
-
-          val snap = roadGraphRepository.currentSnapshot()
-          val curLocPt = state.location?.point
-          val hasNearbyEdges = curLocPt != null && hasEdgesWithinRadius(snap, curLocPt, 150.0)
-          val isEmptyArea = _uiState.value.pipelineDiagnostics.stages.any { it.isEmptyArea }
-          val tileActive = tileFetchJob?.isActive == true
-          val fetchStillActive = tileActive || overpassFetchJob?.isActive == true
-          val updatingOver10s =
-            updatingStartedAtMs > 0L &&
-              fetchStillActive &&
-              (now - updatingStartedAtMs) >= 10_000L
-          val slowChip = tileActive && !hasNearbyEdges && !isEmptyArea && online && loadOrFailElapsed >= AppConfig.STATUS_CHIP_DELAY_MS
-          val offlineChip = (!online && offlineElapsed >= AppConfig.STATUS_CHIP_DELAY_MS) || state.debugOffline
-          val skeletonTimedOut = !hasNearbyEdges && !isEmptyArea && loadOrFailElapsed >= AppConfig.SKELETON_TIMEOUT_MS
-          val staleOverThreshold =
-            !hasNearbyEdges &&
-              !isEmptyArea &&
-              (state.isLoadingGraph || state.isGraphErrorState || overpassFailedForArea) &&
-              loadOrFailElapsed >= AppConfig.STALE_FAILURE_THRESHOLD_MS
-
-          val inspectorReason =
-            when {
-              !online -> "Offline: cached data only"
-              state.networkError != null -> "Overpass request failed: ${state.networkError}"
-              activeOverpassAge != null && activeOverpassAge >= AppConfig.LOADING_REASON_TIMEOUT_MS ->
-                "Overpass request slow (>${activeOverpassAge / 1000L}s)"
-              else -> state.loadingStallReason
-            }
-
-          if (skeletonTimedOut && state.roadDataFailedStage == null) {
-            refreshPipelineDiagnostics(snap)
-          }
-          val failedStage =
-            when {
-              isEmptyArea -> null
-              skeletonTimedOut || state.isGraphErrorState ->
-                _uiState.value.pipelineDiagnostics.firstFailingStageName ?: state.roadDataFailedStage ?: "Overpass"
-              else -> null
-            }
-
-          _uiState.update {
-            it.copy(
-              showSlowDataChipAfter5s = slowChip,
-              showOfflineChipAfter5s = offlineChip,
-              isDataStaleOver10s = staleOverThreshold || skeletonTimedOut,
-              isUpdatingStaleData = updatingOver10s,
-              isGraphErrorState = if (isEmptyArea) false else (it.isGraphErrorState || skeletonTimedOut),
-              roadDataFailedStage = failedStage,
-              loadingStallReason = inspectorReason,
-              currentActiveOverpassAgeMs = activeOverpassAge,
-            )
-          }
-          refreshPipelineDiagnostics(snap)
-          delay(1_000L)
-        }
-      }
-  }
-
-  private fun scheduleBackgroundRetry(mode: TravelMode) {
-    if (retryFetchJob?.isActive == true) return
-    val loc = _uiState.value.location ?: return
-    val hasNearby = hasEdgesWithinRadius(roadGraphRepository.currentSnapshot(), loc.point, 150.0)
-    if (hasNearby && overpassAutoRetryCount >= AppConfig.OVERPASS_MAX_RETRIES) return
-    retryFetchJob =
-      viewModelScope.launch(pipelineDispatcher + backgroundErrorHandler) {
-        delay(6_000L)
-        val latestLoc = _uiState.value.location ?: return@launch
-        val snap = roadGraphRepository.currentSnapshot()
-        val nearbyNow = hasEdgesWithinRadius(snap, latestLoc.point, 150.0)
-        if (nearbyNow && overpassAutoRetryCount >= AppConfig.OVERPASS_MAX_RETRIES) return@launch
-        if (_uiState.value.isGraphErrorState || (overpassFailedForArea && overpassAutoRetryCount < AppConfig.OVERPASS_MAX_RETRIES) || !_uiState.value.hasConfirmedGraphData) {
-          overpassAutoRetryCount++
-          startCorridorFetch(latestLoc, mode, forceFetch = false, debounceHeadingTurn = false)
-        }
-      }
-  }
-
-  internal fun isNetworkOnline(): Boolean {
-    if (DebugNetworkSimulator.isOfflineBlocked() || _uiState.value.debugOffline) return false
-    return runCatching {
-      val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-      val net = cm?.activeNetwork ?: return@runCatching false
-      val caps = cm.getNetworkCapabilities(net) ?: return@runCatching false
-      caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }.getOrDefault(true)
-  }
-
-  private fun runAnalysis(
-    snap: RoadGraphRepository.GraphSnapshot,
-    snapshot: LocationSnapshot,
-    mode: TravelMode,
-    budgetMs: Long = 150L,
-  ) {
-    val selWayId = selectedOffRoadWayId
-    val selFwdOverride = selectedOffRoadForwardOverride
-    val currentSettings = _uiState.value.settings
-    val activeFoundSnapshot = _uiState.value.activeFoundRoad
-    val crumbsSnapshot = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
-    val graph = snap.graph
-
-    val job =
-      viewModelScope.launch(Dispatchers.Default + backgroundErrorHandler, start = CoroutineStart.LAZY) {
-        val output =
-          run {
-            val m =
-              synchronized(trackerLock) {
-                MapMatcher.match(
-                  graph = graph,
-                  position = snapshot.point,
-                  headingDeg = snapshot.headingDeg,
-                  mode = mode,
-                  previousWayId = previousMatchedWayId,
-                  accuracyMeters = snapshot.accuracyMeters,
-                  speedMps = snapshot.speedMps,
-                  spatialIndex = snap.index,
-                  graphVersion = snap.version,
-                  sourceLabel = snap.sourceLabel,
-                  hysteresis = wayMatchHysteresis,
-                )
-              }
-
-            val nowAnalysisMs = System.currentTimeMillis()
-            if (m.primary != null) {
-              previousMatchedWayId = m.primary.way.id
-              selectedOffRoadWayId = null
-              selectedOffRoadForwardOverride = null
-              val allTileLabels =
-                if (allTileLabelsVersion == snap.version) {
-                  allTileLabelsCache
-                } else {
-                  snap.labelsByTile.values.flatten().also {
-                    allTileLabelsCache = it
-                    allTileLabelsVersion = snap.version
-                  }
-                }
-              val res =
-                AheadGraphAnalyzer.analyzeAheadDetailed(
-                  graph = graph,
-                  matched = m.primary,
-                  mode = mode,
-                  speedMps = snapshot.speedMps,
-                  showMinorJunctions = currentSettings.showMinorJunctions,
-                  pois = snap.pois,
-                  landmarksEnabled = currentSettings.landmarksAheadEnabled,
-                  budgetMs = budgetMs,
-                  shouldAbort = { !isActive },
-                  tileLabels = allTileLabels,
-                  spatialIndex = snap.index,
-                  graphVersion = snap.version,
-                  onChunkPublished = { chunkRes ->
-                    if (isActive &&
-                      chunkRes.analysisHealth.chunkCountPublished <= 2 &&
-                      (chunkRes.features.isNotEmpty() || chunkRes.timelineEntries.isNotEmpty())
-                    ) {
-                      _uiState.update { st ->
-                        // Early (unstabilized) chunks only fill an empty screen or a new road. Publishing
-                        // them every cycle made the ladder/HUD flip between chunk and tracked results.
-                        val sameRoad = st.matchResult?.primary?.way?.id == m.primary.way.id
-                        val hasShownData = st.features.isNotEmpty() || st.timelineEntries.isNotEmpty()
-                        if (sameRoad && hasShownData) return@update st
-                        st.copy(
-                          matchResult = m,
-                          features = chunkRes.features,
-                          timelineEntries = chunkRes.timelineEntries,
-                          corridorWorldPoints = chunkRes.corridorWorldPoints.takeIf { it.size >= 2 } ?: st.corridorWorldPoints,
-                          loadedCorridorMeters = chunkRes.loadedCorridorMeters,
-                          bandDiagnostics = chunkRes.bandDiagnostics,
-                          bandCounts = chunkRes.bandCounts,
-                          analysisHealth = chunkRes.analysisHealth,
-                          isLadderUpdatingState = false,
-                          showLadderLoadingSkeleton = false,
-                        )
-                      }
-                    }
-                  },
-                )
-              val tracedIds =
-                HashSet<Long>(res.tracedPathSegments.size + 1).apply {
-                  add(m.primary.way.id)
-                  res.tracedPathSegments.forEach { add(it.wayId) }
-                }
-              val hasSegments = res.analysisHealth.tracedSegmentsCount > 0 || res.corridorWorldPoints.size >= 2
-              // Remember map U-turns (so a maneuver there is not "learned") and add learned ones ahead.
-              recentMapUTurnAnchors =
-                (res.features.filter { it.type == FeatureType.U_TURN }.map { it.anchor } + recentMapUTurnAnchors).take(30)
-              val learnedAwareFeatures =
-                com.example.domain.LearnedUTurns.inject(res.features, learnedUTurns, res.corridorWorldPoints)
-              val reconciled =
-                synchronized(trackerLock) {
-                  featureTracker.reconcile(
-                    nowMs = nowAnalysisMs,
-                    matchedWayId = m.primary.way.id,
-                    isOffRoadUnselected = false,
-                    tracedWayIds = tracedIds,
-                    corridorWorldPoints = res.corridorWorldPoints,
-                    userPosition = snapshot.point,
-                    newFeatures = learnedAwareFeatures,
-                    newTimelineEntries = res.timelineEntries,
-                    newLandmarks = res.landmarksAhead,
-                    loadedCorridorMeters = res.loadedCorridorMeters,
-                    configuredHorizonMeters = AppConfig.DRIVING_DEFAULT_HORIZON_M,
-                    isPartialBudgetResult = res.isPartialBudgetResult,
-                    horizonStoppedAtUnloadedBorder = res.horizonStoppedAtUnloadedBorder,
-                    loadedCorridorHasSegments = hasSegments,
-                  )
-                }
-              val finalHealth =
-                res.analysisHealth.copy(
-                  trackerKept = reconciled.trackerKept,
-                  trackerAdded = reconciled.trackerAdded,
-                  trackerDropped = reconciled.trackerDropped,
-                  trackerDropReason = reconciled.dropReason,
-                  consecutiveNoCorridor = reconciled.consecutiveNoCorridorCount,
-                )
-              latestTrackerStats = reconciled.statsSummary
-              val (unsnappedCount, unsnappedSamples) =
-                if (DevMode.isOn && _uiState.value.isInspectorOpen && res.corridorWorldPoints.size >= 2) {
-                  TileEndpointPlanarizer.measureUnsnappedNearCorridor(graph, res.corridorWorldPoints, 30.0)
-                } else {
-                  0 to emptyList()
-                }
-              latestUnsnappedCount = unsnappedCount
-              latestUnsnappedSamples = unsnappedSamples
-              val offState =
-                OffRoadState(
-                  isOffRoad = false,
-                  matchRadiusMeters = m.matchRadiusMeters,
-                  searchRadiusMeters = m.matchRadiusMeters,
-                )
-              val updatedFound =
-                activeFoundSnapshot?.let { found ->
-                  LocalRoadSearchIndex.refreshFoundMatch(
-                    existing = found,
-                    graph = graph,
-                    pois = snap.pois,
-                    matched = m.primary,
-                    locationPoint = snapshot.point,
-                    headingDeg = snapshot.headingDeg,
-                    trailingBreadcrumbs = crumbsSnapshot,
-                    mode = mode,
-                    timelineEntries = reconciled.timelineEntries,
-                  )
-                }
-              AnalysisOutput(
-                match = m,
-                offRoad = offState,
-                features = reconciled.features,
-                census = emptyList(),
-                dividedRoad = res.dividedRoad,
-                detailed = res,
-                refreshedFound = updatedFound,
-                unsnappedCorridorEndpoints = unsnappedCount,
-                unsnappedCorridorSamples = unsnappedSamples,
-                reconciledTimeline = reconciled.timelineEntries,
-                reconciledLandmarks = reconciled.landmarksAhead,
-                hasConfirmedEmptyAhead = reconciled.hasConfirmedEmptyAhead,
-                analysisHealth = finalHealth,
-                isLadderUpdatingState = reconciled.isUpdatingState,
-                showLadderLoadingSkeleton = reconciled.showLoadingSkeleton,
-              )
-            } else {
-              previousMatchedWayId = null
-              val accStr = snapshot.accuracyMeters?.let { String.format(Locale.US, "GPS ±%.0fm", it) } ?: "GPS"
-              val reason =
-                String.format(
-                  Locale.US,
-                  "No road within %.0f m (%s); searched %.0f m",
-                  m.matchRadiusMeters,
-                  accStr,
-                  m.offRoadSearchRadiusMeters,
-                )
-
-              val matchedCand =
-                selWayId?.let { targetId ->
-                  m.offRoadCandidates.firstOrNull { it.candidate.way.id == targetId }
-                }
-
-              if (matchedCand != null) {
-                val resolved =
-                  MapMatcher.resolveOffRoadSelection(
-                    graph = graph,
-                    candidate = matchedCand,
-                    headingDeg = snapshot.headingDeg,
-                    hasReliableHeading = snapshot.hasReliableHeading,
-                    mode = mode,
-                    speedMps = snapshot.speedMps,
-                    explicitForwardAlongWay = selFwdOverride,
-                  )
-                val offState =
-                  OffRoadState(
-                    isOffRoad = true,
-                    matchRadiusMeters = m.matchRadiusMeters,
-                    searchRadiusMeters = m.offRoadSearchRadiusMeters,
-                    reason = reason,
-                    candidates = m.offRoadCandidates,
-                    selectedCandidate = resolved.selectedCandidate,
-                    needsDirectionChoice = resolved.needsDirectionChoice,
-                    directionGroups = resolved.directionGroups,
-                    chosenForwardAlongWay = resolved.activeForwardAlongWay,
-                  )
-                val updatedFound =
-                  activeFoundSnapshot?.let { found ->
-                    LocalRoadSearchIndex.refreshFoundMatch(
-                      existing = found,
-                      graph = graph,
-                      pois = snap.pois,
-                      matched = resolved.selectedCandidate?.candidate,
-                      locationPoint = snapshot.point,
-                      headingDeg = snapshot.headingDeg,
-                      trailingBreadcrumbs = crumbsSnapshot,
-                      mode = mode,
-                      timelineEntries = emptyList(),
-                    )
-                  }
-                AnalysisOutput(
-                  match = m,
-                  offRoad = offState,
-                  features = resolved.activeFeatures,
-                  census = emptyList(),
-                  refreshedFound = updatedFound,
-                  hasConfirmedEmptyAhead = resolved.activeFeatures.isEmpty(),
-                )
-              } else {
-                selectedOffRoadWayId = null
-                selectedOffRoadForwardOverride = null
-                    val offReconciled =
-                  synchronized(trackerLock) {
-                    featureTracker.reconcile(
-                      nowMs = nowAnalysisMs,
-                      matchedWayId = null,
-                      isOffRoadUnselected = true,
-                      tracedWayIds = emptySet(),
-                      corridorWorldPoints = emptyList(),
-                      userPosition = snapshot.point,
-                      newFeatures = emptyList(),
-                      newTimelineEntries = emptyList(),
-                      newLandmarks = emptyList(),
-                      loadedCorridorMeters = 0.0,
-                      configuredHorizonMeters = AppConfig.DRIVING_DEFAULT_HORIZON_M,
-                      isPartialBudgetResult = false,
-                      horizonStoppedAtUnloadedBorder = false,
-                      loadedCorridorHasSegments = false,
-                    )
-                  }
-                latestTrackerStats = offReconciled.statsSummary
-                val offState =
-                  OffRoadState(
-                    isOffRoad = true,
-                    matchRadiusMeters = m.matchRadiusMeters,
-                    searchRadiusMeters = m.offRoadSearchRadiusMeters,
-                    reason = reason,
-                    candidates = m.offRoadCandidates,
-                  )
-                val updatedFound =
-                  activeFoundSnapshot?.let { found ->
-                    LocalRoadSearchIndex.refreshFoundMatch(
-                      existing = found,
-                      graph = graph,
-                      pois = snap.pois,
-                      matched = null,
-                      locationPoint = snapshot.point,
-                      headingDeg = snapshot.headingDeg,
-                      trailingBreadcrumbs = crumbsSnapshot,
-                      mode = mode,
-                      timelineEntries = emptyList(),
-                    )
-                  }
-                AnalysisOutput(
-                  match = m,
-                  offRoad = offState,
-                  features = offReconciled.features,
-                  census = emptyList(),
-                  refreshedFound = updatedFound,
-                  reconciledTimeline = offReconciled.timelineEntries,
-                  hasConfirmedEmptyAhead = offReconciled.hasConfirmedEmptyAhead,
-                  analysisHealth =
-                    AnalysisHealthInfo(
-                      matchedWayId = null,
-                      matchedWayInGraph = false,
-                      trackerKept = offReconciled.trackerKept,
-                      trackerAdded = offReconciled.trackerAdded,
-                      trackerDropped = offReconciled.trackerDropped,
-                      trackerDropReason = offReconciled.dropReason,
-                      consecutiveNoCorridor = offReconciled.consecutiveNoCorridorCount,
-                      emptyCorridorReason = EmptyCorridorReason.MATCHED_WAY_MISSING,
-                    ),
-                  isLadderUpdatingState = offReconciled.isUpdatingState,
-                  showLadderLoadingSkeleton = offReconciled.showLoadingSkeleton,
-                )
-              }
-            }
-          }
-
-        val match = output.match
-        val offRoad = output.offRoad
-        val rawFeatures = output.features
-        val roundabout =
-          roundaboutTracker.update(
-            snap.graph,
-            match.primary?.way?.id,
-            snapshot.point,
-            rawFeatures.firstOrNull { it.type == FeatureType.ROUNDABOUT }?.anchorNodeId,
-            mode,
-            System.currentTimeMillis(),
-          )
-        val roundaboutPassed = roundaboutTracker.passedExits
-        // The stable overview replaces per-exit roundabout rows/labels of the same ring.
-        val droppedRb =
-          if (roundabout == null) emptySet<Int>()
-          else rawFeatures.filter {
-            (it.type == FeatureType.ROUNDABOUT || it.type == FeatureType.MINI_ROUNDABOUT) &&
-              it.anchorNodeId != null && roundabout.ringNodeIds.contains(it.anchorNodeId)
-          }.mapTo(HashSet()) { it.index }
-        val features = if (droppedRb.isEmpty()) rawFeatures else rawFeatures.filter { it.index !in droppedRb }
-        val shownTimeline =
-          (output.reconciledTimeline ?: output.detailed?.timelineEntries ?: emptyList())
-            .let { tl -> if (droppedRb.isEmpty()) tl else tl.filter { e -> e.featureIndex?.let { it in droppedRb } != true } }
-        val sideOrdinals = computeSideOrdinals(features, shownTimeline)
-        val countAnchorLabel = synchronized(sideOrdinalCounter) { sideOrdinalCounter.anchor?.label }
-        val dividedRoad = output.dividedRoad
-        val detailed = output.detailed
-        val refreshedFound = output.refreshedFound
-
-        // Side effects stay out of the update lambda: it can be retried under contention.
-        val movedFromConfirmed =
-          lastConfirmedRoadPoint?.let { GeoMath.haversineMeters(it, snapshot.point) } ?: Double.MAX_VALUE
-        val freshConfirmedName =
-          when {
-            match.primary != null && match.primary.name.hasAny -> match.primary.name
-            offRoad.selectedCandidate?.candidate?.name?.hasAny == true -> offRoad.selectedCandidate.candidate.name
-            else -> null
-          }
-        val dropConfirmedName = freshConfirmedName == null && movedFromConfirmed > 300.0
-        if (freshConfirmedName != null) {
-          lastConfirmedRoadPoint = snapshot.point
-        } else if (dropConfirmedName) {
-          lastConfirmedRoadPoint = null
-        }
-
-
-        _uiState.update { state ->
-          val keptIndex =
-            if (features.any { it.index == state.selectedFeatureIndex }) state.selectedFeatureIndex
-            else features.firstOrNull()?.index ?: 1
-          val confirmedName = freshConfirmedName ?: if (dropConfirmedName) null else state.lastConfirmedRoadName
-          val activeWay = match.primary?.way ?: offRoad.selectedCandidate?.candidate?.way
-          val source =
-            when {
-              activeWay?.source == GraphDataSource.TILES -> "tiles"
-              activeWay?.source == GraphDataSource.MAP -> "map"
-              activeWay?.source == GraphDataSource.OVERPASS -> "overpass"
-              snap.mapFallbackUsed -> "map"
-              snap.tileEdgeCount > 0 && snap.overpassEdgeCount > 0 -> "merged"
-              snap.tileEdgeCount > 0 -> "tiles"
-              snap.overpassEdgeCount > 0 -> "overpass"
-              confirmedName != null -> "cached"
-              else -> "none"
-            }
-          val preservedCorridor =
-            if (output.showLadderLoadingSkeleton) emptyList()
-            else detailed?.corridorWorldPoints?.takeIf { it.size >= 2 } ?: state.corridorWorldPoints
-          state.copy(
-            matchResult = match,
-            offRoadState = offRoad,
-            features = features,
-            timelineEntries = shownTimeline,
-            sideOrdinals = sideOrdinals,
-            roundabout = roundabout,
-            roundaboutPassedExits = roundaboutPassed,
-            passedStreets =
-              if (_uiState.value.settings.showPassedStreets) {
-                passedTracker.update(
-                  odometerMeters,
-                  com.example.ui.components.RoadLadderBuilder.buildLadder(
-                    features = features,
-                    timelineEntries = shownTimeline,
-                    selectedFeatureIndex = 1,
-                    ladderOrder = com.example.data.model.LadderOrder.NEAREST_AT_TOP,
-                  ).rows,
-                )
-              } else {
-                emptyList()
-              },
-            countAnchorLabel = countAnchorLabel,
-            corridorWorldPoints = preservedCorridor,
-            loadedCorridorMeters = detailed?.loadedCorridorMeters ?: 0.0,
-            highwayInfo =
-              if (HighwayInfoCalculator.isHighway(match.primary?.way?.tags?.highway, snapshot.speedMps)) {
-                HighwayInfoCalculator.compute(preservedCorridor, snap.pois + highwayPois, features).takeUnless { it.isEmpty }
-              } else {
-                null
-              },
-            hiddenMinorCount = detailed?.hiddenMinorCount ?: 0,
-            landmarksAhead = output.reconciledLandmarks ?: detailed?.landmarksAhead ?: emptyList(),
-            tracedPathSegments = detailed?.tracedPathSegments ?: emptyList(),
-            hasConfirmedEmptyAhead = output.hasConfirmedEmptyAhead,
-            horizonStoppedAtUnloadedBorder = detailed?.horizonStoppedAtUnloadedBorder ?: false,
-            nearbyUnreachableLinks = detailed?.nearbyUnreachableLinks ?: emptyList(),
-            bandDiagnostics = detailed?.bandDiagnostics ?: emptyList(),
-            bandCounts = detailed?.bandCounts ?: BandRelationCounts(),
-            isReducedHorizon = detailed?.isReducedHorizon ?: (snap.graph.ways.size > 8_000),
-            isPartialBudgetResult = detailed?.isPartialBudgetResult ?: false,
-            unsnappedCorridorEndpoints = output.unsnappedCorridorEndpoints,
-            unsnappedCorridorSamples = output.unsnappedCorridorSamples,
-            analysisHealth = output.analysisHealth,
-            unnamedLabelAudits = detailed?.unnamedLabelAudits ?: emptyList(),
-            isLadderUpdatingState = output.isLadderUpdatingState,
-            showLadderLoadingSkeleton = output.showLadderLoadingSkeleton,
-            activeFoundRoad = if (state.activeFoundRoad != null) refreshedFound else null,
-            selectedFeatureIndex = keptIndex,
-            lastConfirmedRoadName = confirmedName,
-            roadNameSource = source,
-            tileFallbackRoad = if (match.primary != null) null else state.tileFallbackRoad,
-            isDividedRoad = dividedRoad?.isDivided == true,
-            dividedRoadSeparationMeters = dividedRoad?.separationMeters,
-            dividedRoadSideOffsetMeters = dividedRoad?.partnerSideOffsetMeters,
-            dividedRoadRuleId = dividedRoad?.ruleId,
-            dividedRoadConfidence = dividedRoad?.confidence ?: 0.0,
-          )
-        }
-        maybeLoadHighwayPois(match.primary?.way?.tags?.highway, snapshot.speedMps, _uiState.value.corridorWorldPoints)
-        refreshPipelineDiagnostics(snap)
-        rebuildDebugEdges(snap)
-        scheduleLazyCensus(snap)
-
-        if (_uiState.value.settings.arabicTtsEnabled && features.isNotEmpty()) {
-          // Bumps are only worth speaking when close; farther ones wait for the 150 m mark.
-          val bump = features.firstOrNull { it.type == FeatureType.SPEED_BUMP && it.distanceMeters <= 150.0 }
-          val first = features.firstOrNull { it.type != FeatureType.SPEED_BUMP }
-          if (bump != null) {
-            val n = 1 + bump.hiddenSubFeatures.size
-            val what = when (n) { 1 -> "مطب"; 2 -> "مطبان"; else -> "$n مطبات" }
-            ttsAnnouncer.speakIfNew("BUMP_${bump.anchorNodeId}", "$what بعد ${bump.distanceMeters.toInt()} متر")
-          } else if (first != null) {
-            ttsAnnouncer.speakIfNew("${first.effectiveDisplayType()}_${first.anchorNodeId}", arabicFeatureAnnouncement(first))
-          }
-        }
-        if (detailed?.horizonStoppedAtUnloadedBorder == true && detailed.loadingAheadTileKeys.isNotEmpty()) {
-          // Reached an unloaded tile border: request the next tiles immediately.
-          enqueueMissingAheadTiles(detailed.loadingAheadTileKeys.toSet(), snapshot, mode, force = true)
-        } else if (detailed != null) {
-          // Continuous prefetch along the traced path up to ~3 km ahead.
-          val required = minOf(_uiState.value.lookaheadMeters, AppConfig.AHEAD_PREFETCH_MAX_M)
-          if (detailed.loadedCorridorMeters + 50.0 < required && detailed.corridorWorldPoints.size >= 2) {
-            val keys =
-              AheadTilePrefetchPlanner.keysAhead(
-                corridor = detailed.corridorWorldPoints,
-                loadedMeters = detailed.loadedCorridorMeters,
-                requiredMeters = required,
-              )
-            enqueueMissingAheadTiles(keys, snapshot, mode)
-          }
-        }
-        if (detailed?.isPartialBudgetResult == true && budgetMs <= 160L && isActive) {
-          delay(25L)
-          val self = coroutineContext[Job]
-          // Skip if a newer analysis started while this hop was queued: the rerun would publish an old fix.
-          postToPipeline { if (analyzeJob === self) runAnalysis(snap, snapshot, mode, budgetMs = 600L) }
-        }
-      }
-    // runAnalysis is called from several dispatchers: swap under a lock so no job escapes cancellation.
-    synchronized(analyzeLock) {
-      analyzeJob?.cancel()
-      analyzeJob = job
-    }
-    job.start()
-  }
-
-  /** Highway card POIs: only while on a highway, one fetch at a time, only when the touched cells change. */
-  private fun maybeLoadHighwayPois(wayHighway: String?, speedMps: Double, corridor: List<GeoPoint>) {
-    if (!HighwayInfoCalculator.isHighway(wayHighway, speedMps) || corridor.size < 2) return
-    val cells = com.example.data.remote.HighwayPoiSource.cellsOf(corridor)
-    if (cells == highwayPoiCells || highwayPoiJob?.isActive == true) return
-    highwayPoiCells = cells
-    highwayPoiJob =
-      viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
-        highwayPois = highwayPoiSource.poisAlong(corridor)
-      }
-  }
-
-  private fun enqueueMissingAheadTiles(
-    missingKeys: Set<String>,
-    snapshot: LocationSnapshot,
-    mode: TravelMode,
-    force: Boolean = false,
-  ) {
-    if (missingKeys.isEmpty()) return
-    val now = System.currentTimeMillis()
-    if (!force && missingKeys == lastAheadPrefetchKeys && (now - lastAheadPrefetchAtMs) < 5_000L) return
-    // Only skip while a job for the same keys is already running; new border keys start right away.
-    if (aheadPrefetchJob?.isActive == true && lastAheadPrefetchKeys.containsAll(missingKeys)) return
-    lastAheadPrefetchKeys = missingKeys
-    lastAheadPrefetchAtMs = now
-    aheadPrefetchJob =
-      viewModelScope.launch(Dispatchers.Default + backgroundErrorHandler) {
-        val uncached =
-          missingKeys.filterNot { key ->
-            roadGraphRepository.isTileFreshInMemory(key, AppConfig.DATA_UPDATING_STALE_AGE_MS, now)
-          }.toSet()
-        if (uncached.isEmpty()) return@launch
-        _uiState.update { it.copy(isLoadingAhead = true) }
-        val artifacts =
-          try {
-            tileDataSource.fetchMissingTileKeys(uncached, mode)
-          } finally {
-            _uiState.update { it.copy(isLoadingAhead = false) }
-          }
-        if (artifacts.isNotEmpty()) {
-          val updatedSnap = roadGraphRepository.upsertDecodedArtifacts(artifacts)
-          postToPipeline { runAnalysis(updatedSnap, _uiState.value.location ?: snapshot, _uiState.value.travelMode) }
-          rebuildDebugEdges(updatedSnap)
-        }
-      }
-  }
+  internal fun isNetworkOnline(): Boolean = isNetworkOnlineImpl()
 
   internal fun scheduleLazyCensus(snap: RoadGraphRepository.GraphSnapshot) {
-    if (!DevMode.isOn) return
-    val state = _uiState.value
-    if (!state.isInspectorOpen || state.inspectorDetent != InspectorSheetDetent.FULL) return
-    val loc = state.location ?: return
-    val mode = state.travelMode
-    censusJob?.cancel()
-    censusJob =
-      viewModelScope.launch {
-        val census =
-          withContext(Dispatchers.Default) {
-            AheadGraphAnalyzer.computeFeatureCensus(snap.graph, loc.point, mode, 1500.0)
-          }
-        _uiState.update { it.copy(featureCensus = census) }
-      }
-  }
-
-  private fun rebuildDebugEdges(snap: RoadGraphRepository.GraphSnapshot = roadGraphRepository.currentSnapshot()) {
-    if (!DevMode.isOn || !_uiState.value.settings.showGraphEdges) {
-      if (_uiState.value.debugGraphEdges.isNotEmpty()) {
-        _uiState.update { it.copy(debugGraphEdges = emptyList()) }
-      }
-      return
-    }
-    viewModelScope.launch(Dispatchers.Default) {
-      val center = _uiState.value.location?.point
-      val waysToShow =
-        if (center != null) snap.index.queryWaysAround(center, 1_800.0)
-        else snap.graph.ways.values
-      val edges = ArrayList<DebugGraphEdge>(256)
-      val matchedId = _uiState.value.matchResult.primary?.way?.id
-        ?: _uiState.value.offRoadState.selectedCandidate?.candidate?.way?.id
-
-      var tileCount = 0
-      var ovpCount = 0
-      for (way in waysToShow) {
-        if (way.points.size < 2) continue
-        if (way.id == matchedId) continue
-        when (way.source) {
-          GraphDataSource.OVERPASS -> if (ovpCount < 180) {
-            edges += DebugGraphEdge(way.id, way.points, DebugEdgeCategory.OVERPASS)
-            ovpCount++
-          }
-          else -> if (tileCount < 180) {
-            edges += DebugGraphEdge(way.id, way.points, DebugEdgeCategory.TILE)
-            tileCount++
-          }
-        }
-        if (tileCount >= 180 && ovpCount >= 180) break
-      }
-      if (matchedId != null) {
-        snap.graph.ways[matchedId]?.takeIf { it.points.size >= 2 }?.let { matchedWay ->
-          edges += DebugGraphEdge(matchedWay.id, matchedWay.points, DebugEdgeCategory.MATCHED)
-        }
-      }
-      _uiState.update { it.copy(debugGraphEdges = edges) }
-    }
+    scheduleLazyCensusImpl(snap)
   }
 
   internal fun refreshPipelineDiagnostics(
@@ -2639,7 +1666,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     refreshPipelineDiagnosticsImpl(snap, force)
   }
 
-  private data class AnalysisOutput(
+  internal data class AnalysisOutput(
     val match: MatchResult,
     val offRoad: OffRoadState,
     val features: List<RoadFeature>,
