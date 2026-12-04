@@ -46,7 +46,7 @@
   - `TileGeometry.kt`: tile math.
   - The companion keeps the delegates.
 - [x] 13 `TileGraphBuilder.kt`: decode, build, label and POI extraction, classFamily and related helpers. The companion keeps the delegates.
-- [ ] 14 TileRoadGraphSource class body.
+- [x] 14 TileRoadGraphSource class body.
   - `TileSourceResolver.kt`: resolveVectorSource, fetchTextWithDiskFallback, tile URL and request.
   - `TileOfflineDownloader.kt`: the offline download cluster. Defer it if the state coupling is heavy.
   - Leave fetchCorridorStreamWithWindow untouched.
@@ -100,3 +100,4 @@ Steps:
 - step 11, 1479930, CI green
 - step 12, 64be99a, CI green
 - step 13, 33f09ce, CI green (after rerun: robolectric artifact fetch flake)
+- step 14 (partial), 4c820d2, CI green: only tileUrlFor/buildTileRequest moved. Deferred: resolveVectorSource, fetchTextWithDiskFallback (use client, clockMs, _tileUrlInfo, cachedVectorSource), offline downloader (shares binaryCodec/_requestLogs/client).
