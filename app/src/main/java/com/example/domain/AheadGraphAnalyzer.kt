@@ -818,6 +818,14 @@ object AheadGraphAnalyzer {
         }
       }
 
+      val probeCorridor =
+        BranchProbe.Corridor(
+          order = HashMap<Long, Int>().also { m -> tracedSegments.forEach { sg -> sg.nodeId1?.let { m.putIfAbsent(it, m.size) }; sg.nodeId2?.let { m.putIfAbsent(it, m.size) } } },
+          wayIds = tracedMainWayIds,
+          tags = resolvedMatched.way.tags,
+          oppositeWayIds = dividedPartnerWayIds,
+        )
+
       // Hard boundary check + Rule 1 & 2 (main road & opposite carriageway & duplicates are NEVER listed as branches)
       val boundedGrouped =
         groupedFeatures.mapNotNull { feat ->
@@ -865,7 +873,8 @@ object AheadGraphAnalyzer {
                   GeoMath.haversineMeters(dep, resolvedMatched.snappedPoint) <= 5.0
                 }
               }
-            if (keptBranches.isEmpty() && feat.continuesAsName == null && (
+            val probed = if (mode == TravelMode.DRIVING) BranchProbe.refine(graph, feat, keptBranches, probeCorridor) else feat.copy(branches = keptBranches)
+            if (probed.branches.isEmpty() && feat.continuesAsName == null && (
                 droppedOwnSquareRing ||
                   feat.isInterchangeGroup() ||
                   feat.type in setOf(
@@ -884,7 +893,7 @@ object AheadGraphAnalyzer {
             ) {
               return@mapNotNull null
             }
-            feat.copy(branches = keptBranches)
+            probed
           }
         }
 
