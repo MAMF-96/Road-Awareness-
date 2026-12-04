@@ -41,7 +41,7 @@
 - [x] 11 TileRoadGraphSource.
   - `TileModels.kt`: ZxyTile, OfflineTileResult, ResolvedVectorSource.
   - `TileNameLabelIndex.kt`: NameLabelIndex.
-- [ ] 12 TileRoadGraphSource companion.
+- [x] 12 TileRoadGraphSource companion.
   - `TileStitching.kt`: stitching and merge functions.
   - `TileGeometry.kt`: tile math.
   - The companion keeps the delegates.
@@ -98,3 +98,4 @@ Steps:
 - step 9, 27dc26f, CI green
 - step 10, a587a89, CI green (stateless grid helpers moved to OverpassCellGrid.kt; stateful HTTP/endpoint cluster left in place)
 - step 11, 1479930, CI green
+- step 12, 64be99a, CI green
