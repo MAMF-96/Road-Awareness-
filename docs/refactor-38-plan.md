@@ -83,7 +83,7 @@ Steps:
 - [x] 25f `AnalyzerInterchanges.kt`: interchange grouping and logical ramps.
 - [x] 25g `AnalyzerComposite.kt`: composite cache, keys and hashes, applyCompositeGrouping. Risk: high.
 - [x] 25h `AnalyzerJunctions.kt` and `AnalyzerCensus.kt`. Split into two sessions if >1500 lines.
-- [ ] 25i `AnalyzerAheadSupport.kt`: the helpers around analyzeAheadDetailed. Do not split its body.
+- [x] 25i `AnalyzerAheadSupport.kt`: the helpers around analyzeAheadDetailed. Do not split its body.
 
 ## Progress log
 (Append one line per step: step, commit SHA, CI result.)
@@ -119,3 +119,4 @@ Steps:
 - step 25f, abfa7ff, CI green (AnalyzerInterchanges; also verified 25e)
 - step 25g, cb4c2d6, CI green (AnalyzerComposite; verbatim move, lock + both caches single instances, clearCompositeCache untouched in AheadGraphAnalyzer)
 - step 25h, c44c5f6, CI green (AnalyzerJunctions + AnalyzerCensus)
+- step 25i, 5f307dc, CI green (AnalyzerAheadSupport; analyzeAheadDetailed body untouched; AheadGraphAnalyzer now 1293 lines)
