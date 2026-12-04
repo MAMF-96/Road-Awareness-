@@ -37,7 +37,18 @@ internal object BranchProbe {
   private const val EDGE_MARGIN_M = 20.0
 
   /** Outcome plus the graph that produced it: an inconclusive entry is only reused for that same graph instance. */
-  private class Entry(val outcome: Outcome, val graph: WeakReference<RoadGraph>)
+  private class Entry(val outcome: Outcome, val graph: WeakReference<RoadGraph>, val sig: Sig)
+
+  /**
+   * Topology the verdict was derived from. Synthetic graphs (and OSM edits) reuse way/node ids with different topology, so a
+   * conclusive verdict is reused only while the new graph agrees: every way seen is prefix-compatible (a truncated way is fine,
+   * a way leading elsewhere is not) and no settled node gained a way. Truncation only removes things, so it still matches.
+   */
+  private class Sig(val ways: HashMap<Long, List<Long>> = HashMap(), val adj: HashMap<Long, Set<Long>> = HashMap()) {
+    fun matches(g: RoadGraph) =
+      ways.all { (id, ids) -> g.ways[id]?.nodeIds?.let { cur -> val n = minOf(cur.size, ids.size); cur.subList(0, n) == ids.subList(0, n) } ?: true } &&
+        adj.all { (id, stored) -> g.nodeToWays[id]?.all { it in stored } ?: true }
+  }
 
   // Process-lifetime LRU keyed by stable OSM ids, so the verdict survives graph/chunk reloads (same branch must not flip type).
   private val cache =
@@ -87,15 +98,17 @@ internal object BranchProbe {
   fun probe(graph: RoadGraph, c: Corridor, entryNode: Long, branchWay: OsmWay, forward: Boolean): Outcome =
     Key(branchWay.id, entryNode, forward).let { k ->
       val hit = synchronized(cache) { cache[k] }
-      if (hit != null && (conclusive(hit.outcome) || hit.graph.get() === graph)) return hit.outcome
-      val o = search(graph, c, entryNode, branchWay, forward)
+      if (hit != null && if (conclusive(hit.outcome)) hit.sig.matches(graph) else hit.graph.get() === graph) return hit.outcome
+      val sig = Sig()
+      val o = search(graph, c, entryNode, branchWay, forward, sig)
       // A conclusive verdict is never overwritten by an inconclusive one (truncated graph / budget).
-      synchronized(cache) { if (cache[k]?.outcome?.let(::conclusive) != true) cache[k] = Entry(o, WeakReference(graph)) }
+      synchronized(cache) { if (cache[k]?.outcome?.let(::conclusive) != true) cache[k] = Entry(o, WeakReference(graph), sig) }
       o
     }
 
-  private fun search(graph: RoadGraph, c: Corridor, entry: Long, bw: OsmWay, forward: Boolean): Outcome {
+  private fun search(graph: RoadGraph, c: Corridor, entry: Long, bw: OsmWay, forward: Boolean, sig: Sig): Outcome {
     searchesRun++
+    sig.ways[bw.id] = bw.nodeIds
     val i = bw.nodeIds.indexOf(entry)
     val j = if (forward) i + 1 else i - 1
     if (i < 0 || j !in bw.nodeIds.indices || !legal(bw, forward)) return Outcome.ILLEGAL
@@ -118,6 +131,7 @@ internal object BranchProbe {
       val (u, d) = pq.poll()!!
       if (d > (dist[u] ?: d) || !settled.add(u)) continue
       if (settled.size > MAX_NODES) { capped = true; break }
+      sig.adj[u] = graph.nodeToWays[u].orEmpty().toSet()
       val uo = c.order[u]
       if (uo != null) {
         // Touching the road ahead: only a slow/service/parallel path counts as a rejoin; upstream or other loops are ignored.
@@ -125,6 +139,7 @@ internal object BranchProbe {
         continue
       }
       val ways = graph.nodeToWays[u].orEmpty().mapNotNull { graph.ways[it] }
+      ways.forEach { sig.ways[it.id] = it.nodeIds }
       if (ways.any { isOpposite(it, c) }) { lastNodesVisited = settled.size; return Outcome.RETURNS_OPPOSITE }
       val up = graph.nodes[u]?.point
       if (up != null && GeoMath.haversineMeters(entryPt, up) >= EXIT_AWAY_METERS &&
