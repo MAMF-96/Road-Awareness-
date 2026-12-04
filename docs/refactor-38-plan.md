@@ -17,7 +17,7 @@
 - Line numbers are approximate: re-grep before cutting.
 
 ## A. UI composables
-- [ ] 1 GraphInspectorSheet.kt: move the helpers out.
+- [x] 1 GraphInspectorSheet.kt: move the helpers out.
   - `InspectorDiagnosticsWidgets.kt`: OrientationDiagnosticsCard, orientationConstantName, InspectorReportFullScreenDialog, DebugOverrideBadge, DebugTouchTelemetryLine, InspectorTapTestSection, InspectorMiniChip.
   - `InspectorTextFormat.kt`: buildSingleStatusSummary, computeDiagnosticReason, formatCacheStatsText, formatAgeShort, extractHost, displayNameOrRef, shortFeatureTypeName, shortDirName, shortStatusWord, expectsMultipleBranches, buildInspectorPlainText.
 - [ ] 2 GraphInspectorBottomSheet body, first half: section extensions in `InspectorSheetSectionsA.kt`. Keep the signature.
@@ -87,3 +87,4 @@ Steps:
 
 ## Progress log
 (Append one line per step: step, commit SHA, CI result.)
+- step 1, ab688bf, CI green
