@@ -138,14 +138,14 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   internal val routingService: RoutingService = ValhallaRoutingService()
   internal val settingsRepo = SettingsRepository(application)
   internal val savedPinRepository = SavedPinRepository(db.savedPinDao())
-  private val locationTracker = LocationTracker(application)
+  internal val locationTracker = LocationTracker(application)
   private val ttsAnnouncer = ArabicTtsAnnouncer(application)
 
   internal val _uiState = MutableStateFlow(RoadHudUiState())
   val uiState: StateFlow<RoadHudUiState> = _uiState.asStateFlow()
 
   @OptIn(ExperimentalCoroutinesApi::class)
-  private val pipelineDispatcher = Dispatchers.Default.limitedParallelism(1)
+  internal val pipelineDispatcher = Dispatchers.Default.limitedParallelism(1)
   private val locationChannel = Channel<Pair<LocationSnapshot, Boolean>>(Channel.CONFLATED)
 
   internal val roadGraphRepository = RoadGraphRepository()
@@ -156,9 +156,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var lastFetchHeading: Double? = null
   private var lastFetchMode: TravelMode? = null
   private var lastSavedLivePoint: GeoPoint? = null
-  @Volatile private var previousMatchedWayId: Long? = null
-  @Volatile private var selectedOffRoadWayId: Long? = null
-  @Volatile private var selectedOffRoadForwardOverride: Boolean? = null
+  @Volatile internal var previousMatchedWayId: Long? = null
+  @Volatile internal var selectedOffRoadWayId: Long? = null
+  @Volatile internal var selectedOffRoadForwardOverride: Boolean? = null
 
   internal val pinDistanceCache = mutableMapOf<Long, MatrixDistanceResult>()
   @Volatile internal var rawSavedPins: List<SavedPin> = emptyList()
@@ -195,17 +195,17 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var diagnosticsJob: Job? = null
   @Volatile private var lastDiagnosticsRefreshMs: Long = 0L
   private var testOverpassJob: Job? = null
-  private var simulateDriveJob: Job? = null
-  private var jitterJob: Job? = null
-  private var mockHeadingSaveJob: Job? = null
-  private var mockSpeedSaveJob: Job? = null
-  private var mockAccuracySaveJob: Job? = null
+  internal var simulateDriveJob: Job? = null
+  internal var jitterJob: Job? = null
+  internal var mockHeadingSaveJob: Job? = null
+  internal var mockSpeedSaveJob: Job? = null
+  internal var mockAccuracySaveJob: Job? = null
   private var initializedFromSettings = false
-  private var userTouchedInspectorOrMock = false
+  internal var userTouchedInspectorOrMock = false
 
   private var loadingOrFailureStartedMs: Long = 0L
   private var offlineStartedMs: Long = 0L
-  @Volatile private var lastConfirmedRoadPoint: GeoPoint? = null
+  @Volatile internal var lastConfirmedRoadPoint: GeoPoint? = null
   private var overpassAutoRetryCount: Int = 0
   private var overpassAutoRetryCellKey: String? = null
   @Volatile private var lastMapFeaturesQueriedCount: Int = 0
@@ -220,9 +220,9 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   @Volatile private var lastAheadPrefetchKeys: Set<String> = emptySet()
   @Volatile private var lastAheadPrefetchAtMs: Long = 0L
 
-  private val trackerLock = Any()
-  private val featureTracker = FeatureTracker()
-  private val wayMatchHysteresis = WayMatchHysteresis(useHmm = true)
+  internal val trackerLock = Any()
+  internal val featureTracker = FeatureTracker()
+  internal val wayMatchHysteresis = WayMatchHysteresis(useHmm = true)
   @Volatile private var latestTrackerStats: String = "kept=0 add=0 drop=0(none) empty=0/2"
   @Volatile private var updatingStartedAtMs: Long = 0L
   @Volatile private var lastActiveMovementAtMs: Long = System.currentTimeMillis()
@@ -568,7 +568,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     scheduleRefreshPipelineDiagnostics()
   }
 
-  private fun postLocationEvent(snapshot: LocationSnapshot, forceFetch: Boolean) {
+  internal fun postLocationEvent(snapshot: LocationSnapshot, forceFetch: Boolean) {
     locationChannel.trySend(snapshot to forceFetch)
   }
 
@@ -854,21 +854,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   fun setMockModeEnabled(enabled: Boolean) {
-    if (!DevMode.isOn) return
-    userTouchedInspectorOrMock = true
-    if (!enabled) {
-      pauseSimulateDrive()
-    }
-    _uiState.update {
-      it.copy(
-        isMockModeActive = enabled,
-        simulationStatusMessage = if (!enabled) null else it.simulationStatusMessage,
-      )
-    }
-    locationTracker.setMockMode(enabled)
-    recordPositionSource(if (enabled) "MOCK_ENABLED" else "LIVE_ENABLED")
-    ensureJitterLoop()
-    viewModelScope.launch { settingsRepo.setMockLocationEnabled(enabled) }
+    setMockModeEnabledImpl(enabled)
   }
 
   fun setDebugStatusFlags(
@@ -1041,257 +1027,39 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   fun onMockHeadingChanged(headingDeg: Double) {
-    if (!DevMode.isOn) return
-    pauseSimulateDrive()
-    userTouchedInspectorOrMock = true
-    val wasMock = _uiState.value.isMockModeActive
-    if (!wasMock) {
-      _uiState.update { it.copy(isMockModeActive = true) }
-      viewModelScope.launch { settingsRepo.setMockLocationEnabled(true) }
-    }
-    locationTracker.updateMockHeading(headingDeg, enforceMock = true)
-    recordPositionSource("MOCK_HEADING")
-    ensureJitterLoop()
-    mockHeadingSaveJob?.cancel()
-    mockHeadingSaveJob = viewModelScope.launch {
-      delay(180L)
-      settingsRepo.setLastMockHeading(headingDeg)
-    }
+    onMockHeadingChangedImpl(headingDeg)
   }
 
   fun snapHeadingToMatchedRoad() {
-    if (!DevMode.isOn) return
-    val primary =
-      _uiState.value.matchResult.primary
-        ?: _uiState.value.offRoadState.selectedCandidate?.candidate
-        ?: return
-    val pts = primary.way.points
-    if (pts.size < 2) return
-    val idx = primary.segmentIndex.coerceIn(0, pts.lastIndex - 1)
-    val rawBearing = GeoMath.bearingDeg(pts[idx], pts[idx + 1])
-    val aligned = if (primary.forwardAlongWay) rawBearing else (rawBearing + 180.0) % 360.0
-    onMockHeadingChanged(aligned)
+    snapHeadingToMatchedRoadImpl()
   }
 
   fun stepMockAlongRoad(deltaMeters: Double) {
-    if (!DevMode.isOn) return
-    pauseSimulateDrive()
-    userTouchedInspectorOrMock = true
-    if (!_uiState.value.isMockModeActive) {
-      setMockModeEnabled(true)
-    }
-    val basePt = locationTracker.getBaseMockPoint() ?: return
-    val baseHdg = locationTracker.getBaseMockHeadingDeg()
-    val mode = _uiState.value.travelMode
-    val matchedPrimary = _uiState.value.matchResult.primary
-    val prefBranch = _uiState.value.selectedSimulationBranchWayId
-    viewModelScope.launch(pipelineDispatcher) {
-      val res =
-        RoadGeometryStepper.stepAlongRoad(
-          graph = roadGraphRepository.currentSnapshot().graph,
-          matched = matchedPrimary,
-          currentPoint = basePt,
-          currentHeadingDeg = baseHdg,
-          deltaMeters = deltaMeters,
-          mode = mode,
-          preferredBranchWayId = prefBranch,
-        )
-      _uiState.update {
-        it.copy(
-          selectedSimulationBranchWayId = if (res.consumedPreferredBranch) null else it.selectedSimulationBranchWayId,
-          simulationStatusMessage = if (res.hitDeadEnd && deltaMeters > 0.0) "Stopped at dead end" else null,
-        )
-      }
-      locationTracker.updateMockLocation(res.point, res.headingDeg)
-      recordPositionSource("MOCK_STEP(${deltaMeters.toInt()}m)")
-      settingsRepo.setLastMockState(res.point.lat, res.point.lon, res.headingDeg)
-    }
+    stepMockAlongRoadImpl(deltaMeters)
   }
 
   fun toggleSimulateDrive() {
-    if (!DevMode.isOn) return
-    if (_uiState.value.isSimulatingDrive) {
-      pauseSimulateDrive()
-      return
-    }
-    userTouchedInspectorOrMock = true
-    if (!_uiState.value.isMockModeActive) {
-      setMockModeEnabled(true)
-    }
-    val initialMockPt = locationTracker.getBaseMockPoint() ?: return
-    jitterJob?.cancel()
-    jitterJob = null
-    _uiState.update {
-      it.copy(
-        isSimulatingDrive = true,
-        simulationStatusMessage = null,
-        displayLocationPoint = initialMockPt,
-        displayHeadingDeg = locationTracker.getBaseMockHeadingDeg(),
-      )
-    }
-    simulateDriveJob?.cancel()
-    simulateDriveJob =
-      viewModelScope.launch(Dispatchers.Default) {
-        while (isActive && _uiState.value.isSimulatingDrive && _uiState.value.isMockModeActive) {
-          val speedKmh = _uiState.value.mockSpeedKmh
-          if (speedKmh <= 0.1) {
-            delay(250L)
-            continue
-          }
-          val speedMps = speedKmh / 3.6
-          val mode = _uiState.value.travelMode
-          val startPt = locationTracker.getBaseMockPoint() ?: break
-          val startHdg = locationTracker.getBaseMockHeadingDeg()
-          val prefWayId = _uiState.value.selectedSimulationBranchWayId
-          val stepRes =
-            RoadGeometryStepper.stepAlongRoad(
-              graph = roadGraphRepository.currentSnapshot().graph,
-              matched = _uiState.value.matchResult.primary,
-              currentPoint = startPt,
-              currentHeadingDeg = startHdg,
-              deltaMeters = speedMps * 1.0,
-              mode = mode,
-              preferredBranchWayId = prefWayId,
-            )
-
-          if (stepRes.hitDeadEnd && stepRes.movedMeters < 0.05) {
-            _uiState.update {
-              it.copy(
-                isSimulatingDrive = false,
-                simulationStatusMessage = "Stopped at dead end",
-                displayLocationPoint = null,
-                displayHeadingDeg = null,
-              )
-            }
-            ensureJitterLoop()
-            break
-          }
-
-          val frames = 20
-          for (frame in 1 until frames) {
-            delay(50L)
-            if (!isActive || !_uiState.value.isSimulatingDrive) break
-            val frac = frame.toDouble() / frames.toDouble()
-            val interpPt = RoadGeometryStepper.interpolatePoint(startPt, stepRes.point, frac)
-            val interpHdg = RoadGeometryStepper.interpolateHeadingDeg(startHdg, stepRes.headingDeg, frac)
-            _uiState.update {
-              it.copy(
-                displayLocationPoint = interpPt,
-                displayHeadingDeg = interpHdg,
-              )
-            }
-          }
-          if (!isActive || !_uiState.value.isSimulatingDrive) break
-          delay(50L)
-
-          _uiState.update {
-            it.copy(
-              displayLocationPoint = null,
-              displayHeadingDeg = null,
-              selectedSimulationBranchWayId =
-                if (stepRes.consumedPreferredBranch) null else it.selectedSimulationBranchWayId,
-              simulationStatusMessage = if (stepRes.hitDeadEnd) "Stopped at dead end" else null,
-            )
-          }
-          locationTracker.updateMockLocation(stepRes.point, stepRes.headingDeg)
-          recordPositionSource("MOCK_SIM")
-          viewModelScope.launch {
-            settingsRepo.setLastMockState(stepRes.point.lat, stepRes.point.lon, stepRes.headingDeg)
-          }
-          if (stepRes.hitDeadEnd) {
-            _uiState.update { it.copy(isSimulatingDrive = false) }
-            ensureJitterLoop()
-            break
-          }
-        }
-      }
+    toggleSimulateDriveImpl()
   }
 
   fun pauseSimulateDrive(reason: String? = null) {
-    val wasSimulating = _uiState.value.isSimulatingDrive || simulateDriveJob?.isActive == true
-    val midPt = _uiState.value.displayLocationPoint
-    val midHdg = _uiState.value.displayHeadingDeg
-    simulateDriveJob?.cancel()
-    simulateDriveJob = null
-    if (wasSimulating) {
-      _uiState.update {
-        it.copy(
-          isSimulatingDrive = false,
-          displayLocationPoint = null,
-          displayHeadingDeg = null,
-          simulationStatusMessage = reason ?: it.simulationStatusMessage,
-        )
-      }
-      if (midPt != null && _uiState.value.isMockModeActive) {
-        val hdg = midHdg ?: locationTracker.getBaseMockHeadingDeg()
-        locationTracker.updateMockLocation(midPt, hdg)
-        viewModelScope.launch { settingsRepo.setLastMockState(midPt.lat, midPt.lon, hdg) }
-      }
-      ensureJitterLoop()
-    }
+    pauseSimulateDriveImpl(reason)
   }
 
   fun setMockSpeedKmh(speedKmh: Double) {
-    if (!DevMode.isOn) return
-    val clamped = speedKmh.coerceIn(0.0, 120.0)
-    userTouchedInspectorOrMock = true
-    _uiState.update { it.copy(mockSpeedKmh = clamped) }
-    locationTracker.setMockSpeedKmh(clamped)
-    mockSpeedSaveJob?.cancel()
-    mockSpeedSaveJob = viewModelScope.launch {
-      delay(180L)
-      settingsRepo.setMockSpeedKmh(clamped)
-    }
+    setMockSpeedKmhImpl(speedKmh)
   }
 
   fun setMockAccuracyMeters(accuracyMeters: Float) {
-    if (!DevMode.isOn) return
-    val clamped = accuracyMeters.coerceIn(3.0f, 50.0f)
-    userTouchedInspectorOrMock = true
-    _uiState.update { it.copy(mockAccuracyMeters = clamped) }
-    locationTracker.setMockAccuracyMeters(clamped)
-    mockAccuracySaveJob?.cancel()
-    mockAccuracySaveJob = viewModelScope.launch {
-      delay(180L)
-      settingsRepo.setMockAccuracyMeters(clamped)
-    }
+    setMockAccuracyMetersImpl(accuracyMeters)
   }
 
   fun setMockJitterEnabled(enabled: Boolean) {
-    if (!DevMode.isOn) return
-    userTouchedInspectorOrMock = true
-    _uiState.update { it.copy(mockJitterEnabled = enabled) }
-    locationTracker.setMockJitterEnabled(enabled)
-    recordPositionSource(if (enabled) "MOCK_JITTER_ON" else "MOCK_JITTER_OFF")
-    ensureJitterLoop()
-    viewModelScope.launch { settingsRepo.setMockJitterEnabled(enabled) }
-  }
-
-  private fun ensureJitterLoop() {
-    jitterJob?.cancel()
-    jitterJob = null
-    if (!DevMode.isOn) return
-    val st = _uiState.value
-    if (st.isMockModeActive && st.mockJitterEnabled && !st.isSimulatingDrive) {
-      jitterJob =
-        viewModelScope.launch {
-          while (isActive) {
-            delay(1_000L)
-            val cur = _uiState.value
-            if (!cur.isMockModeActive || !cur.mockJitterEnabled || cur.isSimulatingDrive) break
-            locationTracker.refreshJitterSnapshot()
-            recordPositionSource("MOCK_JITTER")
-          }
-        }
-    }
+    setMockJitterEnabledImpl(enabled)
   }
 
   fun selectSimulationBranch(wayId: Long) {
-    if (!DevMode.isOn || !_uiState.value.isMockModeActive) return
-    _uiState.update { state ->
-      val next = if (state.selectedSimulationBranchWayId == wayId) null else wayId
-      state.copy(selectedSimulationBranchWayId = next)
-    }
+    selectSimulationBranchImpl(wayId)
   }
 
   fun saveTestSpot(
@@ -1300,119 +1068,23 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     headingDeg: Double? = null,
     mode: TravelMode? = null,
   ) {
-    if (!DevMode.isOn) return
-    val pt = point ?: locationTracker.getBaseMockPoint() ?: return
-    val hdg = ((headingDeg ?: locationTracker.getBaseMockHeadingDeg()) % 360.0 + 360.0) % 360.0
-    val travelMode = mode ?: _uiState.value.travelMode
-    val cleanName =
-      name.trim().ifEmpty {
-        String.format(Locale.US, "Spot %.4f, %.4f", pt.lat, pt.lon)
-      }
-    val newSpot =
-      TestSpot(
-        id = "spot_${System.currentTimeMillis()}_${_uiState.value.savedTestSpots.size}",
-        name = cleanName,
-        lat = pt.lat,
-        lon = pt.lon,
-        headingDeg = hdg,
-        travelMode = travelMode,
-        createdAtMs = System.currentTimeMillis(),
-      )
-    val updated = (listOf(newSpot) + _uiState.value.savedTestSpots).take(30)
-    _uiState.update { it.copy(savedTestSpots = updated) }
-    viewModelScope.launch { settingsRepo.setSavedTestSpots(updated) }
+    saveTestSpotImpl(name, point, headingDeg, mode)
   }
 
   fun saveCensusEntryAsSpot(entry: FeatureCensusEntry, customName: String? = null) {
-    if (!DevMode.isOn) return
-    val label =
-      customName?.trim()?.takeIf { it.isNotEmpty() }
-        ?: "${entry.type.name.replace('_', ' ').lowercase(Locale.US)} (${entry.nearestDistanceMeters.toInt()}m)"
-    saveTestSpot(
-      name = label,
-      point = entry.jumpPoint,
-      headingDeg = entry.jumpHeadingDeg,
-      mode = _uiState.value.travelMode,
-    )
+    saveCensusEntryAsSpotImpl(entry, customName)
   }
 
   fun loadTestSpot(spot: TestSpot) {
-    if (!DevMode.isOn) return
-    pauseSimulateDrive()
-    userTouchedInspectorOrMock = true
-    selectedOffRoadWayId = null
-    selectedOffRoadForwardOverride = null
-    if (!_uiState.value.isMockModeActive) {
-      _uiState.update { it.copy(isMockModeActive = true) }
-      locationTracker.setMockMode(true)
-      viewModelScope.launch { settingsRepo.setMockLocationEnabled(true) }
-    }
-    if (_uiState.value.travelMode != spot.travelMode) {
-      _uiState.update { it.copy(travelMode = spot.travelMode, selectedFeatureIndex = 1) }
-      viewModelScope.launch { settingsRepo.setTravelMode(spot.travelMode) }
-    }
-    val pt = GeoPoint(spot.lat, spot.lon)
-    val heading = ((spot.headingDeg % 360.0) + 360.0) % 360.0
-    synchronized(trackerLock) {
-      featureTracker.reset()
-      wayMatchHysteresis.reset()
-    }
-    previousMatchedWayId = null
-    lastConfirmedRoadPoint = null
-    synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.clear() }
-    locationTracker.updateMockLocation(pt, heading)
-    recordPositionSource("MOCK_SPOT(${spot.name.take(12)})")
-    viewModelScope.launch { settingsRepo.setLastMockState(spot.lat, spot.lon, heading) }
-    _uiState.update {
-      it.copy(
-        isFollowingUser = true,
-        recenterSignal = it.recenterSignal + 1,
-        simulationStatusMessage = null,
-        lastConfirmedRoadName = null,
-        tileFallbackRoad = null,
-        roadNameSource = "none",
-        hasConfirmedEmptyAhead = false,
-      )
-    }
-    val snapshot =
-      LocationSnapshot(
-        point = pt,
-        headingDeg = heading,
-        speedMps = _uiState.value.mockSpeedKmh / 3.6,
-        accuracyMeters = _uiState.value.mockAccuracyMeters,
-        isMock = true,
-        timestampMs = System.currentTimeMillis(),
-        hasReliableHeading = true,
-      )
-    postLocationEvent(snapshot, forceFetch = true)
+    loadTestSpotImpl(spot)
   }
 
   fun deleteTestSpot(spotId: String) {
-    if (!DevMode.isOn) return
-    val updated = _uiState.value.savedTestSpots.filterNot { it.id == spotId }
-    _uiState.update { it.copy(savedTestSpots = updated) }
-    viewModelScope.launch { settingsRepo.setSavedTestSpots(updated) }
+    deleteTestSpotImpl(spotId)
   }
 
   fun restoreDefaultTestSpots() {
-    if (!DevMode.isOn) return
-    val seeds =
-      AppConfig.WORLDWIDE_SEED_TEST_SPOTS.map {
-        TestSpot(
-          id = it.id,
-          name = it.name,
-          lat = it.lat,
-          lon = it.lon,
-          headingDeg = it.headingDeg,
-          travelMode = TravelMode.DRIVING,
-          createdAtMs = 0L,
-        )
-      }
-    val existing = _uiState.value.savedTestSpots
-    val existingIds = existing.mapTo(HashSet()) { it.id }
-    val restored = existing + seeds.filter { it.id !in existingIds }
-    _uiState.update { it.copy(savedTestSpots = restored) }
-    viewModelScope.launch { settingsRepo.setSavedTestSpots(restored) }
+    restoreDefaultTestSpotsImpl()
   }
 
   fun setDeveloperOrientation(orientation: DeveloperOrientation) {
@@ -1426,7 +1098,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     viewModelScope.launch { settingsRepo.setLandscapePanelSide(side) }
   }
 
-  private fun recordPositionSource(source: String) {
+  internal fun recordPositionSource(source: String) {
     if (!(DevMode.isOn && _uiState.value.isInspectorOpen)) return
     val timeStr = synchronized(positionSourceFmt) { positionSourceFmt.format(Date()) }
     val entry = "$timeStr $source"
