@@ -33,7 +33,7 @@
 - [x] 8 RoadAwarenessScreenContent: move overlay and panel blocks to `ScreenOverlays.kt` as BoxScope extensions. Keep z-order. Split into 8a and 8b if too big.
 
 ## B. Data sources
-- [ ] 9 OverpassMapDataSource.
+- [x] 9 OverpassMapDataSource.
   - `OverpassModels.kt`: GridCellId, GeoBbox.
   - `OverpassParsing.kt`: internal object with parseOverpassJson, extractAllowedTags, quantizedCoordKey, mergeGraphs, buildBboxQuery, buildCellKey, halveBboxMin200m.
   - The companion keeps the delegates.
@@ -95,3 +95,4 @@ Steps:
 - step 8, a0cb8ab, CI green (partial: only trip/area overlays moved)
 - steps 2 and 3 deferred: GraphInspectorBottomSheet body is ~2200 lines sharing many locals and 40+ callbacks; needs a dedicated session.
 - step 8 remainder deferred: landscape/portrait panel blocks share mutable layout state (stripBottomPx etc.).
+- step 9, 27dc26f, CI green
