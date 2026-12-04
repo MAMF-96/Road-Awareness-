@@ -60,7 +60,7 @@
 
 ## D. RoadAwarenessViewModel
 Method: clusters become `internal fun RoadAwarenessViewModel.xxx()` extensions in new files. The public VM methods stay as one-line delegates. State fields, Jobs and init order stay in the VM.
-- [ ] 18 `RoadHudUiState.kt`: InspectorSheetDetent, RoadHudUiState and the other top-level types.
+- [x] 18 `RoadHudUiState.kt`: InspectorSheetDetent, RoadHudUiState and the other top-level types.
 - [ ] 19 `VmAreaAnalysis.kt` (area functions) and `VmTripHistory.kt`.
 - [ ] 20 `VmSearch.kt` (search) and `VmPins.kt` (pins).
 - [ ] 21 `VmMockDrive.kt` (mock and simulate) and `VmTestSpots.kt`.
@@ -104,3 +104,4 @@ Steps:
 - step 15, 2e29432, CI green
 - step 16, ab78ab1, CI green (HudSyncCache and shared IMG/LYR/SRC consts made internal)
 - step 17, f7dd035, CI green (HudSyncCache + hudSyncCaches map moved unchanged)
+- step 18, 8e0e866, CI green

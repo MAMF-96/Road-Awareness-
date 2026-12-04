@@ -121,7 +121,7 @@ private const val LOCAL_SEARCH_TIMEOUT_MS = 5_000L
 
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
-  private val overpassDataSource = OverpassMapDataSource(db.corridorCacheDao())
+  internal val overpassDataSource = OverpassMapDataSource(db.corridorCacheDao())
   private val highwayPoiSource = com.example.data.remote.HighwayPoiSource(db.corridorCacheDao())
   @Volatile private var highwayPois: List<com.example.data.model.PoiItem> = emptyList()
   @Volatile private var highwayPoiCells: List<Pair<Int, Int>> = emptyList()
@@ -129,19 +129,19 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   // One TileRoadGraphSource per process (shared with offline-area downloads, so one codec owns the tile dirs).
   private val offlineRegions = com.example.data.offline.OfflineRegionManager.getInstance(application)
   private val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
-  private val searchService: SearchService = NominatimSearchService()
+  internal val searchService: SearchService = NominatimSearchService()
   private val offlineNameSearch by lazy {
     com.example.data.offline.search.OfflineNameSearch(
       com.example.data.offline.search.OfflineSearchDatabase.getInstance(application).dao()
     )
   }
   private val routingService: RoutingService = ValhallaRoutingService()
-  private val settingsRepo = SettingsRepository(application)
+  internal val settingsRepo = SettingsRepository(application)
   private val savedPinRepository = SavedPinRepository(db.savedPinDao())
   private val locationTracker = LocationTracker(application)
   private val ttsAnnouncer = ArabicTtsAnnouncer(application)
 
-  private val _uiState = MutableStateFlow(RoadHudUiState())
+  internal val _uiState = MutableStateFlow(RoadHudUiState())
   val uiState: StateFlow<RoadHudUiState> = _uiState.asStateFlow()
 
   @OptIn(ExperimentalCoroutinesApi::class)
@@ -300,20 +300,20 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     _uiState.update { it.copy(countAnchorLabel = null, sideOrdinals = ordinals) }
   }
 
-  private val tripHistoryStore =
+  internal val tripHistoryStore =
     com.example.data.local.TripHistoryStore(
       java.io.File(application.filesDir, com.example.data.local.TripHistoryStore.FILE_NAME),
     )
 
-  private val tripRecorder = com.example.domain.TripRecorder()
-  private val tripCheckpointMs = 60_000L
+  internal val tripRecorder = com.example.domain.TripRecorder()
+  internal val tripCheckpointMs = 60_000L
 
   /** One file, one writer: serial so a checkpoint never lands after a clear/delete. */
-  private val tripIo = Dispatchers.IO.limitedParallelism(1)
-  @Volatile private var lastTripCheckpointMs = 0L
+  internal val tripIo = Dispatchers.IO.limitedParallelism(1)
+  @Volatile internal var lastTripCheckpointMs = 0L
   /** Bumped by clear / delete / recording off: a save queued before that must not bring a trail back. */
-  @Volatile private var tripGen = 0
-  private var followBeforeTripView = true
+  @Volatile internal var tripGen = 0
+  internal var followBeforeTripView = true
 
   // Learned U-turns: detected from the live fixes (independent of trip history), stored on this device only.
   private val learnedUTurnStore =
@@ -620,7 +620,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       )
   }
 
-  private fun syncTrackingForegroundService() {
+  internal fun syncTrackingForegroundService() {
     val st = _uiState.value
     TrackingForegroundService.sync(
       context = getApplication(),
@@ -1567,165 +1567,57 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   fun setTripHistoryEnabled(enabled: Boolean) {
-    _uiState.update { it.copy(settings = it.settings.copy(tripHistoryEnabled = enabled)) }
-    viewModelScope.launch { settingsRepo.setTripHistoryEnabled(enabled) }
-    // Stop means stop: the part already checkpointed stays in the list, the rest is not kept.
-    if (!enabled) {
-      tripGen++
-      tripRecorder.discard()
-    }
+    setTripHistoryEnabledImpl(enabled)
   }
 
   fun clearTripHistory() {
-    tripGen++
-    tripRecorder.discard()
-    closeTripView(backToList = false)
-    _uiState.update { it.copy(trips = emptyList()) }
-    viewModelScope.launch(tripIo) { tripHistoryStore.clear() }
+    clearTripHistoryImpl()
   }
 
   fun deleteTrip(id: Long) {
-    tripGen++
-    if (tripRecorder.liveTripId == id) tripRecorder.discard()
-    if (_uiState.value.viewedTrip?.id == id) closeTripView(backToList = true)
-    _uiState.update { st -> st.copy(trips = st.trips.filter { it.id != id }) }
-    viewModelScope.launch(tripIo) {
-      val updated = tripHistoryStore.delete(id)
-      _uiState.update { it.copy(trips = updated) }
-    }
+    deleteTripImpl(id)
   }
 
   fun openTripHistory(open: Boolean) {
-    _uiState.update {
-      it.copy(isTripHistoryOpen = open, isSettingsOpen = if (open) false else it.isSettingsOpen)
-    }
+    openTripHistoryImpl(open)
   }
 
   /** Shows one trip on the map: pauses follow mode and fits the camera to the trail. */
   fun viewTrip(trip: com.example.data.local.TripRecord) {
-    val st = _uiState.value
-    if (st.viewedTrip == null) followBeforeTripView = st.isFollowingUser
-    _uiState.update {
-      it.copy(
-        viewedTrip = trip,
-        isTripHistoryOpen = false,
-        isFollowingUser = false,
-        isOverviewMode = false,
-        tripFocusSignal = it.tripFocusSignal + 1,
-      )
-    }
-    syncTrackingForegroundService()
+    viewTripImpl(trip)
   }
 
   /** Removes the trip from the map; restores follow mode if it was on before. */
   fun closeTripView(backToList: Boolean) {
-    if (_uiState.value.viewedTrip == null) {
-      if (backToList) openTripHistory(true)
-      return
-    }
-    _uiState.update { it.copy(viewedTrip = null, isTripHistoryOpen = backToList) }
-    if (followBeforeTripView) recenter()
+    closeTripViewImpl(backToList)
   }
 
-  private var areaJob: Job? = null
-  private var areaSearchJob: Job? = null
-  private var areaRunId = 0
-  private var followBeforeArea = true
-
-  private fun updateArea(f: AreaExitsUiState.() -> AreaExitsUiState) {
-    _uiState.update { st -> st.areaExits?.let { st.copy(areaExits = it.f()) } ?: st }
-  }
+  internal var areaJob: Job? = null
+  internal var areaSearchJob: Job? = null
+  internal var areaRunId = 0
+  internal var followBeforeArea = true
 
   /** Area exits around [center] (long-press) or the current location when null. */
   fun startAreaAnalysis(center: GeoPoint?) {
-    if (_uiState.value.areaExits?.drawPoints != null) return // a long-press must not wipe a drawing
-    val c = center ?: _uiState.value.location?.point ?: return
-    runAreaAnalysis(c, _uiState.value.settings.areaExitsRadiusMeters, null)
-  }
-
-  /** Circle ([polygon] null) or polygon analysis; polygons come from a searched area or the drawn outline. */
-  private fun runAreaAnalysis(center: GeoPoint, radius: Int, polygon: List<List<GeoPoint>>?) {
-    areaJob?.cancel()
-    val run = ++areaRunId
-    val prev = _uiState.value.areaExits
-    if (prev == null) followBeforeArea = _uiState.value.isFollowingUser
-    val shape: com.example.domain.AreaShape = polygon?.let { com.example.domain.PolygonArea(it) } ?: com.example.domain.CircleArea(center, radius.toDouble())
-    val fits = com.example.domain.AreaShapes.fits(shape.bounds)
-    val fresh =
-      AreaExitsUiState(
-        center, radius, polygon,
-        isLoading = fits,
-        error = if (fits) null else AreaExitsError.TOO_BIG,
-      )
-    _uiState.update { it.copy(areaExits = fresh, isFollowingUser = false, isOverviewMode = false) }
-    if (!fits) return
-    areaJob =
-      viewModelScope.launch {
-        val result =
-          try {
-            withContext(Dispatchers.Default) {
-              overpassDataSource.fetchAreaGraph(shape).map { com.example.domain.AreaExitsAnalyzer.analyze(it, shape) }
-            }
-          } catch (ce: kotlinx.coroutines.CancellationException) {
-            throw ce
-          } catch (t: Throwable) {
-            Result.failure(t)
-          }
-        val analysis = result.getOrNull()
-        _uiState.update { st ->
-          val cur = st.areaExits
-          if (cur == null || run != areaRunId) return@update st
-          st.copy(
-            areaExits =
-              when {
-                analysis == null -> cur.copy(isLoading = false, error = AreaExitsError.NO_DATA)
-                analysis.exits.isEmpty() -> cur.copy(isLoading = false, error = AreaExitsError.NO_EXITS, analysis = analysis)
-                else -> cur.copy(isLoading = false, analysis = analysis, spots = analysis.topSpots(null))
-              },
-          )
-        }
-      }
+    startAreaAnalysisImpl(center)
   }
 
   fun setAreaRadius(meters: Int) {
-    val area = _uiState.value.areaExits ?: return
-    _uiState.update { it.copy(settings = it.settings.copy(areaExitsRadiusMeters = meters)) }
-    viewModelScope.launch { settingsRepo.setAreaExitsRadius(meters) }
-    if (meters != area.radiusMeters || area.polygon != null) runAreaAnalysis(area.center, meters, null)
+    setAreaRadiusImpl(meters)
   }
 
   /** Looks the area up by name with the app's search service (results keep their polygon when they are real areas). */
   fun searchAreaPlaces(query: String) {
-    areaSearchJob?.cancel()
-    val area = _uiState.value.areaExits ?: return
-    val q = query.trim()
-    if (q.isEmpty()) {
-      updateArea { copy(searchResults = emptyList(), isSearching = false, searchFailed = false) }
-      return
-    }
-    updateArea { copy(isSearching = true, searchFailed = false) }
-    areaSearchJob =
-      viewModelScope.launch {
-        val r = searchService.searchPlaces(q, area.center, limit = 8)
-        ensureActive() // searchPlaces turns cancellation into a failure result
-        updateArea { copy(isSearching = false, searchFailed = r.isFailure, searchResults = r.getOrNull().orEmpty()) }
-      }
+    searchAreaPlacesImpl(query)
   }
 
   /** Analyzes inside the result's polygon when it is an area, else a circle of the selected radius around its point. */
   fun analyzeAreaPlace(place: SearchPlaceResult) {
-    runAreaAnalysis(place.point, _uiState.value.settings.areaExitsRadiusMeters, place.areaRings.takeIf { it.isNotEmpty() })
+    analyzeAreaPlaceImpl(place)
   }
 
   fun startAreaDraw() {
-    areaJob?.cancel()
-    areaRunId++
-    updateArea {
-      copy(
-        drawPoints = emptyList(), polygon = null, isLoading = false, error = null, analysis = null,
-        spots = emptyList(), selectedExitId = null, selectedSpotRank = null,
-      )
-    }
+    startAreaDrawImpl()
   }
 
   fun addAreaDrawPoint(p: GeoPoint) = updateArea { drawPoints?.let { copy(drawPoints = it + p) } ?: this }
@@ -1735,69 +1627,21 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   fun clearAreaDraw() = updateArea { drawPoints?.let { copy(drawPoints = emptyList()) } ?: this }
 
   fun analyzeAreaDraw() {
-    val pts = _uiState.value.areaExits?.drawPoints?.takeIf { it.size >= 3 } ?: return
-    runAreaAnalysis(com.example.domain.PolygonArea(listOf(pts)).center, _uiState.value.settings.areaExitsRadiusMeters, listOf(pts))
+    analyzeAreaDrawImpl()
   }
 
   /** Tap an exit to rank spots for it; tap it again to go back to the mean over all exits. */
   fun selectAreaExit(id: Int?) {
-    _uiState.update { st ->
-      val a = st.areaExits ?: return@update st
-      val analysis = a.analysis ?: return@update st
-      val sel = if (id == a.selectedExitId) null else id
-      st.copy(areaExits = a.copy(selectedExitId = sel, selectedSpotRank = null, spots = analysis.topSpots(sel)))
-    }
+    selectAreaExitImpl(id)
   }
 
   fun selectAreaSpot(rank: Int?) {
-    _uiState.update { st -> st.areaExits?.let { st.copy(areaExits = it.copy(selectedSpotRank = rank)) } ?: st }
+    selectAreaSpotImpl(rank)
   }
 
   /** Closing also leaves draw mode. */
   fun closeArea() {
-    areaJob?.cancel()
-    areaSearchJob?.cancel()
-    if (_uiState.value.areaExits == null) return
-    _uiState.update { it.copy(areaExits = null) }
-    if (followBeforeArea) recenter()
-  }
-
-  /**
-   * Feeds the trip recorder (only when the user enabled trip history). [matched] gives the snapped
-   * point and street name; null means no road match (raw GPS point, street unchanged).
-   */
-  private fun recordTripSample(
-    snapshot: LocationSnapshot,
-    matched: com.example.data.model.RoadCandidate?,
-    useRawPoint: Boolean = false,
-  ) {
-    if (!_uiState.value.settings.tripHistoryEnabled) return
-    val gen = tripGen
-    val name = matched?.name
-    val ar = name?.arabic
-    val ended =
-      tripRecorder.onSample(
-        nowMs = snapshot.timestampMs,
-        point = if (useRawPoint) snapshot.point else matched?.snappedPoint ?: snapshot.point,
-        speedMps = snapshot.speedMps,
-        nameEn = name?.english ?: name?.localPrimary?.takeIf { it != ar } ?: name?.ref,
-        nameAr = ar,
-      )
-    if (ended != null && !_uiState.value.settings.homeAreaPromptDone) {
-      _uiState.update { it.copy(showHomeAreaPrompt = true) }
-    }
-    val toSave =
-      ended ?: run {
-        if (snapshot.timestampMs - lastTripCheckpointMs < tripCheckpointMs) return@run null
-        tripRecorder.snapshot()
-      }
-    if (toSave == null) return
-    lastTripCheckpointMs = snapshot.timestampMs
-    viewModelScope.launch(tripIo) {
-      if (gen != tripGen) return@launch
-      val updated = tripHistoryStore.upsert(toSave)
-      _uiState.update { it.copy(trips = updated) }
-    }
+    closeAreaImpl()
   }
 
   fun setLadderOrder(order: LadderOrder) {
