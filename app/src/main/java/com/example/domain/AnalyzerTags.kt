@@ -40,7 +40,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
-import com.example.domain.AheadGraphAnalyzer.isSquareOrRoundabout
+import com.example.domain.AnalyzerCurves.isSquareOrRoundabout
 
 internal object AnalyzerTags {
   internal val WALKING_PATH_HIGHWAYS = setOf("footway", "path", "pedestrian", "steps")

@@ -75,7 +75,7 @@ Pattern:
 - `RampLeaf` and `ChainedRamp` stay nested.
 
 Steps:
-- [ ] 25a `AnalyzerTags.kt` (highway sets, name and ref helpers) and `AnalyzerGeometry.kt` (geometry helpers).
+- [x] 25a `AnalyzerTags.kt` (highway sets, name and ref helpers) and `AnalyzerGeometry.kt` (geometry helpers).
 - [ ] 25b `AnalyzerCurves.kt`: curve detection and SQUARE_NAME_HINTS.
 - [ ] 25c `AnalyzerCycles.kt`: cycle and roundabout detection, plus roundaboutCycleCache.
 - [ ] 25d `AnalyzerRamps.kt`: grade-separated crossings, chainedRampSplit, flyoverUTurnChain, isMedianUTurnConnector, isOppositeCarriageway.
@@ -111,3 +111,4 @@ Steps:
 - step 22, 391952f, unit tests hit robolectric fetch flake; code verified green by step 23 CI
 - step 23, 520a912, CI green
 - step 24, 48b282d, CI green (runAnalysis moved verbatim as extension; AnalysisOutput made internal)
+- step 25a, 166edf5, CI green (AnalyzerTags, AnalyzerGeometry; moved via script, private members used across files made internal, delegates kept for non-private funs)
