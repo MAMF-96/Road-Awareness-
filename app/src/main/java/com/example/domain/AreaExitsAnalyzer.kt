@@ -47,7 +47,11 @@ data class AreaExit(
   val uTurnPoint: GeoPoint? = null,
   /** The street beyond this exit dead-ends (tagged turning circle / noexit). */
   val deadEnd: Boolean = false,
+  val kind: ExitKind = ExitKind.EXIT,
 )
+
+/** EXIT = traffic can only leave, ENTRY = only enter (oneway inbound), BOTH = two-way or both carriageways. */
+enum class ExitKind { EXIT, ENTRY, BOTH }
 
 data class AreaSpot(
   val rank: Int,
@@ -81,6 +85,8 @@ data class AreaAnalysis(
   val candidates: List<SpotCandidate>,
   /** Dead-end street pieces inside the area (drawn muted). */
   val deadEnds: List<List<GeoPoint>> = emptyList(),
+  /** Entry-only crossings (inbound oneways, bridge ramps into the area); not targets for parking spots. */
+  val entries: List<AreaExit> = emptyList(),
 ) {
   val center: GeoPoint get() = shape.center
 
@@ -123,21 +129,23 @@ object AreaExitsAnalyzer {
   const val TURN_PENALTY_M = 25.0
   const val TURN_PENALTY_ANGLE_DEG = 60.0
   const val MAX_CANDIDATES = 120
-  const val MAX_EXITS = 12
+  const val MAX_EXITS = 64
+  /** Crossings of one named road closer than this are one exit. */
+  const val MERGE_M = 80.0
   const val UTURN_PENALTY_M = 50.0
   const val UTURN_RADIUS_M = 80.0
   /** A U-turn is announced when it saves at least this much (or the exit is unreachable without one). */
   const val UTURN_SAVING_M = 300.0
   private const val UTURN_GRID_DEG = 0.002
 
-  private val MAIN = setOf("trunk", "primary", "secondary", "tertiary")
+  private val MAIN = setOf("motorway", "trunk", "primary", "secondary", "tertiary")
   private val DRIVABLE =
     setOf(
-      "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service", "living_street",
+      "motorway", "motorway_link", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service", "living_street",
       "trunk_link", "primary_link", "secondary_link", "tertiary_link",
     )
   private val WAIT = setOf("residential", "unclassified", "service", "living_street", "tertiary")
-  private val MAIN_RANK = mapOf("trunk" to 4, "primary" to 3, "secondary" to 2, "tertiary" to 1)
+  private val MAIN_RANK = mapOf("motorway" to 5, "trunk" to 4, "primary" to 3, "secondary" to 2, "tertiary" to 1)
 
   // shortcut: no landuse data, so "compound" = a hard barrier (gate/bollard...) not tagged open; upgrade by fetching landuse=* polygons.
   private val HARD_BARRIERS = setOf("gate", "lift_gate", "swing_gate", "sliding_gate", "bollard", "block", "chain", "jersey_barrier")
@@ -292,9 +300,43 @@ object AreaExitsAnalyzer {
     }
     val mainByKey = mainRoads.associateBy { it.key }
 
-    // Exits: legal arcs leaving the circle, or entering a main road inside it.
-    data class RawExit(val key: String, val tags: OsmTags, val point: GeoPoint, val bearing: Double, val leads: AreaMainRoad?, val arc: Int, val dist: Double)
-    val raw = ArrayList<RawExit>()
+    // Crossings: legal arcs leaving the area (exit) or entering it (entry), plus side streets joining a main road inside a circle.
+    // A bridge/tunnel only counts when it joins the street network inside (a viaduct passing over has no node to turn off at).
+    val wayAtNode = HashMap<Long, MutableList<Int>>()
+    for ((wi, w) in ways.withIndex()) for (id in w.nodeIds.distinct()) wayAtNode.getOrPut(id) { mutableListOf() }.add(wi)
+    fun hasName(t: OsmTags) = t.nameAr != null || t.name != null || t.nameEn != null || t.ref != null
+    // Unnamed ramps/links take the name of the nearest named road reached by walking outward through unnamed ones.
+    fun resolved(wi: Int, outsideNode: Long): OsmTags {
+      if (hasName(ways[wi].tags)) return ways[wi].tags
+      val seen = hashSetOf(wi)
+      var frontier = listOf(outsideNode, ways[wi].nodeIds.first(), ways[wi].nodeIds.last()).distinct()
+      repeat(5) {
+        val next = ArrayList<Long>()
+        for (n in frontier) for (o in wayAtNode[n].orEmpty()) {
+          if (!seen.add(o) || !isDrivable(ways[o].tags)) continue
+          val t = ways[o].tags
+          if (hasName(t)) return ways[wi].tags.copy(name = t.name, nameAr = t.nameAr, nameEn = t.nameEn, ref = t.ref)
+          next += ways[o].nodeIds.first()
+          next += ways[o].nodeIds.last()
+        }
+        frontier = next
+      }
+      return ways[wi].tags
+    }
+    fun crossing(u: GeoPoint, v: GeoPoint): GeoPoint {
+      var lo = 0.0
+      var hi = 1.0
+      repeat(24) {
+        val m = (lo + hi) / 2
+        if (inside(GeoPoint(u.lat + (v.lat - u.lat) * m, u.lon + (v.lon - u.lon) * m))) lo = m else hi = m
+      }
+      return GeoPoint(u.lat + (v.lat - u.lat) * hi, u.lon + (v.lon - u.lon) * hi)
+    }
+    data class RawX(val key: String, val tags: OsmTags, val point: GeoPoint, val leads: AreaMainRoad?, val arc: Int, val isExit: Boolean) {
+      val dist = GeoMath.haversineMeters(center, point)
+    }
+    val joinsInside = HashMap<Int, Boolean>()
+    val raw = ArrayList<RawX>()
     for ((ai, a) in arcs.withIndex()) {
       val way = ways[a.way]
       val u = nodePts[a.from]
@@ -302,29 +344,41 @@ object AreaExitsAnalyzer {
       val isMainWay = way.tags.highway?.lowercase() in MAIN
       val uIn = inside(u)
       val vIn = inside(v)
+      if (uIn == vIn && !(shape is CircleArea && uIn && !isMainWay && nodeOnMain[a.to] != null)) continue
+      if (isStructure(way.tags) && !joinsInside.getOrPut(a.way) { way.nodeIds.indices.any { i -> inside(way.points[i]) && (wayAtNode[way.nodeIds[i]]?.size ?: 0) >= 2 } }) continue
       val ownMain = if (isMainWay) mainByKey[nameKey(way.tags)] else null
-      val leads: AreaMainRoad?
-      val at: GeoPoint
-      when {
-        uIn && !vIn -> { leads = ownMain ?: nodeOnMain[a.to]; at = v }
-        shape is CircleArea && uIn && vIn && !isMainWay && nodeOnMain[a.to] != null -> { leads = nodeOnMain[a.to]; at = v }
-        else -> continue
+      val tags = resolved(a.way, nodeIds[if (uIn) a.to else a.from])
+      val at = if (uIn != vIn) (if (uIn) crossing(u, v) else crossing(v, u)) else v
+      val leads = if (uIn) (ownMain ?: nodeOnMain[a.to]) else null
+      raw += RawX(nameKey(tags), tags, at, leads, ai, isExit = uIn)
+    }
+    // Same road within MERGE_M = one exit (both carriageways of a bridge); different roads never merge.
+    val clusters = ArrayList<List<RawX>>()
+    for (g in raw.groupBy { it.key }.values) {
+      val comp = IntArray(g.size) { it }
+      fun find(i: Int): Int { var x = i; while (comp[x] != x) x = comp[x]; return x }
+      for (i in g.indices) for (j in i + 1 until g.size) {
+        if (GeoMath.haversineMeters(g[i].point, g[j].point) <= MERGE_M) comp[find(i)] = find(j)
       }
-      raw += RawExit(nameKey(way.tags), way.tags, at, GeoMath.bearingDeg(center, at), leads, ai, GeoMath.haversineMeters(center, at))
+      clusters += g.indices.groupBy { find(it) }.values.map { ix -> ix.map { g[it] } }
+    }
+    fun toExit(cl: List<RawX>, id: Int): AreaExit {
+      val outs = cl.filter { it.isExit }
+      val r = (outs.ifEmpty { cl }).minBy { it.dist }
+      val kind = if (outs.isEmpty()) ExitKind.ENTRY else if (outs.size < cl.size) ExitKind.BOTH else ExitKind.EXIT
+      val end = if (outs.isEmpty()) null else terminalOf(arcs[r.arc].to, arcs[r.arc].from)
+      val b = GeoMath.bearingDeg(center, r.point)
+      return AreaExit(
+        id, r.key, r.tags, r.point, Compass8.of(b), b, outs.firstNotNullOfOrNull { it.leads }, outs.map { it.arc }, kind = kind,
+        deadEnd = end != null && isTurningEnd(graph.nodes[nodeIds[end]]?.tags),
+      )
     }
     val exits =
-      raw.groupBy { "${it.key}|${Compass8.of(it.bearing)}" }.values
-        .map { g -> g.minBy { it.dist }.let { r -> r to g.map { it.arc } } }
-        .sortedBy { it.first.dist }
-        .take(MAX_EXITS)
-        .sortedBy { it.first.bearing }
-        .mapIndexed { i, (r, targets) ->
-          val end = terminalOf(arcs[r.arc].to, arcs[r.arc].from)
-          AreaExit(
-            i, r.key, r.tags, r.point, Compass8.of(r.bearing), r.bearing, r.leads, targets,
-            deadEnd = end != null && isTurningEnd(graph.nodes[nodeIds[end]]?.tags),
-          )
-        }
+      clusters.filter { c -> c.any { it.isExit } }.sortedBy { c -> c.minOf { it.dist } }.take(MAX_EXITS)
+        .map { toExit(it, 0) }.sortedBy { it.bearingDeg }.mapIndexed { i, e -> e.copy(id = i) }
+    val entries =
+      clusters.filter { c -> c.none { it.isExit } }.sortedBy { c -> c.minOf { it.dist } }.take(MAX_EXITS)
+        .map { toExit(it, 0) }.sortedBy { it.bearingDeg }.mapIndexed { i, e -> e.copy(id = exits.size + i) }
 
     // Wait-spot candidates.
     val cands = ArrayList<Triple<GeoPoint, Int, Pair<Int, Double>>>() // point, wayIdx, (segment, offset in segment)
@@ -416,7 +470,7 @@ object AreaExitsAnalyzer {
         )
     }
 
-    val base = AreaAnalysis(shape, mainRoads, exits, result, deadLines)
+    val base = AreaAnalysis(shape, mainRoads, exits, result, deadLines, entries)
     val bestSpot = base.topSpots(null, 1).firstOrNull()
     val best = bestSpot?.let { s -> result.firstOrNull { it.point == s.point } }
     if (best == null || exits.isEmpty()) return base
