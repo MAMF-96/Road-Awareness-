@@ -40,21 +40,30 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
+import com.example.domain.AnalyzerGeometry.bboxesOverlap
+import com.example.domain.AnalyzerGeometry.cumulativeArcPositions
+import com.example.domain.AnalyzerGeometry.directedBearingAtIndex
+import com.example.domain.AnalyzerGeometry.directedWayPoints
+import com.example.domain.AnalyzerGeometry.isTerminalLoopUnder25m
+import com.example.domain.AnalyzerGeometry.segmentIntersection
+import com.example.domain.AnalyzerGeometry.waysInBox
+import com.example.domain.AnalyzerTags.BARRIER_BLOCKING_TYPES
+import com.example.domain.AnalyzerTags.BUMP_CLUSTER_M
+import com.example.domain.AnalyzerTags.CHECKPOINT_BARRIER_TYPES
+import com.example.domain.AnalyzerTags.IGNORED_DRIVING_SERVICES
+import com.example.domain.AnalyzerTags.LINK_HIGHWAYS
+import com.example.domain.AnalyzerTags.NON_DRIVING_HIGHWAYS
+import com.example.domain.AnalyzerTags.ONEWAY_VALUES
+import com.example.domain.AnalyzerTags.SPEED_BUMP_VALUES
+import com.example.domain.AnalyzerTags.WALKING_PATH_HIGHWAYS
+import com.example.domain.AnalyzerTags.hasAnyNameOrRef
+import com.example.domain.AnalyzerTags.hasSameRefOrName
+import com.example.domain.AnalyzerTags.highwayRank
+import com.example.domain.AnalyzerTags.isGradeSeparatedWay
+import com.example.domain.AnalyzerTags.isRoadWorksWay
+import com.example.domain.AnalyzerTags.stripDirectionalCarriagewaySuffix
 
 object AheadGraphAnalyzer {
-  private val WALKING_PATH_HIGHWAYS = setOf("footway", "path", "pedestrian", "steps")
-  private val NON_DRIVING_HIGHWAYS =
-    setOf("footway", "path", "pedestrian", "steps", "cycleway", "corridor", "raceway", "bus_guideway")
-  private val NON_WALKING_HIGHWAYS = setOf("motorway", "motorway_link", "raceway", "bus_guideway")
-  private val IGNORED_DRIVING_SERVICES = setOf("driveway", "parking_aisle", "drive-through")
-  private val LINK_HIGHWAYS =
-    setOf("motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link")
-  private val BARRIER_BLOCKING_TYPES = setOf("gate", "lift_gate", "bollard")
-  private val CHECKPOINT_BARRIER_TYPES = setOf("border_control", "checkpoint")
-  private const val BUMP_CLUSTER_M = 25.0
-  private val SPEED_BUMP_VALUES = setOf("bump", "hump", "table", "cushion", "yes", "dip", "rumble_strip", "speed_bump", "speed_hump")
-  private val ONEWAY_VALUES = setOf("yes", "-1")
-
   private const val DRIVING_COMPOSITE_CORRIDOR_M = 800.0
   private const val WALKING_COMPOSITE_CORRIDOR_M = 250.0
   private const val MAX_COMPOSITE_CACHE_ENTRIES = 12
@@ -169,48 +178,6 @@ object AheadGraphAnalyzer {
     return cells.joinToString(",")
   }
 
-  /**
-   * Prefilter for full-graph scans: ways that may have a segment inside the lat/lon box grown by [marginMeters],
-   * in graph.ways iteration order so tie-breaks match a full scan. Callers keep all their own checks.
-   * Without a usable index (or near poles / across the antimeridian) it returns every way.
-   */
-  private fun waysInBox(
-    graph: RoadGraph,
-    spatialIndex: SpatialGraphIndex?,
-    minLat: Double,
-    maxLat: Double,
-    minLon: Double,
-    maxLon: Double,
-    marginMeters: Double,
-  ): Collection<OsmWay> {
-    if (spatialIndex == null || spatialIndex.graph !== graph || maxLon - minLon > 1.0 || maxLat - minLat > 1.0 ||
-      abs(minLat) > 80.0 || abs(maxLat) > 80.0
-    ) {
-      return graph.ways.values
-    }
-    val center = GeoPoint((minLat + maxLat) / 2.0, (minLon + maxLon) / 2.0)
-    val halfLatM = (maxLat - minLat) / 2.0 * 111_320.0
-    val halfLonM = (maxLon - minLon) / 2.0 * 111_320.0 * cos(Math.toRadians(center.lat))
-    val ordinal = spatialIndex.wayOrdinal
-    return spatialIndex.queryWaysAround(center, max(halfLatM, halfLonM) + marginMeters)
-      .sortedBy { ordinal[it.id] ?: Int.MAX_VALUE }
-  }
-
-  private fun waysInBox(graph: RoadGraph, spatialIndex: SpatialGraphIndex?, pts: List<GeoPoint>, marginMeters: Double): Collection<OsmWay> {
-    if (pts.isEmpty()) return graph.ways.values
-    var minLat = 90.0
-    var maxLat = -90.0
-    var minLon = 180.0
-    var maxLon = -180.0
-    for (p in pts) {
-      if (p.lat < minLat) minLat = p.lat
-      if (p.lat > maxLat) maxLat = p.lat
-      if (p.lon < minLon) minLon = p.lon
-      if (p.lon > maxLon) maxLon = p.lon
-    }
-    return waysInBox(graph, spatialIndex, minLat, maxLat, minLon, maxLon, marginMeters)
-  }
-
   /** Fixed analysis horizon (about 3 km driving), never tied to speed. */
   fun computeLookaheadMeters(
     mode: TravelMode,
@@ -218,12 +185,7 @@ object AheadGraphAnalyzer {
   ): Double =
     if (mode == TravelMode.WALKING) AppConfig.WALKING_LOOKAHEAD_M else configuredHorizonMeters
 
-  fun effectiveLayer(tags: OsmTags): Int {
-    tags.layer?.trim()?.toIntOrNull()?.let { return it }
-    if (tags.bridge != null && tags.bridge != "no") return 1
-    if (tags.tunnel != null && tags.tunnel != "no") return -1
-    return 0
-  }
+  fun effectiveLayer(tags: OsmTags): Int = AnalyzerTags.effectiveLayer(tags = tags)
 
   private data class TracedSegment(
     val p1: GeoPoint,
@@ -2004,19 +1966,7 @@ object AheadGraphAnalyzer {
     val reason: String = "",
   )
 
-  private fun isRoadWorksWay(way: OsmWay): Boolean {
-    val hw = way.tags.highway?.lowercase()
-    val acc = way.tags.access?.lowercase()
-    return hw == "construction" || acc == "no"
-  }
-
-  internal fun isRelevantForMode(way: OsmWay, mode: TravelMode): Boolean {
-    val hw = way.tags.highway?.lowercase()?.trim() ?: return false
-    return when (mode) {
-      TravelMode.DRIVING -> hw !in NON_DRIVING_HIGHWAYS
-      TravelMode.WALKING -> hw !in NON_WALKING_HIGHWAYS
-    }
-  }
+  internal fun isRelevantForMode(way: OsmWay, mode: TravelMode): Boolean = AnalyzerTags.isRelevantForMode(way = way, mode = mode)
 
   private fun isWayCountedAtNode(
     way: OsmWay,
@@ -2907,19 +2857,6 @@ object AheadGraphAnalyzer {
     return false
   }
 
-  /** Bearing of a oneway [way] in its travel direction at node index [idx]. */
-  private fun directedBearingAtIndex(way: OsmWay, idx: Int): Double? {
-    val fwd = way.tags.effectiveOneway() == "yes"
-    val pts = way.points
-    val (a, b) =
-      if (fwd) {
-        if (idx + 1 < pts.size) pts[idx] to pts[idx + 1] else if (idx > 0) pts[idx - 1] to pts[idx] else return null
-      } else {
-        if (idx > 0) pts[idx] to pts[idx - 1] else if (idx + 1 < pts.size) pts[idx + 1] to pts[idx] else return null
-      }
-    return GeoMath.bearingDeg(a, b)
-  }
-
   /**
    * [other] (at node [atNodeId]) is the opposite carriageway of [userWay]: oneway, antiparallel (>= 150 deg) to
    * [userBrg], same name/ref or (one side unnamed and within [unnamedMaxLateral]). Shared by median and flyover U-turns.
@@ -2940,9 +2877,6 @@ object AheadGraphAnalyzer {
     return sameRoadIdentityForDivided(userWay.tags, other.tags) ||
       ((!hasAnyNameOrRef(userWay.tags) || !hasAnyNameOrRef(other.tags)) && lateral <= unnamedMaxLateral)
   }
-
-  private fun isGradeSeparatedWay(w: OsmWay): Boolean =
-    (w.tags.bridge != null && w.tags.bridge != "no") || (w.tags.layer?.trim()?.toIntOrNull()?.let { it != 0 } == true)
 
   /**
    * Follows the branch [first] leaving [junctionNodeId] of oneway [userWay]: <= 6 ways, <= 1.2 km, at least one
@@ -3133,32 +3067,6 @@ object AheadGraphAnalyzer {
       if (dE <= interiorThresholdM && "${tile.z}_${(tile.x + 1) % nInt}_${tile.y}" !in loadedByKey) return true
       if (dN <= interiorThresholdM && tile.y > 0 && "${tile.z}_${tile.x}_${tile.y - 1}" !in loadedByKey) return true
       if (dS <= interiorThresholdM && tile.y < nInt - 1 && "${tile.z}_${tile.x}_${tile.y + 1}" !in loadedByKey) return true
-    }
-    return false
-  }
-
-  private fun isTerminalLoopUnder25m(points: List<GeoPoint>): Boolean {
-    if (points.size < 5) return false
-    val endPt = points.last()
-    val startPt = points.first()
-    // Check tail loop at end or start
-    for (tail in listOf(points.takeLast(16), points.take(16))) {
-      if (tail.size < 5) continue
-      val tip = tail.last()
-      val anchorIdx = (0 until tail.size - 3).firstOrNull { GeoMath.haversineMeters(tip, tail[it]) < 14.0 }
-      if (anchorIdx != null) {
-        val loopPts = tail.subList(anchorIdx, tail.size)
-        val cLat = loopPts.map { it.lat }.average()
-        val cLon = loopPts.map { it.lon }.average()
-        val centroid = GeoPoint(cLat, cLon)
-        val meanR = loopPts.map { GeoMath.haversineMeters(centroid, it) }.average()
-        if (meanR in 3.0..25.0) return true
-      }
-    }
-    if (GeoMath.haversineMeters(startPt, endPt) < 12.0 && points.size >= 5) {
-      val centroid = GeoPoint(points.map { it.lat }.average(), points.map { it.lon }.average())
-      val meanR = points.map { GeoMath.haversineMeters(centroid, it) }.average()
-      if (meanR in 3.0..25.0) return true
     }
     return false
   }
@@ -3458,96 +3366,7 @@ object AheadGraphAnalyzer {
     return CycleGeomStats(meanR)
   }
 
-  private fun bboxesOverlap(pts1: List<GeoPoint>, pts2: List<GeoPoint>): Boolean {
-    var minLat1 = 90.0
-    var maxLat1 = -90.0
-    var minLon1 = 180.0
-    var maxLon1 = -180.0
-    for (p in pts1) {
-      if (p.lat < minLat1) minLat1 = p.lat
-      if (p.lat > maxLat1) maxLat1 = p.lat
-      if (p.lon < minLon1) minLon1 = p.lon
-      if (p.lon > maxLon1) maxLon1 = p.lon
-    }
-    var minLat2 = 90.0
-    var maxLat2 = -90.0
-    var minLon2 = 180.0
-    var maxLon2 = -180.0
-    for (p in pts2) {
-      if (p.lat < minLat2) minLat2 = p.lat
-      if (p.lat > maxLat2) maxLat2 = p.lat
-      if (p.lon < minLon2) minLon2 = p.lon
-      if (p.lon > maxLon2) maxLon2 = p.lon
-    }
-    val pad = 0.0002
-    return maxLat1 + pad >= minLat2 && minLat1 - pad <= maxLat2 &&
-      maxLon1 + pad >= minLon2 && minLon1 - pad <= maxLon2
-  }
-
-  /**
-   * 2D segment-segment intersection in local meters relative to [a1].
-   * Returns (t along a1->a2, u along b1->b2, intersection GeoPoint) or null.
-   */
-  private fun segmentIntersection(
-    a1: GeoPoint,
-    a2: GeoPoint,
-    b1: GeoPoint,
-    b2: GeoPoint,
-  ): Triple<Double, Double, GeoPoint>? {
-    val refLatRad = Math.toRadians((a1.lat + a2.lat) * 0.5)
-    val mLat = 111_132.92
-    val mLon = 111_412.84 * cos(refLatRad)
-
-    val ax = 0.0
-    val ay = 0.0
-    val dx1 = (a2.lon - a1.lon) * mLon
-    val dy1 = (a2.lat - a1.lat) * mLat
-    val bx = (b1.lon - a1.lon) * mLon
-    val by = (b1.lat - a1.lat) * mLat
-    val dx2 = (b2.lon - b1.lon) * mLon
-    val dy2 = (b2.lat - b1.lat) * mLat
-
-    if (hypot(dx1, dy1) < 0.1 || hypot(dx2, dy2) < 0.1) return null
-
-    val denom = dx1 * dy2 - dy1 * dx2
-    if (abs(denom) < 1e-6) return null
-
-    val qpx = bx - ax
-    val qpy = by - ay
-    val t = (qpx * dy2 - qpy * dx2) / denom
-    val u = (qpx * dy1 - qpy * dx1) / denom
-    if (t !in 0.0..1.0 || u !in 0.0..1.0) return null
-
-    val interPt =
-      GeoPoint(
-        lat = a1.lat + (a2.lat - a1.lat) * t,
-        lon = a1.lon + (a2.lon - a1.lon) * t,
-      )
-    return Triple(t, u, interPt)
-  }
-
-  private fun hasSameRefOrName(tagsA: OsmTags, tagsB: OsmTags): Boolean {
-    val refA = tagsA.ref?.trim()
-    val refB = tagsB.ref?.trim()
-    if (!refA.isNullOrEmpty() && !refB.isNullOrEmpty() && refA.equals(refB, ignoreCase = true)) return true
-    return anyTrimmedNameEquals(tagsA.name, tagsB) ||
-      anyTrimmedNameEquals(tagsA.nameEn, tagsB) ||
-      anyTrimmedNameEquals(tagsA.nameAr, tagsB)
-  }
-
-  private fun anyTrimmedNameEquals(rawA: String?, tagsB: OsmTags): Boolean {
-    val a = rawA?.trim()
-    if (a.isNullOrEmpty()) return false
-    tagsB.name?.trim()?.let { if (it.isNotEmpty() && a.equals(it, ignoreCase = true)) return true }
-    tagsB.nameEn?.trim()?.let { if (it.isNotEmpty() && a.equals(it, ignoreCase = true)) return true }
-    tagsB.nameAr?.trim()?.let { if (it.isNotEmpty() && a.equals(it, ignoreCase = true)) return true }
-    return false
-  }
-
-  /** Two ways of one named square / roundabout (OSM splits a ring into several ways with the same name). */
-  internal fun isSameNamedSquare(tagsA: OsmTags, tagsB: OsmTags): Boolean =
-    (isSquareOrRoundabout(tagsA) || isSquareOrRoundabout(tagsB)) &&
-      (anyTrimmedNameEquals(tagsA.name, tagsB) || anyTrimmedNameEquals(tagsA.nameEn, tagsB) || anyTrimmedNameEquals(tagsA.nameAr, tagsB))
+  internal fun isSameNamedSquare(tagsA: OsmTags, tagsB: OsmTags): Boolean = AnalyzerTags.isSameNamedSquare(tagsA = tagsA, tagsB = tagsB)
 
   private fun findContinuationWay(
     graph: RoadGraph,
@@ -3725,38 +3544,6 @@ object AheadGraphAnalyzer {
     return list
   }
 
-  private fun highwayRank(highway: String?): Int =
-    when (highway?.lowercase()?.trim()) {
-      "motorway" -> 7
-      "trunk" -> 6
-      "primary" -> 5
-      "secondary" -> 4
-      "tertiary" -> 3
-      "unclassified", "residential", "living_street", "road" -> 2
-      "service" -> 1
-      else -> 0
-    }
-
-  private val DIRECTIONAL_CARRIAGEWAY_SUFFIX_REGEX =
-    Regex("(?:\\s+|\\s*[-/()]\\s*)(nb|sb|eb|wb|northbound|southbound|eastbound|westbound|north|south|east|west)\\)?$")
-
-  private fun stripDirectionalCarriagewaySuffix(name: String): String {
-    val trimmed = name.trim()
-    if (trimmed.isEmpty()) return ""
-    val lower = trimmed.lowercase()
-    val lastCh = lower[lower.length - 1]
-    if (lastCh != 'b' && lastCh != 'd' && lastCh != 'h' && lastCh != 't' && lastCh != ')') {
-      return lower
-    }
-    return lower.replace(DIRECTIONAL_CARRIAGEWAY_SUFFIX_REGEX, "").trim()
-  }
-
-  private fun hasAnyNameOrRef(tags: OsmTags): Boolean =
-    !tags.ref.isNullOrBlank() ||
-      !tags.name.isNullOrBlank() ||
-      !tags.nameEn.isNullOrBlank() ||
-      !tags.nameAr.isNullOrBlank()
-
   private fun normalizedMatchForDivided(rawA: String?, tagsB: OsmTags): Boolean {
     val normA = rawA?.let { stripDirectionalCarriagewaySuffix(it) }
     if (normA.isNullOrEmpty()) return false
@@ -3783,15 +3570,6 @@ object AheadGraphAnalyzer {
       normalizedMatchForDivided(tagsA.nameAr, tagsB)
   }
 
-  private fun directedWayPoints(way: OsmWay): List<GeoPoint>? {
-    val ow = way.tags.effectiveOneway() ?: return null
-    return when (ow) {
-      "yes" -> way.points
-      "-1" -> way.points.reversed()
-      else -> null
-    }
-  }
-
   private fun corridorBasePoints(matched: RoadCandidate, tracedSegments: List<TracedSegment>): List<GeoPoint> {
     val pts = ArrayList<GeoPoint>(matched.way.points.size + tracedSegments.size)
     // Include matched way points before/around user so overlap on a divided road is measured properly
@@ -3814,14 +3592,6 @@ object AheadGraphAnalyzer {
       }
     }
     return pts
-  }
-
-  private fun cumulativeArcPositions(points: List<GeoPoint>): DoubleArray {
-    val arc = DoubleArray(points.size)
-    for (i in 1 until points.size) {
-      arc[i] = arc[i - 1] + GeoMath.haversineMeters(points[i - 1], points[i])
-    }
-    return arc
   }
 
   private fun measureParallelOverlap(
