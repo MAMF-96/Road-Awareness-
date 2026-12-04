@@ -128,7 +128,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var highwayPoiJob: Job? = null
   // One TileRoadGraphSource per process (shared with offline-area downloads, so one codec owns the tile dirs).
   private val offlineRegions = com.example.data.offline.OfflineRegionManager.getInstance(application)
-  private val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
+  internal val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
   internal val searchService: SearchService = NominatimSearchService()
   internal val offlineNameSearch by lazy {
     com.example.data.offline.search.OfflineNameSearch(
@@ -149,8 +149,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private val locationChannel = Channel<Pair<LocationSnapshot, Boolean>>(Channel.CONFLATED)
 
   internal val roadGraphRepository = RoadGraphRepository()
-  @Volatile private var overpassFailedForArea: Boolean = false
-  @Volatile private var tileFailedForArea: Boolean = false
+  @Volatile internal var overpassFailedForArea: Boolean = false
+  @Volatile internal var tileFailedForArea: Boolean = false
 
   private var lastFetchCenter: GeoPoint? = null
   private var lastFetchHeading: Double? = null
@@ -192,8 +192,8 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var liveMapIngestJob: Job? = null
   internal var pinsTickerJob: Job? = null
   private var lastProcessedLivePoint: GeoPoint? = null
-  private var diagnosticsJob: Job? = null
-  @Volatile private var lastDiagnosticsRefreshMs: Long = 0L
+  internal var diagnosticsJob: Job? = null
+  @Volatile internal var lastDiagnosticsRefreshMs: Long = 0L
   internal var testOverpassJob: Job? = null
   internal var simulateDriveJob: Job? = null
   internal var jitterJob: Job? = null
@@ -208,14 +208,14 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   @Volatile internal var lastConfirmedRoadPoint: GeoPoint? = null
   private var overpassAutoRetryCount: Int = 0
   private var overpassAutoRetryCellKey: String? = null
-  @Volatile private var lastMapFeaturesQueriedCount: Int = 0
+  @Volatile internal var lastMapFeaturesQueriedCount: Int = 0
   @Volatile private var lastFallbackTriggerPoint: GeoPoint? = null
   internal val trailingBreadcrumbs = ArrayDeque<GeoPoint>()
   private var allTileLabelsVersion: Long = Long.MIN_VALUE
   private var allTileLabelsCache: List<TileNameLabelRecord> = emptyList()
   private val positionSourceFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
-  @Volatile private var latestUnsnappedCount: Int = 0
-  @Volatile private var latestUnsnappedSamples: List<String> = emptyList()
+  @Volatile internal var latestUnsnappedCount: Int = 0
+  @Volatile internal var latestUnsnappedSamples: List<String> = emptyList()
   private var aheadPrefetchJob: Job? = null
   @Volatile private var lastAheadPrefetchKeys: Set<String> = emptySet()
   @Volatile private var lastAheadPrefetchAtMs: Long = 0L
@@ -223,7 +223,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   internal val trackerLock = Any()
   internal val featureTracker = FeatureTracker()
   internal val wayMatchHysteresis = WayMatchHysteresis(useHmm = true)
-  @Volatile private var latestTrackerStats: String = "kept=0 add=0 drop=0(none) empty=0/2"
+  @Volatile internal var latestTrackerStats: String = "kept=0 add=0 drop=0(none) empty=0/2"
   @Volatile private var updatingStartedAtMs: Long = 0L
   @Volatile private var lastActiveMovementAtMs: Long = System.currentTimeMillis()
 
@@ -2632,294 +2632,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
   }
 
-  private fun scheduleRefreshPipelineDiagnostics(snap: RoadGraphRepository.GraphSnapshot = roadGraphRepository.currentSnapshot()) {
-    refreshPipelineDiagnostics(snap, force = false)
-  }
-
   internal fun refreshPipelineDiagnostics(
     snap: RoadGraphRepository.GraphSnapshot = roadGraphRepository.currentSnapshot(),
     force: Boolean = false,
   ) {
-    if (!_uiState.value.isInspectorOpen) return
-    val now = System.currentTimeMillis()
-    if (!force && (now - lastDiagnosticsRefreshMs) < 2_000L) return
-    if (force) {
-      diagnosticsJob?.cancel()
-    } else if (diagnosticsJob?.isActive == true) {
-      return
-    }
-    lastDiagnosticsRefreshMs = now
-    diagnosticsJob =
-      viewModelScope.launch(pipelineDispatcher) {
-        computeAndPublishDiagnostics(snap)
-      }
-  }
-
-  private fun computeAndPublishDiagnostics(snap: RoadGraphRepository.GraphSnapshot) {
-    if (!_uiState.value.isInspectorOpen) return
-    val state = _uiState.value
-    val loc = state.location
-    val pt = loc?.point
-    val urlInfo = tileDataSource.tileUrlInfo.value
-    val fetchInfo = tileDataSource.tileFetchInfo.value
-    val decodeInfo = tileDataSource.mvtDecodeInfo.value
-    val ovpStats = overpassDataSource.endpointStats()
-    val stats60s = overpassDataSource.loaderStats60s()
-    val activeOvpAge = overpassDataSource.currentActiveRequestAgeMs()
-    val g = snap.graph
-
-    val localStats = if (pt != null) snap.index.computeLocalStats(pt) else null
-    val edges150 = localStats?.edges150 ?: 0
-    val edges500 = localStats?.edges500 ?: 0
-    val nodes500 = localStats?.nodes500 ?: 0
-    val edges1500 = localStats?.edges1500 ?: 0
-    val nodes1500 = localStats?.nodes1500 ?: 0
-    val nearestHit = localStats?.nearest
-    val nearestDist = nearestHit?.distanceMeters ?: Double.MAX_VALUE
-    val nearestWay = nearestHit?.way
-    val nearestName =
-      nearestWay?.let { w ->
-        val bn = BilingualName.fromOsmTags(w.tags)
-        bn.primaryText ?: bn.ref ?: "unnamed"
-      } ?: "none"
-    val nearestClass = nearestWay?.tags?.highway ?: "-"
-
-    val tileBoundsStr =
-      g.loadedTiles.takeIf { it.isNotEmpty() }?.let { tiles ->
-        val minLat = tiles.minOf { it.south }
-        val maxLat = tiles.maxOf { it.north }
-        val minLon = tiles.minOf { it.west }
-        val maxLon = tiles.maxOf { it.east }
-        String.format(Locale.US, "[%.3f..%.3f, %.3f..%.3f]", minLat, maxLat, minLon, maxLon)
-      } ?: "none"
-
-    val nearestStr =
-      if (nearestHit != null) {
-        String.format(Locale.US, "nearest=%.0fm(%s/%s)", nearestDist, nearestName.take(18), nearestClass)
-      } else {
-        "nearest=none"
-      }
-
-    val centerTileKey =
-      pt?.let {
-        val (cx, cy) = TileRoadGraphSource.latLonToTile(it.lat, it.lon, AppConfig.TILE_GRAPH_ZOOM)
-        "${AppConfig.TILE_GRAPH_ZOOM}_${cx}_${cy}"
-      }
-    val isEmptyArea =
-      centerTileKey != null && snap.isCenterTileDecodedEmpty(centerTileKey) && edges1500 == 0
-
-    val nearbyLabels =
-      if (pt != null && nearestWay != null) {
-        TileRoadGraphSource.inspectLabelsNearWay(nearestWay, snap.allLabelsNear(pt), radiusMeters = 20.0)
-      } else {
-        emptyList()
-      }
-
-    val stageA =
-      PipelineStageLine(
-        stageId = "a",
-        label = "Tile URL",
-        ok = urlInfo.ok,
-        summary = "${urlInfo.howResolved} ${urlInfo.scheme} ${urlInfo.template.take(44)}",
-        elapsedMs = if (urlInfo.fetchedAtMs > 0L) ((System.currentTimeMillis() - urlInfo.fetchedAtMs) / 1000L).coerceAtLeast(0L) else null,
-        reason = urlInfo.reason,
-      )
-    val stageB =
-      PipelineStageLine(
-        stageId = "b",
-        label = "Tile fetch",
-        ok = fetchInfo.ok,
-        summary = "z14 ${fetchInfo.centerTileKey} ${fetchInfo.okCount}/${fetchInfo.requestedCount} c=${fetchInfo.cacheHitCount} n=${fetchInfo.netHitCount} ${fetchInfo.totalBytes / 1024L}KB http=${fetchInfo.lastHttpStatus} enc=${fetchInfo.contentEncoding}",
-        elapsedMs = fetchInfo.durationMs.takeIf { it > 0L },
-        reason = fetchInfo.reason,
-      )
-    val timingPart = decodeInfo.timingBreakdown.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
-    val stageC =
-      PipelineStageLine(
-        stageId = "c",
-        label = "MVT decode",
-        ok = decodeInfo.ok || isEmptyArea,
-        summary = "tiles=${decodeInfo.tileCount} ext=${decodeInfo.extent} layers=[${decodeInfo.layersSummary}] ${decodeInfo.sampleCoords.take(36)}$timingPart",
-        elapsedMs = decodeInfo.durationMs.takeIf { it > 0L },
-        reason = decodeInfo.errorReason,
-        isEmptyArea = isEmptyArea,
-      )
-    val graphIntegrityOk = snap.idCollisions == 0 && snap.danglingNodeRefs == 0
-    val graphOk = edges1500 > 0 && graphIntegrityOk
-    val avgPerTileStr = String.format(Locale.US, "%.1f", snap.waysPerTileAvg)
-    val stageD =
-      PipelineStageLine(
-        stageId = "d",
-        label = "Graph build",
-        ok = graphOk || (isEmptyArea && graphIntegrityOk),
-        summary = "v${snap.version} ways=${g.ways.size} tile=${snap.waysPerTileMin}/$avgPerTileStr/${snap.waysPerTileMax} col=${snap.idCollisions} dang=${snap.danglingNodeRefs} border=${snap.borderStitchStats.totalBorderEndpoints}/${snap.borderStitchStats.connectedBorderEndpoints}/${snap.borderStitchStats.unconnectedBorderEndpoints} 150m:${edges150}e 500m:${nodes500}n/${edges500}e 1.5km:${edges1500}e bbox=$tileBoundsStr $nearestStr",
-        reason = when {
-          !graphIntegrityOk -> "col=${snap.idCollisions} dang=${snap.danglingNodeRefs}"
-          isEmptyArea -> "empty area"
-          edges1500 == 0 && tileFailedForArea -> "no decoded edges near user"
-          else -> null
-        },
-        isEmptyArea = isEmptyArea,
-      )
-    val ovpOk = snap.overpassEdgeCount > 0 && !overpassFailedForArea
-    val ovpSummary =
-      ovpStats.joinToString(" | ") { st ->
-        "${st.host.substringBefore('.')}:${st.lastStatus}/${st.durationMs}ms/${st.cellMeters}m/+${st.edgesAdded}"
-      }
-    val stageE =
-      PipelineStageLine(
-        stageId = "e",
-        label = "Overpass",
-        ok = ovpOk,
-        summary = ovpSummary.ifBlank { "no attempts" },
-        reason = if (!ovpOk) state.networkError else null,
-      )
-    val match = state.matchResult
-    val matchOk = match.primary != null
-    val matchDiag = match.diagnostics
-    val matchSummary =
-      when {
-        match.primary != null ->
-          String.format(
-            Locale.US,
-            "v%d(%s) idx=%d r=%.0fm off=%.1fm conf=%.2f way=%d cands=%d %s",
-            matchDiag.graphVersionRead,
-            matchDiag.sourceRead,
-            matchDiag.indexEdgeCount,
-            match.matchRadiusMeters,
-            match.primary.lateralOffsetMeters,
-            match.primary.confidence,
-            match.primary.way.id,
-            match.offRoadCandidates.size,
-            matchDiag.toFilterSummary(),
-          )
-        loc == null -> "no GPS fix"
-        else ->
-          String.format(
-            Locale.US,
-            "v%d(%s) idx=%d r=%.0fm/%s cands=%d %s",
-            matchDiag.graphVersionRead,
-            matchDiag.sourceRead,
-            matchDiag.indexEdgeCount,
-            match.matchRadiusMeters,
-            loc.accuracyMeters?.let { "±${it.toInt()}m" } ?: "acc--",
-            state.offRoadState.candidates.size,
-            matchDiag.toFilterSummary(),
-          )
-      }
-    val stageF =
-      PipelineStageLine(
-        stageId = "f",
-        label = "Map matching",
-        ok = matchOk,
-        summary = matchSummary,
-        elapsedMs = matchDiag.matchDurationMs.takeIf { it > 0L },
-        reason = if (!matchOk) state.offRoadState.reason else null,
-      )
-    val stageG =
-      PipelineStageLine(
-        stageId = "g",
-        label = "Loader 60s",
-        ok = true,
-        summary = "start=${stats60s.started60s} done=${stats60s.completed60s} cancel=${stats60s.cancelled60s} act=${activeOvpAge?.let { "${it / 1000L}s" } ?: "-"}",
-      )
-    val hemiLat = pt?.let { if (it.lat >= 0.0) "N" else "S" } ?: "-"
-    val hemiLon = pt?.let { if (it.lon >= 0.0) "E" else "W" } ?: "-"
-    val script = GeoMath.detectLocaleScript()
-    val amFlag = if (pt != null && kotlin.math.abs(pt.lon) > 179.0) " AM!" else ""
-    val posTag = pt?.let { String.format(Locale.US, "%.4f%s,%.4f%s%s", kotlin.math.abs(it.lat), hemiLat, kotlin.math.abs(it.lon), hemiLon, amFlag) } ?: "no-fix"
-    val devLocale = Locale.getDefault().toLanguageTag()
-    val stageH =
-      PipelineStageLine(
-        stageId = "h",
-        label = "Region",
-        ok = true,
-        summary = "$posTag script=$script units=${state.effectiveUnitSystem.name} ($devLocale)",
-      )
-    val stageI =
-      PipelineStageLine(
-        stageId = "i",
-        label = "Map fallback",
-        ok = true,
-        summary = "used=${if (snap.mapFallbackUsed) "yes" else "no"} ways=${snap.mapFallbackWaysAdded} queried=$lastMapFeaturesQueriedCount",
-      )
-
-    val stages = listOf(stageA, stageB, stageC, stageD, stageE, stageF, stageG, stageH, stageI)
-    // Stage e (Overpass) must never make overall tile-backed graph red when stage d already succeeded
-    val firstFailing =
-      if (graphOk || (isEmptyArea && graphIntegrityOk)) {
-        null
-      } else {
-        listOf(stageA, stageB, stageC, stageD).firstOrNull { !it.ok && !it.isEmptyArea }?.label
-      }
-
-    val isInconsistent =
-      pt != null &&
-        edges1500 > 0 &&
-        nearestHit != null &&
-        nearestDist <= match.matchRadiusMeters &&
-        match.primary == null &&
-        matchDiag.graphVersionRead == snap.version
-    val inconsistentBanner =
-      if (isInconsistent) {
-        String.format(
-          Locale.US,
-          "Inconsistent match: d=%.1fm<=%.0fm nearest=%s way=%d %s",
-          nearestDist,
-          match.matchRadiusMeters,
-          nearestName,
-          nearestWay?.id ?: 0L,
-          matchDiag.toFilterSummary(),
-        )
-      } else {
-        null
-      }
-
-    val watchdog = MainThreadWatchdog.snapshot()
-    val pStats =
-      snap.planarizeStats.copy(
-        unsnappedCorridorEndpoints = latestUnsnappedCount,
-        unsnappedSamples = latestUnsnappedSamples,
-      )
-    val reducedFlag = state.isReducedHorizon || g.ways.size > 8_000
-    val rollingSummary =
-      "mem=${snap.memoryTileCount}/${AppConfig.MAX_MEMORY_TILES} hit=${snap.memoryHits}/miss=${snap.memoryMisses} ev=${snap.evictions} trail=${synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.size }} lockWait=${String.format(Locale.US, "%.2f", watchdog.repoLockMaxWaitMs)}ms lockHold=${String.format(Locale.US, "%.2f", watchdog.repoLockMaxHoldMs)}ms"
-    val horizonSummary =
-      "horizon=${state.lookaheadMeters.toInt()}m loaded=${state.loadedCorridorMeters.toInt()}m timeline=${state.timelineEntries.size} lm=${state.landmarksAhead.size} hiddenMinor=${state.hiddenMinorCount}${if (reducedFlag) " · reduced horizon" else ""}${if (state.horizonStoppedAtUnloadedBorder) " · road continues (loading)" else ""}"
-
-    _uiState.update {
-      it.copy(
-        currentActiveOverpassAgeMs = activeOvpAge,
-        pipelineDiagnostics =
-          PipelineDiagnostics(
-            tileUrl = urlInfo,
-            tileFetch = fetchInfo,
-            mvtDecode = decodeInfo,
-            stages = stages,
-            firstFailingStageName = firstFailing,
-            isInconsistentMatch = isInconsistent,
-            inconsistentBannerText = inconsistentBanner,
-            nearestEdgeSummary = nearestStr,
-            nearbyTileLabels = nearbyLabels,
-            graphVersion = snap.version,
-            rollingWindowSummary = rollingSummary,
-            horizonStatsSummary = horizonSummary,
-            idCollisions = snap.idCollisions,
-            danglingNodeRefs = snap.danglingNodeRefs,
-            borderStitchStats = snap.borderStitchStats,
-            isReducedHorizon = reducedFlag,
-            watchdogBlockedCount = watchdog.blockedCount,
-            watchdogMaxBlockMs = watchdog.maxBlockMs,
-            watchdogTopOffenders = watchdog.topOffenders,
-            repoLockMaxWaitMs = watchdog.repoLockMaxWaitMs,
-            repoLockMaxHoldMs = watchdog.repoLockMaxHoldMs,
-            planarizeStats = pStats,
-            trackerStatsSummary = latestTrackerStats,
-            analysisHealth = it.analysisHealth,
-            unnamedLabelAudits = it.unnamedLabelAudits,
-          ),
-      )
-    }
+    refreshPipelineDiagnosticsImpl(snap, force)
   }
 
   private data class AnalysisOutput(
@@ -2940,50 +2657,6 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     val showLadderLoadingSkeleton: Boolean = false,
   )
 
-  private fun arabicFeatureAnnouncement(feature: RoadFeature): String {
-    val distMeters = feature.distanceMeters.toInt()
-    val typeAr =
-      when (feature.effectiveDisplayType()) {
-        FeatureType.FOUR_WAY -> "تقاطع رباعي"
-        FeatureType.MULTI_WAY -> "تقاطع متعدد"
-        FeatureType.T_JUNCTION -> "تقاطع"
-        FeatureType.Y_JUNCTION -> "تفرع"
-        FeatureType.ROUNDABOUT -> "دوار"
-        FeatureType.MINI_ROUNDABOUT -> "دوار صغير"
-        FeatureType.FORK -> "تفرع طريق"
-        FeatureType.MERGE -> "اندماج طريق"
-        FeatureType.ON_RAMP -> "منحدر دخول"
-        FeatureType.OFF_RAMP -> "مخرج منحدر"
-        FeatureType.BRIDGE -> "جسر"
-        FeatureType.TUNNEL -> "نفق"
-        FeatureType.OVERPASS_ABOVE -> "جسر علوي"
-        FeatureType.UNDERPASS_BELOW -> "معبر سفلي"
-        FeatureType.U_TURN -> "التفاف للخلف"
-        FeatureType.DEAD_END -> "طريق مسدود"
-        FeatureType.CUL_DE_SAC -> "نهاية دائرية"
-        FeatureType.SERVICE_ROAD -> "طريق خدمة"
-        FeatureType.SHARP_CURVE -> "منعطف حاد"
-        FeatureType.HAIRPIN -> "منعطف دبوسي حاد"
-        FeatureType.WINDING_ROAD -> "طريق متعرج"
-        FeatureType.FOOTPATH -> "ممر مشاة"
-        FeatureType.CROSSWALK -> "معبر مشاة"
-        FeatureType.FOOTBRIDGE -> "جسر مشاة"
-        FeatureType.TOLL_PLAZA -> "بوابة رسوم"
-        FeatureType.CHECKPOINT -> "نقطة تفتيش"
-        FeatureType.BARRIER -> "حاجز طريق"
-        FeatureType.ROAD_WORKS -> "أعمال طريق"
-        FeatureType.STAGGERED_JUNCTION -> "تقاطع متدرج"
-        FeatureType.DIVIDED_ROAD -> "طريق مفصول"
-        FeatureType.MEDIAN_OPENING -> "فتحة دوران بالجزيرة"
-        FeatureType.FRONTAGE_ROAD -> "طريق خدمة موازٍ"
-        FeatureType.INTERCHANGE, FeatureType.DIRECTIONAL -> "تقاطع حُر"
-        FeatureType.SPEED_BUMP -> "مطب"
-        FeatureType.CLOVERLEAF -> "تقاطع ورقة برسيم"
-        FeatureType.DIAMOND -> "تقاطع ماسي"
-        FeatureType.TRUMPET -> "تقاطع بوق"
-      }
-    return "أمامك $typeAr على بعد $distMeters متر"
-  }
 
   override fun onCleared() {
     super.onCleared()
