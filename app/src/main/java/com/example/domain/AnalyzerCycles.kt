@@ -40,8 +40,8 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
-import com.example.domain.AheadGraphAnalyzer.compositeCacheLock
-import com.example.domain.AheadGraphAnalyzer.computeWaysSignatureHash
+import com.example.domain.AnalyzerComposite.compositeCacheLock
+import com.example.domain.AnalyzerComposite.computeWaysSignatureHash
 import com.example.domain.AnalyzerGeometry.waysInBox
 import com.example.domain.AnalyzerTags.NON_DRIVING_HIGHWAYS
 
