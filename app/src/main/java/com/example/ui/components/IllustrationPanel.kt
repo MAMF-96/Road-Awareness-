@@ -459,6 +459,7 @@ internal fun PortraitAndTabletCardContent(
                   parentType = selectedFeature.effectiveDisplayType(),
                   staggerOffsetMeters = selectedFeature.staggerOffsetMeters,
                   frontageSide = selectedFeature.frontageSide,
+                  lanes = selectedFeature.lanes,
                   unitSystem = uiState.effectiveUnitSystem,
                   isExpanded = true,
                   isFoundHighlight = isFoundBranch,

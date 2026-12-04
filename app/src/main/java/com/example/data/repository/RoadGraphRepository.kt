@@ -985,6 +985,9 @@ class RoadGraphRepository(
       noexit = ovTags.noexit ?: tileTags.noexit,
       military = ovTags.military ?: tileTags.military,
       maxspeed = ovTags.maxspeed ?: tileTags.maxspeed,
+      turnLanes = ovTags.turnLanes ?: tileTags.turnLanes,
+      turnLanesForward = ovTags.turnLanesForward ?: tileTags.turnLanesForward,
+      turnLanesBackward = ovTags.turnLanesBackward ?: tileTags.turnLanesBackward,
     )
 
   companion object {

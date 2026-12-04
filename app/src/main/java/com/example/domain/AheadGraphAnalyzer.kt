@@ -2,6 +2,7 @@ package com.example.domain
 
 import com.example.config.AppConfig
 import com.example.data.model.AheadAnalysisResult
+import com.example.data.model.parseLanesFor
 import com.example.data.model.AheadTimelineEntry
 import com.example.data.model.AnalysisHealthInfo
 import com.example.data.model.BandRelationCounts
@@ -794,6 +795,7 @@ object AheadGraphAnalyzer {
                     includeCurrentAhead = currentWayHasAheadSegment,
                     nextHop = nextHopAtNode,
                     mode = mode,
+                    incomingForward = forward,
                   )
                 if (feature != null) {
                   visitedJunctionNodes += nodeId
@@ -1892,6 +1894,7 @@ object AheadGraphAnalyzer {
                   edges = edges,
                   includeCurrentAhead = includeAhead,
                   mode = mode,
+                  incomingForward = approachFwd,
                 )
               if (feat != null) {
                 val dedup =
@@ -2175,6 +2178,7 @@ object AheadGraphAnalyzer {
     includeCurrentAhead: Boolean,
     mode: TravelMode,
     nextHop: NextHop? = null,
+    incomingForward: Boolean = true,
   ): RoadFeature? {
     val node = graph.nodes[junctionNodeId]
     val nodeTags = node?.tags
@@ -2531,6 +2535,7 @@ object AheadGraphAnalyzer {
       ruleId = outcome.ruleId,
       confidence = outcome.confidence,
       forkMainName = forkMainName,
+      lanes = parseLanesFor(incomingWay.tags, incomingForward),
     )
   }
 

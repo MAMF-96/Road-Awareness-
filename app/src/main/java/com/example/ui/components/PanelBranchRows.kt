@@ -82,6 +82,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -105,6 +109,8 @@ import com.example.R
 import com.example.data.model.AheadTimelineEntry
 import com.example.data.model.BilingualName
 import com.example.data.model.BranchStatus
+import com.example.data.model.Lane
+import com.example.data.model.LaneArrow
 import com.example.data.model.FeatureType
 import com.example.data.model.FoundRoadMatch
 import com.example.data.model.OffRoadCandidate
@@ -414,6 +420,7 @@ internal fun PortraitBranchRow(
   parentType: FeatureType,
   staggerOffsetMeters: Double? = null,
   frontageSide: RelativeDirection? = null,
+  lanes: List<Lane> = emptyList(),
   unitSystem: UnitSystem = UnitSystem.METRIC,
   isExpanded: Boolean,
   isFoundHighlight: Boolean = false,
@@ -507,6 +514,8 @@ internal fun PortraitBranchRow(
             color = MaterialTheme.colorScheme.onSurface,
           )
         }
+
+        LaneStrip(lanes = lanes, dir = branch.relativeDirection)
 
         if (parentType == FeatureType.ON_RAMP && isLink) {
           val joinText =
@@ -755,3 +764,46 @@ internal fun branchRoadClassIcon(highway: String?) =
     "service", "track" -> Icons.Default.SwapHoriz
     else -> Icons.Default.Home
   }
+
+private fun laneGlyph(a: LaneArrow): String =
+  when (a) {
+    LaneArrow.LEFT -> "\u2190"
+    LaneArrow.SLIGHT_LEFT, LaneArrow.MERGE_LEFT -> "\u2196"
+    LaneArrow.THROUGH -> "\u2191"
+    LaneArrow.SLIGHT_RIGHT, LaneArrow.MERGE_RIGHT -> "\u2197"
+    LaneArrow.RIGHT -> "\u2192"
+    LaneArrow.REVERSE -> "\u21A9"
+    LaneArrow.NONE -> "\u00B7"
+  }
+
+/** Compact per-lane arrows, left to right as on the road (forced LTR so RTL locales do not mirror lanes). Nothing when [lanes] is empty. */
+@Composable
+internal fun LaneStrip(lanes: List<Lane>, dir: RelativeDirection) {
+  if (lanes.isEmpty()) return
+  val serving = lanes.count { it.serves(dir) }
+  val desc = stringResource(R.string.lane_guidance_desc, lanes.size, serving)
+  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Row(
+      modifier = Modifier.semantics { contentDescription = desc },
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      lanes.forEach { lane ->
+        val on = lane.serves(dir)
+        Box(
+          modifier =
+            Modifier
+              .clip(RoundedCornerShape(4.dp))
+              .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+              .padding(horizontal = 4.dp, vertical = 1.dp),
+        ) {
+          Text(
+            text = lane.arrows.joinToString("") { laneGlyph(it) },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+  }
+}
