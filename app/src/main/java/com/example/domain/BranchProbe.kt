@@ -10,7 +10,6 @@ import com.example.data.model.RoadGraph
 import com.example.data.model.TravelMode
 import java.lang.ref.WeakReference
 import java.util.PriorityQueue
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Bounded Dijkstra over the loaded graph that proves a candidate branch is drivable and says where it leads
@@ -34,20 +33,34 @@ internal object BranchProbe {
 
   private data class Key(val wayId: Long, val entryNode: Long, val forward: Boolean)
 
-  private var cacheGraph = WeakReference<RoadGraph>(null)
-  private var cache = ConcurrentHashMap<Key, Outcome>()
+  private const val CACHE_SIZE = 4096
+  private const val EDGE_MARGIN_M = 20.0
+
+  /** Outcome plus the graph that produced it: an inconclusive entry is only reused for that same graph instance. */
+  private class Entry(val outcome: Outcome, val graph: WeakReference<RoadGraph>)
+
+  // Process-lifetime LRU keyed by stable OSM ids, so the verdict survives graph/chunk reloads (same branch must not flip type).
+  private val cache =
+    object : LinkedHashMap<Key, Entry>(256, 0.75f, true) {
+      override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Entry>) = size > CACHE_SIZE
+    }
 
   @Volatile var lastNodesVisited = 0
   @Volatile var searchesRun = 0
 
-  private fun cacheFor(graph: RoadGraph): ConcurrentHashMap<Key, Outcome> =
-    synchronized(this) {
-      if (cacheGraph.get() !== graph) {
-        cacheGraph = WeakReference(graph)
-        cache = ConcurrentHashMap()
-      }
-      cache
+  internal fun clearCache() = synchronized(cache) { cache.clear() }
+
+  private fun conclusive(o: Outcome) = o != Outcome.INCONCLUSIVE
+
+  /** True when [id] sits at the edge of the loaded tiles, so "nothing beyond it" proves nothing. */
+  private fun atLoadedEdge(graph: RoadGraph, id: Long): Boolean {
+    if (graph.loadedTiles.isEmpty()) return false
+    val p = graph.nodes[id]?.point ?: return true
+    return listOf(0.0, 90.0, 180.0, 270.0).any { b ->
+      val q = GeoMath.offsetPoint(p, b, EDGE_MARGIN_M)
+      graph.loadedTiles.none { q.lat in it.south..it.north && q.lon in it.west..it.east }
     }
+  }
 
   /** Legal to drive along [w] in the given direction (oneway, access, construction). */
   private fun legal(w: OsmWay, forward: Boolean): Boolean {
@@ -72,7 +85,14 @@ internal object BranchProbe {
     w.id in c.oppositeWayIds || (w.id !in c.wayIds && w.tags.effectiveOneway() != null && AnalyzerTags.hasSameRefOrName(c.tags, w.tags))
 
   fun probe(graph: RoadGraph, c: Corridor, entryNode: Long, branchWay: OsmWay, forward: Boolean): Outcome =
-    cacheFor(graph).getOrPut(Key(branchWay.id, entryNode, forward)) { search(graph, c, entryNode, branchWay, forward) }
+    Key(branchWay.id, entryNode, forward).let { k ->
+      val hit = synchronized(cache) { cache[k] }
+      if (hit != null && (conclusive(hit.outcome) || hit.graph.get() === graph)) return hit.outcome
+      val o = search(graph, c, entryNode, branchWay, forward)
+      // A conclusive verdict is never overwritten by an inconclusive one (truncated graph / budget).
+      synchronized(cache) { if (cache[k]?.outcome?.let(::conclusive) != true) cache[k] = Entry(o, WeakReference(graph)) }
+      o
+    }
 
   private fun search(graph: RoadGraph, c: Corridor, entry: Long, bw: OsmWay, forward: Boolean): Outcome {
     searchesRun++
@@ -123,7 +143,7 @@ internal object BranchProbe {
     }
     lastNodesVisited = settled.size
     // A frontier cut by the node budget or length cap means "not proven".
-    return if (capped || dist.keys.any { it !in settled }) Outcome.INCONCLUSIVE else Outcome.DEAD_END
+    return if (capped || dist.keys.any { it !in settled } || settled.any { atLoadedEdge(graph, it) }) Outcome.INCONCLUSIVE else Outcome.DEAD_END
   }
 
   /** Probes every branch of [feat]: drops undrivable ones and reclassifies a single-branch feature when the probe disagrees. */

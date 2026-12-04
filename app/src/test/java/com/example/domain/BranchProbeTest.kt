@@ -18,6 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BranchProbeTest {
+  @org.junit.Before fun resetCache() = BranchProbe.clearCache()
+
   private val origin = GeoPoint(30.0, 31.0)
 
   private fun pt(x: Double, y: Double) = GeoMath.offsetPoint(GeoMath.offsetPoint(origin, 0.0, y), 90.0, x)
@@ -197,5 +199,40 @@ class BranchProbeTest {
     val r = refine(g, feat(FeatureType.SERVICE_ROAD, branch(g, 9)))
     assertEquals(FeatureType.SERVICE_ROAD, r.type)
     assertEquals(1, r.branches.size)
+  }
+
+  // --- stability across graph instances ---
+
+  /** Service way 10 leaves node 2, curves out and rejoins node 3; [truncate] cuts the way at node 40 and makes x=100 the loaded edge. */
+  private fun rejoinGraph(truncate: Boolean): RoadGraph {
+    val b = base().n(40, 100.0, 25.0).n(41, 200.0, 25.0)
+    if (truncate) b.w(10, listOf(2, 40), OsmTags(highway = "service")) else b.w(10, listOf(2, 40, 41, 3), OsmTags(highway = "service"))
+    val g = b.build()
+    if (!truncate) return g
+    val p = pt(100.0, 25.0)
+    return g.copy(loadedTiles = listOf(com.example.data.model.LoadedTileBounds(0, 0, 0, p.lat - 0.01, p.lon - 0.01, p.lat + 0.01, p.lon + 0.00001)))
+  }
+
+  @Test
+  fun sameBranchOnTruncatedAndFullGraphGivesSameType() {
+    val full = rejoinGraph(false)
+    val cut = rejoinGraph(true)
+    assertEquals(Outcome.INCONCLUSIVE, probe(cut, 10)) // frontier reached the loaded edge: not a dead end
+    BranchProbe.clearCache()
+    assertEquals(Outcome.RETURNS_AHEAD, probe(full, 10))
+    assertEquals(Outcome.RETURNS_AHEAD, probe(cut, 10)) // stored conclusive verdict wins over the truncated graph
+    assertEquals(FeatureType.SERVICE_ROAD, refine(cut, feat(FeatureType.T_JUNCTION, branch(cut, 10))).type)
+    assertEquals(FeatureType.SERVICE_ROAD, refine(full, feat(FeatureType.T_JUNCTION, branch(full, 10))).type)
+  }
+
+  @Test
+  fun inconclusiveNeverOverridesConclusive_andIsRetriedOnANewGraph() {
+    val cut = rejoinGraph(true)
+    assertEquals(Outcome.INCONCLUSIVE, probe(cut, 10))
+    val before = BranchProbe.searchesRun
+    probe(cut, 10)
+    assertEquals(0, BranchProbe.searchesRun - before) // same graph: inconclusive reused
+    assertEquals(Outcome.RETURNS_AHEAD, probe(rejoinGraph(false), 10)) // new graph retried, conclusive stored
+    assertEquals(Outcome.RETURNS_AHEAD, probe(cut, 10))
   }
 }

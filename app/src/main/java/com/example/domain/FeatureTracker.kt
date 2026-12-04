@@ -34,6 +34,8 @@ class FeatureTracker {
   private val trackedPassBys = LinkedHashMap<String, TrackedPassBy>()
   private var trackedLandmarks: List<LandmarkAheadItem> = emptyList()
 
+  private val pendingType = HashMap<String, Pair<FeatureType, Int>>()
+
   private var lastMatchedWayId: Long? = null
   private var lastTracedWayIds: Set<Long> = emptySet()
   private var lastCorridorPoints: List<GeoPoint> = emptyList()
@@ -74,6 +76,7 @@ class FeatureTracker {
     trackedFeatures.clear()
     trackedPassBys.clear()
     trackedLandmarks = emptyList()
+    pendingType.clear()
     lastMatchedWayId = null
     lastTracedWayIds = emptySet()
     lastCorridorPoints = emptyList()
@@ -378,7 +381,8 @@ class FeatureTracker {
         newFeatures.maxOfOrNull { it.distanceMeters } ?: 0.0,
       )
 
-    for (feat in newFeatures) {
+    for (rawFeat in newFeatures) {
+      val feat = holdReclassifiedType(rawFeat)
       val key = stableKey(feat)
       newKeys += key
       val existing = trackedFeatures[key]
@@ -567,11 +571,39 @@ class FeatureTracker {
     )
   }
 
+  /**
+   * The same branch (anchor node + first branch way) reclassified between junction-like types keeps its shown type
+   * until the new type is seen in 2 consecutive analyses; the key embeds the type, so a flip would otherwise show both.
+   */
+  private fun holdReclassifiedType(f: RoadFeature): RoadFeature {
+    val node = f.anchorNodeId
+    val way = f.branches.firstOrNull()?.wayId
+    if (node == null || way == null || f.type !in RECLASSIFIABLE) return f
+    val fam = "${node}_$way"
+    val old =
+      trackedFeatures.values.firstOrNull {
+        it.feature.anchorNodeId == node && it.feature.branches.firstOrNull()?.wayId == way && it.feature.type in RECLASSIFIABLE
+      }
+    if (old == null || old.feature.type == f.type) {
+      pendingType.remove(fam)
+      return f
+    }
+    val n = (pendingType[fam]?.takeIf { it.first == f.type }?.second ?: 0) + 1
+    if (n >= 2) {
+      pendingType.remove(fam)
+      trackedFeatures.remove(old.key)
+      return f
+    }
+    pendingType[fam] = f.type to n
+    return f.copy(type = old.feature.type)
+  }
+
   private fun statsLine(): String =
     "kept=$keptCount add=$addedCount drop=$droppedCount($lastDropReason) noCorr=$consecutiveNoCorridorCount empty=${consecutiveEmptyFullPasses}/2"
 
   companion object {
     const val MAX_STALE_NO_CORRIDOR_MS = 15_000L
+    private val RECLASSIFIABLE = setOf(FeatureType.T_JUNCTION, FeatureType.Y_JUNCTION, FeatureType.OFF_RAMP, FeatureType.SERVICE_ROAD, FeatureType.U_TURN)
     fun stableKey(feature: RoadFeature): String {
       val typeKey = feature.effectiveDisplayType().name
       val nodeId = feature.anchorNodeId
