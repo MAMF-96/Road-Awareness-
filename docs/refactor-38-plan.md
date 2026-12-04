@@ -110,3 +110,4 @@ Steps:
 - step 21, 41c42b6, CI green
 - step 22, 391952f, unit tests hit robolectric fetch flake; code verified green by step 23 CI
 - step 23, 520a912, CI green
+- step 24, 48b282d, CI green (runAnalysis moved verbatim as extension; AnalysisOutput made internal)
