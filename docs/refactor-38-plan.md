@@ -22,7 +22,7 @@
   - `InspectorTextFormat.kt`: buildSingleStatusSummary, computeDiagnosticReason, formatCacheStatsText, formatAgeShort, extractHost, displayNameOrRef, shortFeatureTypeName, shortDirName, shortStatusWord, expectsMultipleBranches, buildInspectorPlainText.
 - [ ] 2 GraphInspectorBottomSheet body, first half: section extensions in `InspectorSheetSectionsA.kt`. Keep the signature.
 - [ ] 3 GraphInspectorBottomSheet body, second half: `InspectorSheetSectionsB.kt`. The shell stays.
-- [ ] 4 RoadLadderSection.kt, models and builder.
+- [x] 4 RoadLadderSection.kt, models and builder.
   - `RoadLadderModels.kt`: RoadLadderBranch, BlockedReason, blockedReasonOf, slowLaneEntryMeters, RoadLadderRow, LadderBuildResult, SideCountingContext, LadderDisplayMetrics, resolveLadderMetrics.
   - `RoadLadderBuilder.kt`: object RoadLadderBuilder, moved whole.
 - [ ] 5 `RoadLadderRows.kt`: CompactLadderRowItem, PassedStreetRow, RoadLadderRowItem, VerticalBranchEntry, DirectionCircleBadge, rowPrimaryBranch, DistanceTickDivider, LadderDividedRoadBanner, LadderUpdatingBanner, LadderYouHereThinLine.
@@ -88,3 +88,4 @@ Steps:
 ## Progress log
 (Append one line per step: step, commit SHA, CI result.)
 - step 1, ab688bf, CI green
+- step 4, 09c0763, CI green
