@@ -33,7 +33,7 @@ internal object BranchProbe {
 
   private data class Key(val wayId: Long, val entryNode: Long, val forward: Boolean)
 
-  private const val CACHE_SIZE = 4096
+  private const val CACHE_SIZE = 512 // each entry keeps its search signature (up to ~2000 nodes), so keep the LRU small
   private const val EDGE_MARGIN_M = 20.0
 
   /** Outcome plus the graph that produced it: an inconclusive entry is only reused for that same graph instance. */
