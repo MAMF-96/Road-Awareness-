@@ -272,6 +272,9 @@
     <string name="action_overview">Overview</string>
     <string name="action_exit_overview">Exit overview</string>
     <string name="landmarks_ahead_format">Landmarks ahead (%1$d)</string>
+    <string name="highway_fuel_format">Fuel %1$d m</string>
+    <string name="highway_rest_format">Rest area %1$d m</string>
+    <string name="highway_uturn_format">Next U-turn %1$d m</string>
     <string name="search_scope_on_road">On my road</string>
     <string name="search_scope_everywhere">Everywhere</string>
     <string name="search_moving_caution">Moving — glance only, keep eyes on road</string>

@@ -83,6 +83,8 @@ import com.example.domain.AheadTilePrefetchPlanner
 import com.example.domain.ArabicTtsAnnouncer
 import com.example.domain.FeatureTracker
 import com.example.domain.GeoMath
+import com.example.domain.HighwayInfo
+import com.example.domain.HighwayInfoCalculator
 import com.example.domain.LocalRoadSearchIndex
 import com.example.domain.MapMatcher
 import com.example.domain.RoadGeometryStepper
@@ -156,6 +158,7 @@ data class RoadHudUiState(
   val loadedCorridorMeters: Double = 0.0,
   val hiddenMinorCount: Int = 0,
   val landmarksAhead: List<LandmarkAheadItem> = emptyList(),
+  val highwayInfo: HighwayInfo? = null,
   val tracedPathSegments: List<TracedPathSegment> = emptyList(),
   val hasConfirmedEmptyAhead: Boolean = false,
   val horizonStoppedAtUnloadedBorder: Boolean = false,
@@ -3674,6 +3677,12 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
             countAnchorLabel = countAnchorLabel,
             corridorWorldPoints = preservedCorridor,
             loadedCorridorMeters = detailed?.loadedCorridorMeters ?: 0.0,
+            highwayInfo =
+              if (HighwayInfoCalculator.isHighway(match.primary?.way?.tags?.highway, snapshot.speedMps)) {
+                HighwayInfoCalculator.compute(preservedCorridor, snap.pois, features).takeUnless { it.isEmpty }
+              } else {
+                null
+              },
             hiddenMinorCount = detailed?.hiddenMinorCount ?: 0,
             landmarksAhead = output.reconciledLandmarks ?: detailed?.landmarksAhead ?: emptyList(),
             tracedPathSegments = detailed?.tracedPathSegments ?: emptyList(),

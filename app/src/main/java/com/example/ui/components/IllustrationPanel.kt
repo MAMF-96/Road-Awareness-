@@ -736,6 +736,21 @@ internal fun RoadAheadTimelineSection(
             color = MaterialTheme.colorScheme.primary,
           )
         }
+        uiState.highwayInfo?.let { hw ->
+          val parts =
+            listOfNotNull(
+              hw.fuelM?.let { stringResource(R.string.highway_fuel_format, it.toInt()) },
+              hw.restM?.let { stringResource(R.string.highway_rest_format, it.toInt()) },
+              hw.uTurnM?.let { stringResource(R.string.highway_uturn_format, it.toInt()) },
+            )
+          Text(
+            text = parts.joinToString("  ·  "),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag("highway_info_card"),
+          )
+        }
       }
 
       val overviewInteraction = rememberPressHapticInteractionSource()
