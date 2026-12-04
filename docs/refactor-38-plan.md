@@ -76,7 +76,7 @@ Pattern:
 
 Steps:
 - [x] 25a `AnalyzerTags.kt` (highway sets, name and ref helpers) and `AnalyzerGeometry.kt` (geometry helpers).
-- [ ] 25b `AnalyzerCurves.kt`: curve detection and SQUARE_NAME_HINTS.
+- [x] 25b `AnalyzerCurves.kt`: curve detection and SQUARE_NAME_HINTS.
 - [ ] 25c `AnalyzerCycles.kt`: cycle and roundabout detection, plus roundaboutCycleCache.
 - [ ] 25d `AnalyzerRamps.kt`: grade-separated crossings, chainedRampSplit, flyoverUTurnChain, isMedianUTurnConnector, isOppositeCarriageway.
 - [ ] 25e `AnalyzerDividedRoad.kt`: continuation and divided-road partner. Check where ScoredHop is declared.
@@ -112,3 +112,4 @@ Steps:
 - step 23, 520a912, CI green
 - step 24, 48b282d, CI green (runAnalysis moved verbatim as extension; AnalysisOutput made internal)
 - step 25a, 166edf5, CI green (AnalyzerTags, AnalyzerGeometry; moved via script, private members used across files made internal, delegates kept for non-private funs)
+- step 25b, 2e8fce7, CI green (AnalyzerCurves)
