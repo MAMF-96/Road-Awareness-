@@ -62,6 +62,25 @@ object AreaShapes {
       "city_district", "district", "borough", "city_block", "village", "town", "city",
     )
 
+  /** Wait spots may sit this far outside the area boundary. */
+  const val SPOT_OUTSIDE_TOL_M = 150.0
+  /** A point result with no enclosing area gets at most this circle (a 2 km circle spills into other districts). */
+  const val POINT_RADIUS_M = 800
+
+  fun pointRadius(selected: Int): Int = minOf(selected, POINT_RADIUS_M)
+
+  /** Smallest (by bounding box) of [areas] that [fits], or null when none does. */
+  fun smallestFitting(areas: List<List<List<GeoPoint>>>): List<List<GeoPoint>>? =
+    areas.filter { it.isNotEmpty() && fits(boundsOf(it)) }.minByOrNull { boundsOf(it).let { b -> b.widthMeters * b.heightMeters } }
+
+  /** 0 inside [shape], else the distance in meters to its boundary. */
+  fun outsideMeters(shape: AreaShape, p: GeoPoint): Double =
+    when {
+      shape.contains(p) -> 0.0
+      shape is CircleArea -> GeoMath.haversineMeters(shape.center, p) - shape.radiusMeters
+      else -> shape.rings.minOfOrNull { r -> r.zipWithNext().minOfOrNull { (a, b) -> GeoMath.projectPointOnSegment(p, a, b).distanceMeters } ?: Double.MAX_VALUE } ?: Double.MAX_VALUE
+    }
+
   fun fits(b: ShapeBounds): Boolean =
     b.widthMeters <= MAX_SIDE_M && b.heightMeters <= MAX_SIDE_M && b.widthMeters * b.heightMeters <= MAX_AREA_M2
 
