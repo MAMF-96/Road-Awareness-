@@ -42,10 +42,10 @@ import kotlin.math.min
 import kotlin.math.roundToLong
 import com.example.domain.AheadGraphAnalyzer.NextHop
 import com.example.domain.AheadGraphAnalyzer.TracedSegment
-import com.example.domain.AheadGraphAnalyzer.evaluateBranchStatus
 import com.example.domain.AnalyzerGeometry.cumulativeArcPositions
 import com.example.domain.AnalyzerGeometry.directedWayPoints
 import com.example.domain.AnalyzerGeometry.waysInBox
+import com.example.domain.AnalyzerJunctions.evaluateBranchStatus
 import com.example.domain.AnalyzerTags.LINK_HIGHWAYS
 import com.example.domain.AnalyzerTags.ONEWAY_VALUES
 import com.example.domain.AnalyzerTags.hasAnyNameOrRef

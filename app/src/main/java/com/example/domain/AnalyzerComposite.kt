@@ -41,8 +41,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 import com.example.domain.AheadGraphAnalyzer.TracedSegment
-import com.example.domain.AheadGraphAnalyzer.evaluateBranchStatus
-import com.example.domain.AheadGraphAnalyzer.findMinorSideBranch
 import com.example.domain.AnalyzerDividedRoad.CorridorPointWithDist
 import com.example.domain.AnalyzerDividedRoad.buildCorridorTimeline
 import com.example.domain.AnalyzerDividedRoad.collectConnectedSameIdentityOneway
@@ -52,6 +50,8 @@ import com.example.domain.AnalyzerDividedRoad.projectPointOntoTracedSegments
 import com.example.domain.AnalyzerDividedRoad.sliceWorldPath
 import com.example.domain.AnalyzerGeometry.waysInBox
 import com.example.domain.AnalyzerInterchanges.groupInterchangesInCorridor
+import com.example.domain.AnalyzerJunctions.evaluateBranchStatus
+import com.example.domain.AnalyzerJunctions.findMinorSideBranch
 import com.example.domain.AnalyzerTags.IGNORED_DRIVING_SERVICES
 import com.example.domain.AnalyzerTags.LINK_HIGHWAYS
 import com.example.domain.AnalyzerTags.highwayRank

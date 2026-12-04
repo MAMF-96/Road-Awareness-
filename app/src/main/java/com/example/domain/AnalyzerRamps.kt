@@ -43,11 +43,11 @@ import kotlin.math.roundToLong
 import com.example.domain.AheadGraphAnalyzer.ChainedRamp
 import com.example.domain.AheadGraphAnalyzer.RampLeaf
 import com.example.domain.AheadGraphAnalyzer.TracedSegment
-import com.example.domain.AheadGraphAnalyzer.evaluateBranchStatus
 import com.example.domain.AnalyzerDividedRoad.sameRoadIdentityForDivided
 import com.example.domain.AnalyzerDividedRoad.sliceWorldPath
 import com.example.domain.AnalyzerGeometry.directedBearingAtIndex
 import com.example.domain.AnalyzerGeometry.segmentIntersection
+import com.example.domain.AnalyzerJunctions.evaluateBranchStatus
 import com.example.domain.AnalyzerTags.effectiveLayer
 import com.example.domain.AnalyzerTags.hasAnyNameOrRef
 import com.example.domain.AnalyzerTags.isGradeSeparatedWay

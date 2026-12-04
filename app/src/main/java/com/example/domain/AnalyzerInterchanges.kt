@@ -41,9 +41,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 import com.example.domain.AheadGraphAnalyzer.ClassificationOutcome
-import com.example.domain.AheadGraphAnalyzer.evaluateBranchStatus
 import com.example.domain.AnalyzerDividedRoad.CorridorPointWithDist
 import com.example.domain.AnalyzerDividedRoad.sliceWorldPath
+import com.example.domain.AnalyzerJunctions.evaluateBranchStatus
 import com.example.domain.AnalyzerTags.LINK_HIGHWAYS
 import com.example.domain.AnalyzerTags.NON_DRIVING_HIGHWAYS
 import com.example.domain.AnalyzerTags.effectiveLayer
