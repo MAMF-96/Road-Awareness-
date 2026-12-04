@@ -792,6 +792,12 @@ fun RoadAwarenessScreenContent(
       var pillTopPx by remember(isLandscape) { mutableFloatStateOf(totalHeightPx) }
       var sheetTopPx by remember(isLandscape) { mutableFloatStateOf(totalHeightPx) }
 
+      var areaSheetTopPx by remember(isLandscape) { mutableFloatStateOf(totalHeightPx) }
+      // Area exits mode hides the portrait guidance card so the map stays visible above the sheet.
+      val hideTopCard = uiState.areaExits != null && !isLandscape
+      if (uiState.areaExits == null && areaSheetTopPx != totalHeightPx) areaSheetTopPx = totalHeightPx
+      if (hideTopCard && cardBottomPx != 0f) cardBottomPx = 0f
+
       if (uiState.selectedPin == null && uiState.activeFoundRoad == null && calloutBottomPx != 0f) {
         calloutBottomPx = 0f
       }
@@ -869,6 +875,8 @@ fun RoadAwarenessScreenContent(
           when {
             DevMode.isOn && uiState.isInspectorOpen && sheetTopPx < totalHeightPx ->
               (totalHeightPx - sheetTopPx + gap8Px).coerceAtLeast(navBottomPx)
+            uiState.areaExits != null && areaSheetTopPx < totalHeightPx ->
+              (totalHeightPx - areaSheetTopPx + gap8Px).coerceAtLeast(navBottomPx)
             controlsVisible && pillTopPx < totalHeightPx ->
               (totalHeightPx - pillTopPx + gap8Px).coerceAtLeast(navBottomPx)
             else -> navBottomPx
@@ -1267,7 +1275,7 @@ fun RoadAwarenessScreenContent(
         // PORTRAIT (unchanged layout)
         // 3. Floating Top Liquid Glass Info Card (below status bar inset, 8dp side margins)
         val outerVerticalPad = 4.dp
-        IllustrationPanel(
+        if (!hideTopCard) IllustrationPanel(
           uiState = uiState,
           maxScreenHeight = totalHeight,
           outerVerticalMargin = outerVerticalPad * 2 + statusTopDp,
@@ -1657,6 +1665,7 @@ fun RoadAwarenessScreenContent(
         onAreaDrawClear = onAreaDrawClear,
         onAreaDrawAnalyze = onAreaDrawAnalyze,
         onCloseArea = onCloseArea,
+        onAreaSheetTop = { areaSheetTopPx = it },
       )
 
       if (uiState.isWholeRoadOpen) {

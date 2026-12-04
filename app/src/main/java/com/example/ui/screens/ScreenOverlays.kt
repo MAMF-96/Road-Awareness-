@@ -180,6 +180,7 @@ internal fun BoxScope.ScreenTripAndAreaOverlays(
   onAreaDrawClear: () -> Unit,
   onAreaDrawAnalyze: () -> Unit,
   onCloseArea: () -> Unit,
+  onAreaSheetTop: (Float) -> Unit = {},
 ) {
   // Trip history screen (list), then one trip drawn on the map with its detail panel.
   if (uiState.isTripHistoryOpen) {
@@ -220,7 +221,8 @@ internal fun BoxScope.ScreenTripAndAreaOverlays(
       state = area,
       nameOrder = uiState.settings.nameOrder,
       unitSystem = uiState.effectiveUnitSystem,
-      maxHeight = if (isLandscape) totalHeight * 0.9f else totalHeight * 0.5f,
+      totalHeight = totalHeight,
+      isLandscape = isLandscape,
       onRadius = onAreaRadius,
       onSelectExit = onAreaSelectExit,
       onSelectSpot = onAreaSelectSpot,
@@ -236,7 +238,8 @@ internal fun BoxScope.ScreenTripAndAreaOverlays(
           .align(if (isLandscape) Alignment.BottomEnd else Alignment.BottomCenter)
           .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
           .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-          .widthIn(max = if (isLandscape) 360.dp else 600.dp),
+          .widthIn(max = if (isLandscape) 420.dp else 600.dp)
+          .onGloballyPositioned { onAreaSheetTop(it.boundsInRoot().top) },
     )
   }
 }

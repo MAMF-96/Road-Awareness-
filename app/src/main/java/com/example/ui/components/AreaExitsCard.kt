@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
@@ -35,6 +40,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +71,7 @@ import com.example.domain.Compass8
 import com.example.domain.RoadAxis
 import com.example.ui.AreaExitsError
 import com.example.ui.AreaExitsUiState
+import com.example.ui.AreaSheetDetent
 import com.example.ui.theme.GlassSurface
 import java.util.Locale
 
@@ -111,13 +120,14 @@ private fun shareSpot(context: Context, point: GeoPoint, text: String) {
   }
 }
 
-/** Bottom card of the Area exits feature: radius chips, main roads, exits, top 3 spots and Share. */
+/** Draggable bottom sheet of the Area exits feature: collapsed summary, half (exits + spots), expanded (search, chips, roads). */
 @Composable
 fun AreaExitsCard(
   state: AreaExitsUiState,
   nameOrder: NameOrder,
   unitSystem: UnitSystem,
-  maxHeight: Dp,
+  totalHeight: Dp,
+  isLandscape: Boolean,
   onRadius: (Int) -> Unit,
   onSelectExit: (Int?) -> Unit,
   onSelectSpot: (Int?) -> Unit,
@@ -138,29 +148,92 @@ fun AreaExitsCard(
     onSearch(query)
   }
   val context = LocalContext.current
+  var detent by rememberSaveable { mutableStateOf(state.defaultDetent) }
+  // Snap when results arrive (collapse) or the chooser/draw/error is shown again (half).
+  LaunchedEffect(state.defaultDetent) { detent = state.defaultDetent }
+  LaunchedEffect(state.selectedExitId, state.selectedSpotRank) {
+    if (state.selectedExitId != null || state.selectedSpotRank != null) detent = detent.onSelection()
+  }
+  val maxHeight = totalHeight * (if (isLandscape) detent.landscapeFraction else detent.portraitFraction)
+  val collapsed = detent == AreaSheetDetent.COLLAPSED
+  val expanded = detent == AreaSheetDetent.EXPANDED
+  val analysis = state.analysis
+  val errorRes =
+    state.error?.let {
+      when (it) {
+        AreaExitsError.NO_DATA -> R.string.area_error_no_data
+        AreaExitsError.TOO_BIG -> R.string.area_error_too_big
+        else -> R.string.area_error_no_exits
+      }
+    }
+  var dragPx by remember { mutableFloatStateOf(0f) }
   GlassSurface(
     shape = RoundedCornerShape(24.dp),
     highOpacity = true,
-    modifier = modifier.fillMaxWidth().heightIn(max = maxHeight).testTag("area_exits_card"),
+    modifier = modifier.fillMaxWidth().then(if (collapsed) Modifier else Modifier.heightIn(max = maxHeight)).testTag("area_exits_card"),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (collapsed) 14.dp else 8.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          text = stringResource(R.string.area_title),
-          fontSize = 18.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.weight(1f),
-        )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .draggable(
+              orientation = Orientation.Vertical,
+              state = rememberDraggableState { dragPx += it },
+              onDragStopped = {
+                if (dragPx < -48f) detent = detent.up() else if (dragPx > 48f) detent = detent.down()
+                dragPx = 0f
+              },
+            )
+            .testTag("area_sheet_handle"),
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = stringResource(R.string.area_title),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          val summary =
+            when {
+              collapsed && state.isLoading -> stringResource(R.string.area_loading)
+              collapsed && errorRes != null -> stringResource(errorRes)
+              analysis != null -> stringResource(R.string.area_summary, analysis.exits.size, state.spots.size)
+              else -> null
+            }
+          if (summary != null) {
+            Text(
+              summary,
+              fontSize = 14.sp,
+              maxLines = 1,
+              color = if (collapsed && errorRes != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.testTag("area_summary"),
+            )
+          }
+        }
+        IconButton(
+          onClick = { detent = if (collapsed) AreaSheetDetent.HALF else AreaSheetDetent.COLLAPSED },
+          modifier = Modifier.size(48.dp).testTag("area_sheet_toggle"),
+        ) {
+          Icon(
+            if (collapsed) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = stringResource(if (collapsed) R.string.area_sheet_expand else R.string.area_sheet_collapse),
+          )
+        }
         IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("area_exits_close")) {
           Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
         }
       }
       val draw = state.drawPoints
-      if (draw != null) {
+      // Choosing an area (no result yet) shows the search at half; once results exist it needs the expanded sheet.
+      val showChooser = !collapsed && (expanded || analysis == null)
+      if (collapsed) {
+        // summary row only
+      } else if (draw != null) {
         Text(
           stringResource(R.string.area_draw_hint, draw.size),
           fontSize = 14.sp,
@@ -187,7 +260,7 @@ fun AreaExitsCard(
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_analyze"),
           ) { Text(stringResource(R.string.area_draw_analyze)) }
         }
-      } else {
+      } else if (showChooser) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           OutlinedTextField(
             value = query,
@@ -251,8 +324,8 @@ fun AreaExitsCard(
           )
         }
       }
-      val analysis = state.analysis
       when {
+        collapsed -> Unit
         state.isLoading ->
           Row(
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(vertical = 8.dp),
@@ -262,24 +335,17 @@ fun AreaExitsCard(
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             Text(stringResource(R.string.area_loading), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
           }
-        state.error != null ->
+        errorRes != null ->
           Text(
-            text =
-              stringResource(
-                when (state.error) {
-                  AreaExitsError.NO_DATA -> R.string.area_error_no_data
-                  AreaExitsError.TOO_BIG -> R.string.area_error_too_big
-                  else -> R.string.area_error_no_exits
-                },
-              ),
+            text = stringResource(errorRes),
             fontSize = 15.sp,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(vertical = 8.dp).testTag("area_exits_error"),
           )
         analysis != null -> {
           LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
-            item { SectionTitle(R.string.area_main_roads) }
-            items(analysis.mainRoads) { road ->
+            if (expanded) item { SectionTitle(R.string.area_main_roads) }
+            if (expanded) items(analysis.mainRoads) { road ->
               Text(
                 text = "${areaRoadName(road.tags, nameOrder, unnamed)} · ${stringResource(axisRes(road.axis))}",
                 fontSize = 15.sp,
