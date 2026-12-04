@@ -157,6 +157,10 @@ data class OsmTags(
   val maxspeed: String? = null,
   /** OSM traffic_calming (speed bump/hump/table...), node tag. */
   val trafficCalming: String? = null,
+  /** Raw OSM turn:lanes[:forward|:backward]; only on Overpass data. See LaneGuidance. */
+  val turnLanes: String? = null,
+  val turnLanesForward: String? = null,
+  val turnLanesBackward: String? = null,
 ) {
   /** Posted limit in km/h, or null when absent/unparseable ("none", "signals", zone codes). */
   val maxspeedKmh: Int?
@@ -265,6 +269,9 @@ data class OsmTags(
       "military",
       "maxspeed",
       "traffic_calming",
+      "turn:lanes",
+      "turn:lanes:forward",
+      "turn:lanes:backward",
     )
 
     fun parseMaxspeedKmh(raw: String?): Int? {
@@ -314,6 +321,9 @@ data class OsmTags(
         military = raw["military"]?.takeIf { it.isNotBlank() },
         maxspeed = raw["maxspeed"]?.takeIf { it.isNotBlank() },
         trafficCalming = raw["traffic_calming"]?.takeIf { it.isNotBlank() },
+        turnLanes = raw["turn:lanes"]?.takeIf { it.isNotBlank() },
+        turnLanesForward = raw["turn:lanes:forward"]?.takeIf { it.isNotBlank() },
+        turnLanesBackward = raw["turn:lanes:backward"]?.takeIf { it.isNotBlank() },
       )
     }
   }
@@ -629,6 +639,8 @@ data class RoadFeature(
   val hiddenSubFeatures: List<RoadFeature> = emptyList(),
   val continuesAsName: BilingualName? = null,
   val forkMainName: BilingualName? = null,
+  /** Lanes of the incoming way just before this junction (from turn:lanes); empty when untagged. */
+  val lanes: List<Lane> = emptyList(),
 ) {
   fun isInterchangeGroup(): Boolean =
     type == FeatureType.INTERCHANGE ||
