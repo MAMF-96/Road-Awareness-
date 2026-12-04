@@ -448,6 +448,7 @@ fun RoadAwarenessScreen(
     onToggleTripHistory = { viewModel.setTripHistoryEnabled(it) },
     onClearTripHistory = { viewModel.clearTripHistory() },
     onOpenTripHistory = { viewModel.openTripHistory(it) },
+    onClearLearnedUTurns = { viewModel.clearLearnedUTurns() },
     onViewTrip = { viewModel.viewTrip(it) },
     onCloseTripView = { viewModel.closeTripView(it) },
     onAnalyzeArea = { viewModel.startAreaAnalysis(it) },
@@ -632,6 +633,7 @@ fun RoadAwarenessScreenContent(
   onToggleTripHistory: (Boolean) -> Unit = {},
   onClearTripHistory: () -> Unit = {},
   onOpenTripHistory: (Boolean) -> Unit = {},
+  onClearLearnedUTurns: () -> Unit = {},
   onViewTrip: (com.example.data.local.TripRecord) -> Unit = {},
   /** true = back to the trip list, false = close (map follows again). */
   onCloseTripView: (Boolean) -> Unit = {},
@@ -1615,6 +1617,7 @@ fun RoadAwarenessScreenContent(
           onToggleTripHistory = onToggleTripHistory,
           onClearTripHistory = onClearTripHistory,
           onOpenTripHistory = { onOpenTripHistory(true) },
+          onClearLearnedUTurns = onClearLearnedUTurns,
           onToggleChaseCamera = onToggleChaseCamera,
           onSelectChaseCameraDistance = onSelectChaseCameraDistance,
           onOpenTuneCamera = {

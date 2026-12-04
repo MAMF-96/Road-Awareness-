@@ -170,6 +170,7 @@ fun SettingsBottomSheet(
   onToggleTripHistory: (Boolean) -> Unit = {},
   @Suppress("UNUSED_PARAMETER") onClearTripHistory: () -> Unit = {},
   onOpenTripHistory: () -> Unit = {},
+  onClearLearnedUTurns: () -> Unit = {},
   onShowIntro: () -> Unit = {},
   onToggleChaseCamera: (Boolean) -> Unit = {},
   onSelectChaseCameraDistance: (ChaseCameraDistance) -> Unit = {},
@@ -563,6 +564,11 @@ fun SettingsBottomSheet(
           onToggle = onToggleTripHistory,
           onOpen = onOpenTripHistory,
         )
+
+        TextButton(
+          onClick = onClearLearnedUTurns,
+          modifier = Modifier.heightIn(min = 48.dp).testTag("clear_learned_u_turns_button"),
+        ) { Text(stringResource(R.string.learned_u_turns_clear)) }
 
         TextButton(
           onClick = onShowIntro,

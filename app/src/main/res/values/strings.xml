@@ -90,6 +90,8 @@
     <string name="feature_overpass_above">Overpass Above</string>
     <string name="feature_underpass_below">Underpass Below</string>
     <string name="feature_flyover_u_turn">Flyover U-turn</string>
+    <string name="feature_learned_u_turn">Learned U-turn</string>
+    <string name="learned_u_turns_clear">Clear learned U-turns</string>
     <string name="feature_u_turn">U-Turn</string>
     <string name="feature_dead_end">Dead End</string>
     <string name="feature_cul_de_sac">Cul-de-Sac</string>
