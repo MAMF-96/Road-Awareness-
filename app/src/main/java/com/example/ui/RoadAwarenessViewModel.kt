@@ -117,7 +117,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val LOCAL_SEARCH_TIMEOUT_MS = 5_000L
+internal const val LOCAL_SEARCH_TIMEOUT_MS = 5_000L
 
 class RoadAwarenessViewModel(application: Application) : AndroidViewModel(application) {
   private val db = RoadAwarenessDatabase.getInstance(application)
@@ -130,14 +130,14 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private val offlineRegions = com.example.data.offline.OfflineRegionManager.getInstance(application)
   private val tileDataSource: TileRoadGraphSource = offlineRegions.tileSource
   internal val searchService: SearchService = NominatimSearchService()
-  private val offlineNameSearch by lazy {
+  internal val offlineNameSearch by lazy {
     com.example.data.offline.search.OfflineNameSearch(
       com.example.data.offline.search.OfflineSearchDatabase.getInstance(application).dao()
     )
   }
-  private val routingService: RoutingService = ValhallaRoutingService()
+  internal val routingService: RoutingService = ValhallaRoutingService()
   internal val settingsRepo = SettingsRepository(application)
-  private val savedPinRepository = SavedPinRepository(db.savedPinDao())
+  internal val savedPinRepository = SavedPinRepository(db.savedPinDao())
   private val locationTracker = LocationTracker(application)
   private val ttsAnnouncer = ArabicTtsAnnouncer(application)
 
@@ -148,7 +148,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private val pipelineDispatcher = Dispatchers.Default.limitedParallelism(1)
   private val locationChannel = Channel<Pair<LocationSnapshot, Boolean>>(Channel.CONFLATED)
 
-  private val roadGraphRepository = RoadGraphRepository()
+  internal val roadGraphRepository = RoadGraphRepository()
   @Volatile private var overpassFailedForArea: Boolean = false
   @Volatile private var tileFailedForArea: Boolean = false
 
@@ -160,11 +160,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   @Volatile private var selectedOffRoadWayId: Long? = null
   @Volatile private var selectedOffRoadForwardOverride: Boolean? = null
 
-  private val pinDistanceCache = mutableMapOf<Long, MatrixDistanceResult>()
-  @Volatile private var rawSavedPins: List<SavedPin> = emptyList()
-  private var lastPinsMatrixOrigin: GeoPoint? = null
-  private var lastPinsMatrixMode: TravelMode? = null
-  private var lastPinsMatrixAtMs: Long = 0L
+  internal val pinDistanceCache = mutableMapOf<Long, MatrixDistanceResult>()
+  @Volatile internal var rawSavedPins: List<SavedPin> = emptyList()
+  internal var lastPinsMatrixOrigin: GeoPoint? = null
+  internal var lastPinsMatrixMode: TravelMode? = null
+  internal var lastPinsMatrixAtMs: Long = 0L
 
   private var tileFetchJob: Job? = null
   private var overpassFetchJob: Job? = null
@@ -186,11 +186,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     viewModelScope.launch(pipelineDispatcher + backgroundErrorHandler) { block() }
   }
   private var censusJob: Job? = null
-  private var searchJob: Job? = null
-  private var routeJob: Job? = null
-  private var pinsMatrixJob: Job? = null
+  internal var searchJob: Job? = null
+  internal var routeJob: Job? = null
+  internal var pinsMatrixJob: Job? = null
   private var liveMapIngestJob: Job? = null
-  private var pinsTickerJob: Job? = null
+  internal var pinsTickerJob: Job? = null
   private var lastProcessedLivePoint: GeoPoint? = null
   private var diagnosticsJob: Job? = null
   @Volatile private var lastDiagnosticsRefreshMs: Long = 0L
@@ -210,7 +210,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var overpassAutoRetryCellKey: String? = null
   @Volatile private var lastMapFeaturesQueriedCount: Int = 0
   @Volatile private var lastFallbackTriggerPoint: GeoPoint? = null
-  private val trailingBreadcrumbs = ArrayDeque<GeoPoint>()
+  internal val trailingBreadcrumbs = ArrayDeque<GeoPoint>()
   private var allTileLabelsVersion: Long = Long.MIN_VALUE
   private var allTileLabelsCache: List<TileNameLabelRecord> = emptyList()
   private val positionSourceFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -1937,475 +1937,71 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   fun updateSearchQuery(query: String) {
-    _uiState.update { it.copy(searchQuery = query) }
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) {
-      searchJob?.cancel()
-      _uiState.update {
-        it.copy(localFoundResults = emptyList(), searchResults = emptyList(), searchResultsOffline = false, isSearchingPlaces = false, searchFailed = false)
-      }
-      return
-    }
-    // Local index only while typing. Online (Nominatim) runs on the search key: its usage
-    // policy forbids autocomplete on the public server.
-    runLocalSearchNow(trimmed)
+    updateSearchQueryImpl(query)
   }
 
   fun setSearchScope(scope: SearchScope) {
-    if (_uiState.value.searchScope == scope) return
-    _uiState.update { it.copy(searchScope = scope) }
-    val trimmed = _uiState.value.searchQuery.trim()
-    if (trimmed.isNotEmpty()) {
-      if (scope == SearchScope.ON_MY_ROAD) {
-        searchJob?.cancel()
-        _uiState.update { it.copy(isSearchingPlaces = false) }
-        runLocalSearchNow(trimmed)
-      } else {
-        executeSearch()
-      }
-    }
+    setSearchScopeImpl(scope)
   }
 
   fun selectRecentSearchQuery(query: String) {
-    _uiState.update { it.copy(searchQuery = query) }
-    executeSearch()
-  }
-
-  private fun runLocalSearchNow(query: String) {
-    val snap = roadGraphRepository.currentSnapshot()
-    val state = _uiState.value
-    val matched = state.matchResult.primary ?: state.offRoadState.selectedCandidate?.candidate
-    val locPt = state.location?.point
-    val heading = state.location?.headingDeg
-    val mode = state.travelMode
-    val timeline = state.timelineEntries
-    val crumbs = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
-
-    searchJob?.cancel()
-    // Spinner while the local index runs, so a slow search never shows "No matching places".
-    _uiState.update { it.copy(isSearchingPlaces = true, searchFailed = false) }
-    searchJob =
-      viewModelScope.launch {
-       try {
-        val localHits =
-          boundedLocalSearch {
-            LocalRoadSearchIndex.searchLocal(
-              query = query,
-              graph = snap.graph,
-              pois = snap.pois,
-              matched = matched,
-              locationPoint = locPt,
-              headingDeg = heading,
-              trailingBreadcrumbs = crumbs,
-              mode = mode,
-              timelineEntries = timeline,
-            )
-          }
-        _uiState.update { it.copy(localFoundResults = localHits, isSearchingPlaces = false) }
-       } finally {
-        clearSpinnerIfCurrent()
-       }
-      }
-  }
-
-  /** Safety net: any exit of a search job (exception, cancel with no successor) turns the spinner off. */
-  private suspend fun clearSpinnerIfCurrent() {
-    // A newer search replaced this job and owns the flag.
-    if (searchJob === currentCoroutineContext()[Job] || searchJob?.isActive != true) {
-      _uiState.update { it.copy(isSearchingPlaces = false) }
-    }
-  }
-
-  /**
-   * Local road search off the main thread with a hard time cap: on a big graph it could run for
-   * many seconds and the sheet showed a spinner forever. Not a child of the caller, so the cap
-   * is not held up by the CPU-bound search finishing.
-   */
-  private suspend fun boundedLocalSearch(block: () -> List<FoundRoadMatch>): List<FoundRoadMatch> {
-    val job = viewModelScope.async(Dispatchers.Default) { runCatching(block).getOrElse { Log.w("SearchData", "Local search failed: ${it.message}"); emptyList() } }
-    return withTimeoutOrNull(LOCAL_SEARCH_TIMEOUT_MS) { job.await() }
-      ?: run {
-        job.cancel()
-        Log.w("SearchData", "Local search took over ${LOCAL_SEARCH_TIMEOUT_MS} ms")
-        emptyList()
-      }
+    selectRecentSearchQueryImpl(query)
   }
 
   fun executeSearch() {
-    val query = _uiState.value.searchQuery.trim()
-    if (query.isEmpty()) return
-    viewModelScope.launch { settingsRepo.addRecentSearch(query) }
-
-    val stateSnapshot = _uiState.value
-    val snap = roadGraphRepository.currentSnapshot()
-    val matched = stateSnapshot.matchResult.primary ?: stateSnapshot.offRoadState.selectedCandidate?.candidate
-    val activeOrigin = stateSnapshot.location?.point
-    val activeHeading = stateSnapshot.location?.headingDeg
-    val biasPoint = activeOrigin ?: GeoPoint(0.0, 0.0)
-    val mode = stateSnapshot.travelMode
-    val timeline = stateSnapshot.timelineEntries
-    val crumbs = synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.toList() }
-
-    searchJob?.cancel()
-    _uiState.update { it.copy(isSearchingPlaces = true, searchFailed = false) }
-    searchJob =
-      viewModelScope.launch {
-       try {
-        val localHits =
-          boundedLocalSearch {
-            LocalRoadSearchIndex.searchLocal(
-              query = query,
-              graph = snap.graph,
-              pois = snap.pois,
-              matched = matched,
-              locationPoint = activeOrigin,
-              headingDeg = activeHeading,
-              trailingBreadcrumbs = crumbs,
-              mode = mode,
-              timelineEntries = timeline,
-            )
-          }
-
-        if (_uiState.value.searchScope == SearchScope.ON_MY_ROAD) {
-          _uiState.update { it.copy(isSearchingPlaces = false, localFoundResults = localHits) }
-          return@launch
-        }
-
-        _uiState.update {
-          it.copy(isSearchingPlaces = true, searchResults = emptyList(), searchResultsOffline = false, localFoundResults = localHits)
-        }
-        val result = searchService.searchPlaces(query, biasPoint, limit = 8)
-        if (result.isFailure) Log.w("SearchData", "Online search failed: ${result.exceptionOrNull()?.message}")
-        // Online failed or found nothing: names from the downloaded offline areas (no network; never throws).
-        val offline =
-          if (result.getOrNull().isNullOrEmpty()) offlineNameSearch.search(query, activeOrigin, limit = 8) else emptyList()
-        val choice = com.example.data.offline.search.OfflineNameSearch.chooseSearchResults(result, offline)
-        if (choice.offline || choice.failed) {
-          _uiState.update {
-            it.copy(
-              isSearchingPlaces = false,
-              searchResults = choice.results,
-              searchResultsOffline = choice.offline,
-              searchFailed = choice.failed,
-            )
-          }
-          return@launch
-        }
-        val places = choice.results
-        if (activeOrigin == null) {
-          _uiState.update {
-            it.copy(
-              isSearchingPlaces = false,
-              searchResults = places.map { item -> item.copy(distanceMeters = null, distanceKind = DistanceKind.UNAVAILABLE) },
-            )
-          }
-          return@launch
-        }
-        _uiState.update { it.copy(isSearchingPlaces = false, searchResults = places) }
-        if (places.isEmpty()) return@launch
-
-        // Compute road distances for all visible results in ONE Valhalla matrix request
-        val matrix = routingService.computeDistanceMatrix(activeOrigin, places.map { it.point }, mode)
-        _uiState.update { state ->
-          state.copy(
-            searchResults =
-              state.searchResults.mapIndexed { idx, item ->
-                val distRes = matrix.getOrNull(idx)
-                if (distRes != null) {
-                  item.copy(
-                    distanceMeters = distRes.distanceMeters,
-                    distanceKind = distRes.kind,
-                  )
-                } else {
-                  item.copy(distanceMeters = null, distanceKind = DistanceKind.UNAVAILABLE)
-                }
-              },
-          )
-        }
-       } finally {
-        clearSpinnerIfCurrent()
-       }
-      }
+    executeSearchImpl()
   }
 
   fun selectFoundRoadMatch(match: FoundRoadMatch) {
-    if (_uiState.value.isRoutingToFoundRoad) {
-      clearActiveRoute()
-    }
-    _uiState.update { state ->
-      val nextIdx = match.matchedFeatureIndex ?: state.selectedFeatureIndex
-      state.copy(
-        activeFoundRoad = match,
-        isSearchOpen = false,
-        selectedPinId = null,
-        selectedFeatureIndex = nextIdx,
-      )
-    }
-    // Everywhere: a picked local hit is a chosen place like an online one, so it goes to Pins
-    // (typing shows only local hits since online search moved to the search key).
-    if (_uiState.value.searchScope == SearchScope.EVERYWHERE) {
-      val place = match.toSearchPlaceResult()
-      viewModelScope.launch { savedPinRepository.addOrUpdatePin(place) }
-    }
+    selectFoundRoadMatchImpl(match)
   }
 
   fun clearFoundRoadMatch() {
-    if (_uiState.value.isRoutingToFoundRoad) {
-      clearActiveRoute()
-    }
-    _uiState.update { it.copy(activeFoundRoad = null) }
+    clearFoundRoadMatchImpl()
   }
 
   fun focusOverviewOnFoundRoad() {
-    if (_uiState.value.activeFoundRoad == null) return
-    toggleOverviewMode(true)
+    focusOverviewOnFoundRoadImpl()
   }
 
   fun toggleRouteToFoundRoad() {
-    if (_uiState.value.isRoutingToFoundRoad) {
-      clearActiveRoute()
-      return
-    }
-    val found = _uiState.value.activeFoundRoad ?: return
-    val origin = _uiState.value.location?.point ?: return
-    val mode = _uiState.value.travelMode
-
-    routeJob?.cancel()
-    routeJob =
-      viewModelScope.launch {
-        _uiState.update {
-          it.copy(
-            activeRoutePinId = null,
-            isRoutingToFoundRoad = true,
-            isLoadingRoute = true,
-            explicitRoute = null,
-          )
-        }
-        val route =
-          routingService.computeRoute(
-            origin = origin,
-            destination = found.entryPoint,
-            mode = mode,
-            includeGeometry = true,
-          )
-        val valid = route.takeIf { r -> r.isAvailable && r.polyline.isNotEmpty() }
-        _uiState.update {
-          it.copy(
-            explicitRoute = valid,
-            isRoutingToFoundRoad = valid != null,
-            isLoadingRoute = false,
-          )
-        }
-      }
+    toggleRouteToFoundRoadImpl()
   }
 
   fun selectSearchPlace(place: SearchPlaceResult) {
-    viewModelScope.launch {
-      val saved = savedPinRepository.addOrUpdatePin(place)
-      if (place.distanceKind != DistanceKind.LOADING) {
-        pinDistanceCache[saved.id] =
-          MatrixDistanceResult(
-            distanceMeters = place.distanceMeters,
-            kind = place.distanceKind,
-          )
-      }
-      _uiState.update {
-        it.copy(
-          isSearchOpen = false,
-          isFollowingUser = false,
-          focusedPin = saved,
-          focusPinSignal = it.focusPinSignal + 1,
-          selectedPinId = null,
-        )
-      }
-      publishSavedPins()
-      if (place.distanceKind == DistanceKind.LOADING || place.distanceMeters == null) {
-        refreshSavedPinsDistances(force = true)
-      }
-    }
+    selectSearchPlaceImpl(place)
   }
 
   fun openPinsSheet(open: Boolean) {
-    _uiState.update { it.copy(isPinsSheetOpen = open) }
-    if (open && rawSavedPins.isNotEmpty()) {
-      refreshSavedPinsDistances(force = false)
-    }
+    openPinsSheetImpl(open)
   }
 
   fun selectPinForCallout(pinId: Long?) {
-    _uiState.update { it.copy(selectedPinId = pinId) }
+    selectPinForCalloutImpl(pinId)
   }
 
   fun focusOnPin(pin: SavedPin) {
-    _uiState.update {
-      it.copy(
-        isPinsSheetOpen = false,
-        isFollowingUser = false,
-        focusedPin = pin,
-        focusPinSignal = it.focusPinSignal + 1,
-        selectedPinId = pin.id,
-      )
-    }
+    focusOnPinImpl(pin)
   }
 
   fun togglePinSortOrder() {
-    _uiState.update {
-      val next =
-        if (it.pinSortOrder == PinSortOrder.NEAREST) PinSortOrder.NEWEST
-        else PinSortOrder.NEAREST
-      it.copy(pinSortOrder = next)
-    }
-    publishSavedPins()
+    togglePinSortOrderImpl()
   }
 
   fun routeToPin(pinId: Long, forceRecompute: Boolean = false) {
-    if (!forceRecompute && _uiState.value.activeRoutePinId == pinId) {
-      clearActiveRoute()
-      return
-    }
-    val pin = _uiState.value.savedPins.firstOrNull { it.id == pinId } ?: return
-    val origin = _uiState.value.location?.point ?: return
-    val mode = _uiState.value.travelMode
-
-    routeJob?.cancel()
-    routeJob =
-      viewModelScope.launch {
-        _uiState.update {
-          it.copy(
-            activeRoutePinId = pinId,
-            isRoutingToFoundRoad = false,
-            isLoadingRoute = true,
-            explicitRoute = if (forceRecompute) it.explicitRoute else null,
-          )
-        }
-        val route =
-          routingService.computeRoute(
-            origin = origin,
-            destination = pin.point,
-            mode = mode,
-            includeGeometry = true,
-          )
-        val valid = route.takeIf { r -> r.isAvailable && r.polyline.isNotEmpty() }
-        _uiState.update {
-          it.copy(
-            explicitRoute = valid,
-            activeRoutePinId = if (valid != null) pinId else null,
-            isLoadingRoute = false,
-          )
-        }
-      }
+    routeToPinImpl(pinId, forceRecompute)
   }
 
   fun clearActiveRoute() {
-    routeJob?.cancel()
-    _uiState.update {
-      it.copy(
-        activeRoutePinId = null,
-        isRoutingToFoundRoad = false,
-        explicitRoute = null,
-        isLoadingRoute = false,
-      )
-    }
+    clearActiveRouteImpl()
   }
 
   fun removePin(pinId: Long) {
-    if (_uiState.value.activeRoutePinId == pinId) {
-      clearActiveRoute()
-    }
-    _uiState.update {
-      it.copy(selectedPinId = if (it.selectedPinId == pinId) null else it.selectedPinId)
-    }
-    viewModelScope.launch { savedPinRepository.removePin(pinId) }
+    removePinImpl(pinId)
   }
 
   fun clearAllPins() {
-    clearActiveRoute()
-    _uiState.update {
-      it.copy(
-        selectedPinId = null,
-        isPinsSheetOpen = false,
-      )
-    }
-    viewModelScope.launch { savedPinRepository.clearAll() }
-  }
-
-  private fun publishSavedPins() {
-    val sortOrder = _uiState.value.pinSortOrder
-    val enriched =
-      rawSavedPins.map { pin ->
-        val cached = pinDistanceCache[pin.id]
-        if (cached != null) {
-          pin.copy(distanceMeters = cached.distanceMeters, distanceKind = cached.kind)
-        } else {
-          pin
-        }
-      }
-    val sorted =
-      when (sortOrder) {
-        PinSortOrder.NEAREST ->
-          enriched.sortedWith(
-            compareBy<SavedPin> { it.distanceMeters ?: Double.MAX_VALUE }
-              .thenByDescending { it.createdAtMs },
-          )
-        PinSortOrder.NEWEST -> enriched.sortedByDescending { it.createdAtMs }
-      }
-    _uiState.update { state ->
-      val validSelected = state.selectedPinId?.takeIf { id -> sorted.any { it.id == id } }
-      val validRoute = state.activeRoutePinId?.takeIf { id -> sorted.any { it.id == id } }
-      state.copy(
-        savedPins = sorted,
-        selectedPinId = validSelected,
-        activeRoutePinId = validRoute,
-        explicitRoute = if (validRoute != null) state.explicitRoute else null,
-      )
-    }
-  }
-
-  private fun ensurePinsRefreshTicker() {
-    if (pinsTickerJob?.isActive == true) return
-    pinsTickerJob =
-      viewModelScope.launch {
-        while (rawSavedPins.isNotEmpty()) {
-          delay(15_000L)
-          if (rawSavedPins.isEmpty()) break
-          refreshSavedPinsDistances(force = false)
-        }
-      }
-  }
-
-  private fun refreshSavedPinsDistances(force: Boolean) {
-    val pins = rawSavedPins
-    if (pins.isEmpty()) return
-    val origin = _uiState.value.location?.point ?: return
-    val mode = _uiState.value.travelMode
-    val now = System.currentTimeMillis()
-    val elapsed = now - lastPinsMatrixAtMs
-    val moved = lastPinsMatrixOrigin?.let { GeoMath.haversineMeters(it, origin) } ?: Double.MAX_VALUE
-    val modeChanged = lastPinsMatrixMode != mode
-    val hasUnresolved = pins.any { !pinDistanceCache.containsKey(it.id) }
-
-    if (!force && !hasUnresolved && !modeChanged && moved <= 50.0) {
-      return
-    }
-    if (!force && elapsed < 3_000L && !modeChanged && !hasUnresolved) {
-      return
-    }
-
-    pinsMatrixJob?.cancel()
-    pinsMatrixJob =
-      viewModelScope.launch {
-        lastPinsMatrixOrigin = origin
-        lastPinsMatrixMode = mode
-        lastPinsMatrixAtMs = System.currentTimeMillis()
-        val matrix = routingService.computeDistanceMatrix(origin, pins.map { it.point }, mode)
-        pins.forEachIndexed { idx, pin ->
-          val res = matrix.getOrNull(idx)
-          if (res != null) {
-            pinDistanceCache[pin.id] = res
-          }
-        }
-        publishSavedPins()
-      }
+    clearAllPinsImpl()
   }
 
   fun ingestLiveMapVectorFeatures(
