@@ -510,6 +510,16 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private fun learnUTurn(snapshot: LocationSnapshot) {
     val hit = uTurnDetector.onFix(snapshot.point, snapshot.speedMps) ?: return
     if (com.example.domain.LearnedUTurns.isKnown(hit.point, recentMapUTurnAnchors)) return
+    // No map loaded: the ring / on-road / divided-road checks cannot run, so learn nothing.
+    val snap = roadGraphRepository.currentSnapshot()
+    if (snap.graph.ways.isEmpty()) return
+    val ok =
+      com.example.domain.UTurnMapCheck.accept(
+        hit,
+        waysNear = { p, r -> snap.index.queryWaysAround(p, r) },
+        isRing = { com.example.domain.RoundaboutResolver.isRingWay(snap.graph, it) },
+      )
+    if (!ok) return
     viewModelScope.launch(tripIo) {
       learnedUTurns =
         learnedUTurnStore.save(

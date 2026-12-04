@@ -8,6 +8,8 @@ import com.example.domain.GeoMath
 import com.example.domain.LearnedUTurns
 import com.example.domain.UTurnDetection
 import com.example.domain.UTurnDetector
+import com.example.domain.UTurnMapCheck
+import com.example.data.model.OsmWay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -112,5 +114,37 @@ class LearnedUTurnsTest {
         emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), OsmTags(),
       )
     assertEquals(1, LearnedUTurns.inject(listOf(known), learned(0.0), corridor).size)
+  }
+
+  // Map checks: approach north along x=start; the opposite carriageway is 30 m east.
+  private fun way(id: Long, lonOffsetM: Double, oneway: String?, junction: String? = null, reverse: Boolean = false): OsmWay {
+    val pts = listOf(-300.0, 300.0).map { GeoMath.offsetPoint(GeoMath.offsetPoint(start, 90.0, lonOffsetM), 0.0, it) }
+    return OsmWay(id, pts.indices.map { id * 10 + it }, if (reverse) pts.reversed() else pts, OsmTags(highway = "primary", oneway = oneway, junction = junction))
+  }
+
+  private fun check(d: UTurnDetection, ways: List<OsmWay>) =
+    UTurnMapCheck.accept(d, { p, r -> ways.filter { w -> GeoMath.snapToPolyline(p, w.points).distanceMeters <= r } }, { it.tags.junction == "roundabout" })
+
+  private val onRoadTurn = UTurnDetection(start, 0.0, start, GeoMath.offsetPoint(start, 90.0, 30.0))
+  private val divided = listOf(way(1, 0.0, "yes"), way(2, 30.0, "yes", reverse = true))
+
+  @Test fun mapCheckAcceptsDividedRoadTurn() = assertTrue(check(onRoadTurn, divided))
+
+  @Test fun mapCheckRejectsRoundaboutRing() {
+    assertTrue(!check(onRoadTurn, divided + way(3, 5.0, "yes", junction = "roundabout")))
+  }
+
+  @Test fun mapCheckRejectsOffRoadEnd() {
+    val d = UTurnDetection(start, 0.0, start, GeoMath.offsetPoint(start, 90.0, 100.0))
+    assertTrue(!check(d, divided))
+  }
+
+  @Test fun mapCheckRejectsTwoWaySideStreetKTurn() {
+    val twoWay = listOf(way(1, 0.0, null), way(2, 30.0, null))
+    assertTrue(!check(onRoadTurn, twoWay))
+  }
+
+  @Test fun mapCheckAcceptsEndOnAntiparallelOnewayWithoutPartnerAtStart() {
+    assertTrue(check(onRoadTurn, listOf(way(1, 0.0, null), way(2, 30.0, "yes", reverse = true))))
   }
 }

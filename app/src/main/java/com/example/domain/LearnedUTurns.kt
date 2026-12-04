@@ -3,6 +3,7 @@ package com.example.domain
 import com.example.data.model.FeatureType
 import com.example.data.model.GeoPoint
 import com.example.data.model.OsmTags
+import com.example.data.model.OsmWay
 import com.example.data.model.RoadFeature
 import kotlin.math.abs
 
@@ -19,7 +20,13 @@ data class LearnedUTurn(
 }
 
 /** A detected maneuver: where it turned and the approach bearing. */
-data class UTurnDetection(val point: GeoPoint, val approachBearingDeg: Double)
+data class UTurnDetection(
+  val point: GeoPoint,
+  val approachBearingDeg: Double,
+  /** First and last fix of the maneuver (default: the apex). */
+  val start: GeoPoint = point,
+  val end: GeoPoint = point,
+)
 
 /**
  * Finds U-turns in a stream of GPS fixes. Pure logic, no clock. Fixes slower than [MIN_SPEED_MPS]
@@ -61,12 +68,12 @@ class UTurnDetector {
     var keepFrom = window.size
     while (keepFrom > 0 && path < MAX_PATH_M) path += window[--keepFrom].lengthM
     repeat(keepFrom) { window.removeAt(0) }
-    val hit = evaluate()
+    val hit = evaluate(point)
     if (hit != null) window.clear()
     return hit
   }
 
-  private fun evaluate(): UTurnDetection? {
+  private fun evaluate(end: GeoPoint): UTurnDetection? {
     val n = window.size
     if (n < 3 || abs(GeoMath.signedAngleDelta(window[n - 2].bearing, window[n - 1].bearing)) > TAIL_MAX_DEG) return null
     // Latest start first: the tightest window around the turn.
@@ -90,7 +97,7 @@ class UTurnDetector {
           break
         }
       }
-      return UTurnDetection(apex, window[s].bearing)
+      return UTurnDetection(apex, window[s].bearing, window[s].from, end)
     }
     return null
   }
@@ -177,5 +184,52 @@ object LearnedUTurns {
     }
     if (added.isEmpty()) return features
     return (features + added).sortedBy { it.distanceMeters }.mapIndexed { i, f -> f.copy(index = i) }
+  }
+}
+
+/**
+ * Map checks run before a detection is stored: not on a roundabout ring, both ends on a road, and a
+ * divided-road context (a K-turn in a two-way side street is not a U-turn spot).
+ * [waysNear] returns ways around a point within a radius; [isRing] tells roundabout rings.
+ */
+object UTurnMapCheck {
+  const val RING_NEAR_M = 30.0
+  const val ON_ROAD_M = 20.0
+  const val OPPOSITE_CARRIAGEWAY_M = 80.0
+  const val ANTIPARALLEL_DEG = 150.0
+
+  private class Hit(val way: OsmWay, val distM: Double, val travelBearing: Double)
+
+  private fun oneway(w: OsmWay) = w.tags.effectiveOneway().takeIf { it == "yes" || it == "-1" }
+
+  private fun hits(p: GeoPoint, radiusM: Double, waysNear: (GeoPoint, Double) -> List<OsmWay>): List<Hit> =
+    waysNear(p, radiusM).mapNotNull { w ->
+      if (w.points.size < 2) return@mapNotNull null
+      val s = GeoMath.snapToPolyline(p, w.points)
+      if (s.distanceMeters > radiusM) return@mapNotNull null
+      val brg = if (w.tags.effectiveOneway() == "-1") (s.segmentBearingDeg + 180.0) % 360.0 else s.segmentBearingDeg
+      Hit(w, s.distanceMeters, brg)
+    }
+
+  fun accept(
+    d: UTurnDetection,
+    waysNear: (GeoPoint, Double) -> List<OsmWay>,
+    isRing: (OsmWay) -> Boolean,
+  ): Boolean {
+    // (a) roundabout ring near the maneuver
+    if (listOf(d.start, d.point, d.end).any { p -> hits(p, RING_NEAR_M, waysNear).any { isRing(it.way) } }) return false
+    // (b) both ends on a road (not a parking lot / fuel station)
+    val startHit = hits(d.start, ON_ROAD_M, waysNear).minByOrNull { it.distM } ?: return false
+    val endHit = hits(d.end, ON_ROAD_M, waysNear).minByOrNull { it.distM } ?: return false
+    // (c) divided-road context
+    val endOnOpposite = oneway(endHit.way) != null && GeoMath.absAngleDiff(endHit.travelBearing, d.approachBearingDeg) >= ANTIPARALLEL_DEG
+    val startOneway = oneway(startHit.way) != null && GeoMath.absAngleDiff(startHit.travelBearing, d.approachBearingDeg) <= 60.0
+    val partnerNearby =
+      startOneway &&
+        hits(d.start, OPPOSITE_CARRIAGEWAY_M, waysNear).any {
+          it.way.id != startHit.way.id && oneway(it.way) != null &&
+            GeoMath.absAngleDiff(it.travelBearing, d.approachBearingDeg) >= ANTIPARALLEL_DEG
+        }
+    return endOnOpposite || partnerNearby
   }
 }
