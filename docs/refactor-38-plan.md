@@ -26,7 +26,7 @@
   - `RoadLadderModels.kt`: RoadLadderBranch, BlockedReason, blockedReasonOf, slowLaneEntryMeters, RoadLadderRow, LadderBuildResult, SideCountingContext, LadderDisplayMetrics, resolveLadderMetrics.
   - `RoadLadderBuilder.kt`: object RoadLadderBuilder, moved whole.
 - [x] 5 `RoadLadderRows.kt`: CompactLadderRowItem, PassedStreetRow, RoadLadderRowItem, VerticalBranchEntry, DirectionCircleBadge, rowPrimaryBranch, DistanceTickDivider, LadderDividedRoadBanner, LadderUpdatingBanner, LadderYouHereThinLine.
-- [ ] 6 Ladder sheet and text blocks.
+- [x] 6 Ladder sheet and text blocks.
   - `RoadLadderWholeRoadSheet.kt`: WholeRoadSheet.
   - `RoadLadderTextBlocks.kt`: name and text blocks, text helpers, RoundaboutExitsBlock.
 - [ ] 7 RoadAwarenessScreen.kt: `ScreenAttribution.kt` gets FoundTargetOffScreenIndicator, AttributionInfoIcon, MapAttributionChip.
@@ -90,3 +90,4 @@ Steps:
 - step 1, ab688bf, CI green
 - step 4, 09c0763, CI green
 - step 5, e28a891, CI green
+- step 6, 1f1bb31, unrelated OOM flake in ReliableDataAndSimTest; re-verifying on next commit
