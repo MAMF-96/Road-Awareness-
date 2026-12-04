@@ -76,6 +76,8 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
+import com.example.data.remote.TileSourceResolver.buildTileRequest
+import com.example.data.remote.TileSourceResolver.tileUrlFor
 
 /**
  * MapDataSource backed by z14 MVT vector tiles from the same keyless vector source as MAP_STYLE_LIGHT_URL.
@@ -999,24 +1001,6 @@ class TileRoadGraphSource(
     binaryCodec.refreshPinnedIfPresent(art, raw)
     return art
   }
-
-  private fun tileUrlFor(src: ResolvedVectorSource, tile: ZxyTile): String {
-    val urlY = if (src.scheme.equals("tms", ignoreCase = true)) (1 shl tile.z) - 1 - tile.y else tile.y
-    return src.tileUrlTemplate
-      .replace("{z}", tile.z.toString())
-      .replace("{x}", tile.x.toString())
-      .replace("{y}", urlY.toString())
-  }
-
-  /** One request shape for every tile fetch (live corridor, missing keys, offline areas). */
-  private fun buildTileRequest(src: ResolvedVectorSource, tile: ZxyTile): Request =
-    Request.Builder()
-      .url(tileUrlFor(src, tile))
-      .header("User-Agent", AppConfig.USER_AGENT)
-      .header("Accept", "*/*")
-      .header("X-Road-Tile-Request", "1")
-      .get()
-      .build()
 
   private fun appendLog(log: OverpassRequestLog) {
     _requestLogs.value = (listOf(log.copy(endpoint = ProtomapsConfig.redact(log.endpoint))) + _requestLogs.value).take(12)
