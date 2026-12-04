@@ -1,0 +1,89 @@
+# Refactor 38: split god objects (behavior-preserving)
+
+## Rules for every step
+- Move code only. No logic edits, renames, signature or default-arg changes.
+- Names used by tests (grep `app/src/test`) keep their name, package and call form. Use a one-line facade delegate or a same-package top-level `internal fun`.
+- Change `private` to `internal` only when needed. Never make anything `public`.
+- New files stay in the same package. No `@file:JvmName`. Keep KDoc and comments.
+- Kotlin `object` caches and locks: exactly one instance, moved with the code that owns it. `clearCompositeCache()` must still clear every cache.
+- Compose:
+  - Keep the params and call order.
+  - Keep `remember` state in the owner and pass it down.
+  - Add no wrapper composables, `key{}` or `Box`.
+  - Use `LazyListScope.`, `ColumnScope.` or `BoxScope.` extensions to keep the scope and z-order.
+- R8: check `app/proguard-rules.pro` for rules naming moved classes, and check reflection in tests (`getDeclaredMethod`).
+- Gradle doesn't run in the agent container. CI on main (debug build, unit tests, R8 release) is the gate: one commit per step, pushed to main, and CI must be green before the next step.
+- Domain files must stay free of `android.*`, because they are the KMP candidate.
+- Line numbers are approximate: re-grep before cutting.
+
+## A. UI composables
+- [ ] 1 GraphInspectorSheet.kt: move the helpers out.
+  - `InspectorDiagnosticsWidgets.kt`: OrientationDiagnosticsCard, orientationConstantName, InspectorReportFullScreenDialog, DebugOverrideBadge, DebugTouchTelemetryLine, InspectorTapTestSection, InspectorMiniChip.
+  - `InspectorTextFormat.kt`: buildSingleStatusSummary, computeDiagnosticReason, formatCacheStatsText, formatAgeShort, extractHost, displayNameOrRef, shortFeatureTypeName, shortDirName, shortStatusWord, expectsMultipleBranches, buildInspectorPlainText.
+- [ ] 2 GraphInspectorBottomSheet body, first half: section extensions in `InspectorSheetSectionsA.kt`. Keep the signature.
+- [ ] 3 GraphInspectorBottomSheet body, second half: `InspectorSheetSectionsB.kt`. The shell stays.
+- [ ] 4 RoadLadderSection.kt, models and builder.
+  - `RoadLadderModels.kt`: RoadLadderBranch, BlockedReason, blockedReasonOf, slowLaneEntryMeters, RoadLadderRow, LadderBuildResult, SideCountingContext, LadderDisplayMetrics, resolveLadderMetrics.
+  - `RoadLadderBuilder.kt`: object RoadLadderBuilder, moved whole.
+- [ ] 5 `RoadLadderRows.kt`: CompactLadderRowItem, PassedStreetRow, RoadLadderRowItem, VerticalBranchEntry, DirectionCircleBadge, rowPrimaryBranch, DistanceTickDivider, LadderDividedRoadBanner, LadderUpdatingBanner, LadderYouHereThinLine.
+- [ ] 6 Ladder sheet and text blocks.
+  - `RoadLadderWholeRoadSheet.kt`: WholeRoadSheet.
+  - `RoadLadderTextBlocks.kt`: name and text blocks, text helpers, RoundaboutExitsBlock.
+- [ ] 7 RoadAwarenessScreen.kt: `ScreenAttribution.kt` gets FoundTargetOffScreenIndicator, AttributionInfoIcon, MapAttributionChip.
+- [ ] 8 RoadAwarenessScreenContent: move overlay and panel blocks to `ScreenOverlays.kt` as BoxScope extensions. Keep z-order. Split into 8a and 8b if too big.
+
+## B. Data sources
+- [ ] 9 OverpassMapDataSource.
+  - `OverpassModels.kt`: GridCellId, GeoBbox.
+  - `OverpassParsing.kt`: internal object with parseOverpassJson, extractAllowedTags, quantizedCoordKey, mergeGraphs, buildBboxQuery, buildCellKey, halveBboxMin200m.
+  - The companion keeps the delegates.
+- [ ] 10 OverpassMapDataSource class body: move one cohesive cluster of ≤800 lines (cache or endpoint client) to an internal class, sharing one state instance. If no clean cluster exists, mark it deferred.
+- [ ] 11 TileRoadGraphSource.
+  - `TileModels.kt`: ZxyTile, OfflineTileResult, ResolvedVectorSource.
+  - `TileNameLabelIndex.kt`: NameLabelIndex.
+- [ ] 12 TileRoadGraphSource companion.
+  - `TileStitching.kt`: stitching and merge functions.
+  - `TileGeometry.kt`: tile math.
+  - The companion keeps the delegates.
+- [ ] 13 `TileGraphBuilder.kt`: decode, build, label and POI extraction, classFamily and related helpers. The companion keeps the delegates.
+- [ ] 14 TileRoadGraphSource class body.
+  - `TileSourceResolver.kt`: resolveVectorSource, fetchTextWithDiskFallback, tile URL and request.
+  - `TileOfflineDownloader.kt`: the offline download cluster. Defer it if the state coupling is heavy.
+  - Leave fetchCorridorStreamWithWindow untouched.
+
+## C. MapLibreHudView
+- [ ] 15 `HudBitmaps.kt`: debugGraphEdgeColorHex and the create*Bitmap functions.
+- [ ] 16 `HudStyleSetup.kt`: applyLightRoadContrast, setupHudLayers, buildRasterStyleJson, pruneHudImages. Keep the layer order verbatim.
+- [ ] 17 HUD features and sync.
+  - `HudFeatureBuilder.kt`: HudFeatureBuild, buildHudFeatures and its helpers.
+  - `HudLayerSync.kt`: HudSyncCache and syncHudLayers. Don't change how the cache is retained.
+
+## D. RoadAwarenessViewModel
+Method: clusters become `internal fun RoadAwarenessViewModel.xxx()` extensions in new files. The public VM methods stay as one-line delegates. State fields, Jobs and init order stay in the VM.
+- [ ] 18 `RoadHudUiState.kt`: InspectorSheetDetent, RoadHudUiState and the other top-level types.
+- [ ] 19 `VmAreaAnalysis.kt` (area functions) and `VmTripHistory.kt`.
+- [ ] 20 `VmSearch.kt` (search) and `VmPins.kt` (pins).
+- [ ] 21 `VmMockDrive.kt` (mock and simulate) and `VmTestSpots.kt`.
+- [ ] 22 `VmInspectorDebug.kt`. `VmSettings.kt` is optional.
+- [ ] 23 `VmDiagnostics.kt`: diagnostics, plus arabicFeatureAnnouncement as a top-level function.
+- [ ] 24 `VmCorridorFetch.kt` (fetch, retry, tiles, POIs, census) and `VmRunAnalysis.kt` (runAnalysis verbatim). Risk: high.
+
+## E. AheadGraphAnalyzer (last)
+Pattern:
+- Each part becomes an `internal object AnalyzerXxx` in com.example.domain.
+- AheadGraphAnalyzer keeps every name used by tests or other files as a delegate.
+- `RampLeaf` and `ChainedRamp` stay nested.
+
+Steps:
+- [ ] 25a `AnalyzerTags.kt` (highway sets, name and ref helpers) and `AnalyzerGeometry.kt` (geometry helpers).
+- [ ] 25b `AnalyzerCurves.kt`: curve detection and SQUARE_NAME_HINTS.
+- [ ] 25c `AnalyzerCycles.kt`: cycle and roundabout detection, plus roundaboutCycleCache.
+- [ ] 25d `AnalyzerRamps.kt`: grade-separated crossings, chainedRampSplit, flyoverUTurnChain, isMedianUTurnConnector, isOppositeCarriageway.
+- [ ] 25e `AnalyzerDividedRoad.kt`: continuation and divided-road partner. Check where ScoredHop is declared.
+- [ ] 25f `AnalyzerInterchanges.kt`: interchange grouping and logical ramps.
+- [ ] 25g `AnalyzerComposite.kt`: composite cache, keys and hashes, applyCompositeGrouping. Risk: high.
+- [ ] 25h `AnalyzerJunctions.kt` and `AnalyzerCensus.kt`. Split into two sessions if >1500 lines.
+- [ ] 25i `AnalyzerAheadSupport.kt`: the helpers around analyzeAheadDetailed. Do not split its body.
+
+## Progress log
+(Append one line per step: step, commit SHA, CI result.)
