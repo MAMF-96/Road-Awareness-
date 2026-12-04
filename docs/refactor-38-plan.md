@@ -25,7 +25,7 @@
 - [x] 4 RoadLadderSection.kt, models and builder.
   - `RoadLadderModels.kt`: RoadLadderBranch, BlockedReason, blockedReasonOf, slowLaneEntryMeters, RoadLadderRow, LadderBuildResult, SideCountingContext, LadderDisplayMetrics, resolveLadderMetrics.
   - `RoadLadderBuilder.kt`: object RoadLadderBuilder, moved whole.
-- [ ] 5 `RoadLadderRows.kt`: CompactLadderRowItem, PassedStreetRow, RoadLadderRowItem, VerticalBranchEntry, DirectionCircleBadge, rowPrimaryBranch, DistanceTickDivider, LadderDividedRoadBanner, LadderUpdatingBanner, LadderYouHereThinLine.
+- [x] 5 `RoadLadderRows.kt`: CompactLadderRowItem, PassedStreetRow, RoadLadderRowItem, VerticalBranchEntry, DirectionCircleBadge, rowPrimaryBranch, DistanceTickDivider, LadderDividedRoadBanner, LadderUpdatingBanner, LadderYouHereThinLine.
 - [ ] 6 Ladder sheet and text blocks.
   - `RoadLadderWholeRoadSheet.kt`: WholeRoadSheet.
   - `RoadLadderTextBlocks.kt`: name and text blocks, text helpers, RoundaboutExitsBlock.
@@ -89,3 +89,4 @@ Steps:
 (Append one line per step: step, commit SHA, CI result.)
 - step 1, ab688bf, CI green
 - step 4, 09c0763, CI green
+- step 5, e28a891, CI green
