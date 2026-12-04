@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly lint report (Thu 23:17 UTC); build/test jobs also run on it.
+    - cron: "17 23 * * 4"
   workflow_dispatch:
     inputs:
       ref:
@@ -117,6 +120,8 @@ jobs:
 
   lint:
     name: Lint (report only)
+    # Lint takes up to 50 min, so it runs weekly or on demand, not on every push.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
