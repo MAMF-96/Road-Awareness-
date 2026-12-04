@@ -50,6 +50,7 @@ object AheadGraphAnalyzer {
     setOf("motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link")
   private val BARRIER_BLOCKING_TYPES = setOf("gate", "lift_gate", "bollard")
   private val CHECKPOINT_BARRIER_TYPES = setOf("border_control", "checkpoint")
+  private const val BUMP_CLUSTER_M = 25.0
   private val SPEED_BUMP_VALUES = setOf("bump", "hump", "table", "cushion", "yes", "dip", "rumble_strip", "speed_bump", "speed_hump")
   private val ONEWAY_VALUES = setOf("yes", "-1")
 
@@ -1200,7 +1201,7 @@ object AheadGraphAnalyzer {
         }
 
       val indexed =
-        filteredFeatures.mapIndexed { idx, feat ->
+        clusterSpeedBumps(filteredFeatures).mapIndexed { idx, feat ->
           val num = idx + 1
           val relettered =
             feat.branches.mapIndexed { bIdx, branch ->
@@ -2030,6 +2031,22 @@ object AheadGraphAnalyzer {
       }
     }
     return true
+  }
+
+  /** Bumps within BUMP_CLUSTER_M of the previous bump merge into the first; the rest sit in hiddenSubFeatures (count = 1 + size). */
+  internal fun clusterSpeedBumps(sorted: List<RoadFeature>): List<RoadFeature> {
+    val out = ArrayList<RoadFeature>(sorted.size)
+    for (f in sorted) {
+      val i = if (f.type == FeatureType.SPEED_BUMP) out.indexOfLast { it.type == FeatureType.SPEED_BUMP } else -1
+      val head = out.getOrNull(i)
+      val last = head?.let { it.hiddenSubFeatures.lastOrNull() ?: it }
+      if (head != null && last != null && f.distanceMeters - last.distanceMeters <= BUMP_CLUSTER_M) {
+        out[i] = head.copy(hiddenSubFeatures = head.hiddenSubFeatures + f)
+      } else {
+        out += f
+      }
+    }
+    return out
   }
 
   private fun classifyOverpassNodeTag(tags: OsmTags): ClassificationOutcome? {
