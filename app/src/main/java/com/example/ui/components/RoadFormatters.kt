@@ -467,6 +467,7 @@ fun InlineBilingualRoadName(
 @Composable
 fun featureDisplayTitle(feature: RoadFeature): String =
   if (feature.ruleId == "flyover_u_turn") stringResource(R.string.feature_flyover_u_turn)
+  else if (feature.ruleId == "learned_u_turn") stringResource(R.string.feature_learned_u_turn)
   else featureTypeTitle(feature.effectiveDisplayType())
 
 @Composable

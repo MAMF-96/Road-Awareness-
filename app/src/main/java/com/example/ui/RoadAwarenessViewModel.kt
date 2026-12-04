@@ -496,7 +496,35 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   @Volatile private var tripGen = 0
   private var followBeforeTripView = true
 
+  // Learned U-turns: detected from the live fixes (independent of trip history), stored on this device only.
+  private val learnedUTurnStore =
+    com.example.data.local.LearnedUTurnStore(
+      java.io.File(application.filesDir, com.example.data.local.LearnedUTurnStore.FILE_NAME),
+    )
+  private val uTurnDetector = com.example.domain.UTurnDetector()
+  @Volatile private var learnedUTurns: List<com.example.domain.LearnedUTurn> = emptyList()
+  /** Anchors of map U-turns seen ahead recently; a maneuver near one is not "new". */
+  @Volatile private var recentMapUTurnAnchors: List<GeoPoint> = emptyList()
+
+  /** Feeds the detector; a U-turn away from every known map U-turn is merged into the store. */
+  private fun learnUTurn(snapshot: LocationSnapshot) {
+    val hit = uTurnDetector.onFix(snapshot.point, snapshot.speedMps) ?: return
+    if (com.example.domain.LearnedUTurns.isKnown(hit.point, recentMapUTurnAnchors)) return
+    viewModelScope.launch(tripIo) {
+      learnedUTurns =
+        learnedUTurnStore.save(
+          com.example.domain.LearnedUTurns.merge(learnedUTurnStore.load(), hit, snapshot.timestampMs),
+        )
+    }
+  }
+
+  fun clearLearnedUTurns() {
+    learnedUTurns = emptyList()
+    viewModelScope.launch(tripIo) { learnedUTurnStore.clear() }
+  }
+
   init {
+    viewModelScope.launch(tripIo) { learnedUTurns = learnedUTurnStore.load() }
     viewModelScope.launch(Dispatchers.IO) {
       val summary = CrashDiagnostics.readLastExitSummary(getApplication())
       _uiState.update { it.copy(lastExitSummary = summary) }
@@ -2846,6 +2874,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     } else {
       refreshPipelineDiagnostics(curSnap)
     }
+    learnUTurn(snapshot)
     // Recorded per fix (runAnalysis can be cancelled by the next fix before it reaches the end).
     recordTripSample(
       snapshot,
@@ -3375,6 +3404,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                   res.tracedPathSegments.forEach { add(it.wayId) }
                 }
               val hasSegments = res.analysisHealth.tracedSegmentsCount > 0 || res.corridorWorldPoints.size >= 2
+              // Remember map U-turns (so a maneuver there is not "learned") and add learned ones ahead.
+              recentMapUTurnAnchors =
+                (res.features.filter { it.type == FeatureType.U_TURN }.map { it.anchor } + recentMapUTurnAnchors).take(30)
+              val learnedAwareFeatures =
+                com.example.domain.LearnedUTurns.inject(res.features, learnedUTurns, res.corridorWorldPoints)
               val reconciled =
                 synchronized(trackerLock) {
                   featureTracker.reconcile(
@@ -3384,7 +3418,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
                     tracedWayIds = tracedIds,
                     corridorWorldPoints = res.corridorWorldPoints,
                     userPosition = snapshot.point,
-                    newFeatures = res.features,
+                    newFeatures = learnedAwareFeatures,
                     newTimelineEntries = res.timelineEntries,
                     newLandmarks = res.landmarksAhead,
                     loadedCorridorMeters = res.loadedCorridorMeters,
