@@ -1638,64 +1638,26 @@ fun RoadAwarenessScreenContent(
         )
       }
 
-      // Trip history screen (list), then one trip drawn on the map with its detail panel.
-      if (uiState.isTripHistoryOpen) {
-        TripHistorySheet(
-          trips = uiState.trips,
-          unitSystem = uiState.effectiveUnitSystem,
-          isLandscape = isLandscape,
-          maxSheetHeight = (totalHeight * 0.85f).coerceAtLeast(200.dp),
-          onOpenTrip = onViewTrip,
-          onClearAll = onClearTripHistory,
-          onDismiss = { onOpenTripHistory(false) },
-          modifier =
-            Modifier
-              .align(Alignment.BottomCenter)
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-              .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-        )
-      }
-      uiState.viewedTrip?.let { trip ->
-        TripDetailPanel(
-          trip = trip,
-          unitSystem = uiState.effectiveUnitSystem,
-          maxHeight = totalHeight * 0.42f,
-          onBack = { onCloseTripView(true) },
-          onDelete = { onDeleteTrip(trip.id) },
-          onClose = { onCloseTripView(false) },
-          modifier =
-            Modifier
-              .align(Alignment.BottomCenter)
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-              .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-              .widthIn(max = 600.dp),
-        )
-      }
-
-      uiState.areaExits?.let { area ->
-        AreaExitsCard(
-          state = area,
-          nameOrder = uiState.settings.nameOrder,
-          unitSystem = uiState.effectiveUnitSystem,
-          maxHeight = if (isLandscape) totalHeight * 0.9f else totalHeight * 0.5f,
-          onRadius = onAreaRadius,
-          onSelectExit = onAreaSelectExit,
-          onSelectSpot = onAreaSelectSpot,
-          onSearch = onAreaSearch,
-          onPickPlace = onAreaPickPlace,
-          onDrawStart = onAreaDrawStart,
-          onDrawUndo = onAreaDrawUndo,
-          onDrawClear = onAreaDrawClear,
-          onDrawAnalyze = onAreaDrawAnalyze,
-          onClose = onCloseArea,
-          modifier =
-            Modifier
-              .align(if (isLandscape) Alignment.BottomEnd else Alignment.BottomCenter)
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-              .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-              .widthIn(max = if (isLandscape) 360.dp else 600.dp),
-        )
-      }
+      ScreenTripAndAreaOverlays(
+        uiState = uiState,
+        isLandscape = isLandscape,
+        totalHeight = totalHeight,
+        onViewTrip = onViewTrip,
+        onClearTripHistory = onClearTripHistory,
+        onOpenTripHistory = onOpenTripHistory,
+        onCloseTripView = onCloseTripView,
+        onDeleteTrip = onDeleteTrip,
+        onAreaRadius = onAreaRadius,
+        onAreaSelectExit = onAreaSelectExit,
+        onAreaSelectSpot = onAreaSelectSpot,
+        onAreaSearch = onAreaSearch,
+        onAreaPickPlace = onAreaPickPlace,
+        onAreaDrawStart = onAreaDrawStart,
+        onAreaDrawUndo = onAreaDrawUndo,
+        onAreaDrawClear = onAreaDrawClear,
+        onAreaDrawAnalyze = onAreaDrawAnalyze,
+        onCloseArea = onCloseArea,
+      )
 
       if (uiState.isWholeRoadOpen) {
         WholeRoadSheet(
