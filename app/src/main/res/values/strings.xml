@@ -488,6 +488,9 @@
     <string name="protomaps_file_current">Imported file: %1$s</string>
     <string name="map_service_note">If the selected service fails, the app switches to the other one for this session. Offline map downloads always use OpenFreeMap.</string>
     <string name="area_analyze">Analyze area</string>
+    <string name="area_summary">%1$d exits · %2$d waiting spots</string>
+    <string name="area_sheet_expand">Expand</string>
+    <string name="area_sheet_collapse">Collapse</string>
     <string name="area_title">Area exits</string>
     <string name="area_loading">Analyzing area…</string>
     <string name="area_error_no_data">No road data for this area. Check your connection or download the area for offline use.</string>

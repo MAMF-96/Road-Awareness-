@@ -496,6 +496,9 @@
     <string name="protomaps_file_current">الملف المستورد: %1$s</string>
     <string name="map_service_note">إذا فشلت الخدمة المختارة يتحول التطبيق إلى الأخرى في هذه الجلسة. تنزيل الخرائط دون اتصال يستخدم OpenFreeMap دائمًا.</string>
     <string name="area_analyze">تحليل المنطقة</string>
+    <string name="area_summary">%1$d مخارج · %2$d أماكن انتظار</string>
+    <string name="area_sheet_expand">توسيع</string>
+    <string name="area_sheet_collapse">طي</string>
     <string name="area_title">مخارج المنطقة</string>
     <string name="area_loading">جارٍ تحليل المنطقة…</string>
     <string name="area_error_no_data">لا توجد بيانات طرق لهذه المنطقة. تحقق من الاتصال أو نزّل المنطقة للاستخدام دون إنترنت.</string>

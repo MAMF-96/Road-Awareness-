@@ -763,7 +763,8 @@ private fun MapLibreHudViewInternal(
   }
 
   // Fit the camera to the analysis circle when it opens or its radius changes.
-  LaunchedEffect(mapInstance, uiState.areaExits?.center, uiState.areaExits?.radiusMeters, uiState.areaExits?.polygon) {
+  // cameraPaddingBottomPx: refit above the sheet when it snaps between detents.
+  LaunchedEffect(mapInstance, uiState.areaExits?.center, uiState.areaExits?.radiusMeters, uiState.areaExits?.polygon, cameraPaddingBottomPx) {
     if (isMapDestroyed || mapView.isDestroyed) return@LaunchedEffect
     val map = mapInstance ?: return@LaunchedEffect
     val area = uiState.areaExits ?: return@LaunchedEffect
