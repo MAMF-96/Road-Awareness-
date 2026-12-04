@@ -37,11 +37,42 @@ object RoundaboutResolver {
   private const val LABEL_ALONG_M = 25.0
   private const val NAME_FOLLOW_M = 150.0
   private const val NAME_FOLLOW_HOPS = 3
+  private const val ARC_MAX_M = 800.0
+  private val SQUARE_NAME = Regex("ميدان|midan|maidan|square", RegexOption.IGNORE_CASE)
+
+  private fun normAr(s: String): String =
+    s.trim().lowercase()
+      .replace(Regex("[\u064B-\u0652\u0640]"), "")
+      .replace(Regex("[أإآٱ]"), "ا")
+      .replace('ة', 'ه')
+      .replace('ى', 'ي')
+
+  private fun names(w: OsmWay): List<String> = listOfNotNull(w.tags.name, w.tags.nameAr, w.tags.nameEn).filter { it.isNotBlank() }
+
+  /**
+   * Square drawn as an OPEN oneway arc (no closed ring): a oneway way named ميدان/Midan/Maidan/Square.
+   * Two-way streets with such a name are NOT arcs: there is no single travel direction to order exits
+   * by, and ميدان is also commonly part of ordinary two-way street names.
+   */
+  fun isSquareArc(w: OsmWay): Boolean {
+    val dir = w.tags.effectiveOneway()
+    if (dir != "yes" && dir != "-1") return false
+    if (!navigable(w, TravelMode.DRIVING) || w.tags.highway?.lowercase()?.trim()?.startsWith("motorway") == true) return false
+    return names(w).any { SQUARE_NAME.containsMatchIn(normAr(it)) }
+  }
+
+  private fun isArcOnly(graph: RoadGraph, w: OsmWay): Boolean =
+    isSquareArc(w) && !isTagRing(w) && w.id !in RoundaboutGeometry.ringWayIds(graph)
+
+  private fun sameSquare(a: OsmWay, b: OsmWay): Boolean {
+    val bn = names(b).map(::normAr)
+    return names(a).map(::normAr).any { it in bn }
+  }
 
   fun isTagRing(w: OsmWay): Boolean = w.tags.junction?.lowercase()?.trim().let { it == "roundabout" || it == "circular" }
 
   /** Tagged ring, or (tile graphs without any junction tag) a ring found by geometry. */
-  fun isRingWay(graph: RoadGraph, w: OsmWay): Boolean = isTagRing(w) || w.id in RoundaboutGeometry.ringWayIds(graph)
+  fun isRingWay(graph: RoadGraph, w: OsmWay): Boolean = isTagRing(w) || w.id in RoundaboutGeometry.ringWayIds(graph) || isSquareArc(w)
 
   fun ringWayAtNode(graph: RoadGraph, nodeId: Long): OsmWay? =
     graph.nodeToWays[nodeId].orEmpty().mapNotNull { graph.ways[it] }.firstOrNull { isRingWay(graph, it) }
@@ -67,6 +98,7 @@ object RoundaboutResolver {
     entryPoint: GeoPoint? = null,
   ): RoundaboutOverview? {
     if (!isRingWay(graph, seed)) return null
+    val arc = isArcOnly(graph, seed)
     // 1) every connected ring way (closed or split into several): flood over shared nodes.
     val ring = LinkedHashMap<Long, OsmWay>()
     val queue = ArrayDeque<OsmWay>()
@@ -76,7 +108,7 @@ object RoundaboutResolver {
       for (nid in queue.removeFirst().nodeIds) {
         for (wid in graph.nodeToWays[nid].orEmpty()) {
           val w = graph.ways[wid] ?: continue
-          if (wid !in ring && isRingWay(graph, w)) {
+          if (wid !in ring && isRingWay(graph, w) && isArcOnly(graph, w) == arc && (!arc || sameSquare(seed, w))) {
             ring[wid] = w
             queue.add(w)
           }
@@ -103,10 +135,26 @@ object RoundaboutResolver {
       order += cur
       cur = next[cur]?.firstOrNull { it !in seen && it in allNodes }
     }
-    for (n in allNodes) if (seen.add(n)) order += n // incomplete ring: keep stray nodes' exits
+    if (arc) {
+      // open arc: keep only the chain ahead of the entry, capped at ARC_MAX_M of travel.
+      var cum = 0.0
+      var keep = order.size
+      for (i in 1 until order.size) {
+        cum += GeoMath.haversineMeters(graph.nodes.getValue(order[i - 1]).point, graph.nodes.getValue(order[i]).point)
+        if (cum > ARC_MAX_M) {
+          keep = i
+          break
+        }
+      }
+      while (order.size > keep) order.removeAt(order.lastIndex)
+      allNodes.retainAll(order.toSet())
+      ring.entries.removeAll { e -> e.value.nodeIds.none { it in allNodes } }
+    } else {
+      for (n in allNodes) if (seen.add(n)) order += n // incomplete ring: keep stray nodes' exits
+    }
 
     // 3) exits; the entry node is visited last so ordinals count from the entry.
-    val visit = order.indices.drop(1) + 0
+    val visit = if (arc) order.indices.toList() else order.indices.drop(1) + 0
     val exits = ArrayList<RoundaboutExit>()
     for (ringIdx in visit) {
       val node = order[ringIdx]
@@ -137,11 +185,22 @@ object RoundaboutResolver {
       ringWayIds = ring.keys.toSet(),
       ringNodeIds = order,
       ringPoints = pts,
-      center = GeoPoint(pts.sumOf { it.lat } / pts.size, pts.sumOf { it.lon } / pts.size),
+      center = if (arc) midpoint(pts) else GeoPoint(pts.sumOf { it.lat } / pts.size, pts.sumOf { it.lon } / pts.size),
       name = name,
       entryNodeId = start,
       exits = numbered,
     )
+  }
+
+  /** Point halfway along the polyline (an arc's centroid can fall off the road). */
+  private fun midpoint(pts: List<GeoPoint>): GeoPoint {
+    var half = pathLength(pts) / 2
+    for ((a, b) in pts.zipWithNext()) {
+      val d = GeoMath.haversineMeters(a, b)
+      if (d >= half && d > 0) return GeoPoint(a.lat + (b.lat - a.lat) * half / d, a.lon + (b.lon - a.lon) * half / d)
+      half -= d
+    }
+    return pts.last()
   }
 
   private fun buildExit(graph: RoadGraph, w: OsmWay, idx: Int, forward: Boolean, node: Long, ringIdx: Int, mode: TravelMode): RoundaboutExit {
