@@ -194,7 +194,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   private var lastProcessedLivePoint: GeoPoint? = null
   private var diagnosticsJob: Job? = null
   @Volatile private var lastDiagnosticsRefreshMs: Long = 0L
-  private var testOverpassJob: Job? = null
+  internal var testOverpassJob: Job? = null
   internal var simulateDriveJob: Job? = null
   internal var jitterJob: Job? = null
   internal var mockHeadingSaveJob: Job? = null
@@ -802,56 +802,18 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   fun setInspectorOpen(open: Boolean, openInHalf: Boolean = false) {
-    if (!DevMode.isOn) return
-    userTouchedInspectorOrMock = true
-    _uiState.update {
-      it.copy(
-        isInspectorOpen = open,
-        inspectorDetent =
-          when {
-            !open -> InspectorSheetDetent.COLLAPSED
-            openInHalf -> InspectorSheetDetent.HALF
-            else -> InspectorSheetDetent.HALF
-          },
-      )
-    }
-    if (open) {
-      refreshCacheCount()
-      refreshPipelineDiagnostics(force = true)
-    }
-    viewModelScope.launch { settingsRepo.setShowGraphInspector(open) }
+    setInspectorOpenImpl(open, openInHalf)
   }
 
   fun setInspectorDetent(detent: InspectorSheetDetent) {
-    _uiState.update { it.copy(inspectorDetent = detent) }
-    if (detent == InspectorSheetDetent.FULL) {
-      refreshCacheCount()
-      refreshPipelineDiagnostics(force = true)
-      scheduleLazyCensus(roadGraphRepository.currentSnapshot())
-    }
+    setInspectorDetentImpl(detent)
   }
 
   fun openInspectorToTestSpots() {
-    if (!DevMode.isOn) return
-    userTouchedInspectorOrMock = true
-    _uiState.update {
-      it.copy(
-        isInspectorOpen = true,
-        inspectorDetent = InspectorSheetDetent.FULL,
-        inspectorScrollToSpotsSignal = it.inspectorScrollToSpotsSignal + 1,
-      )
-    }
-    refreshCacheCount()
-    refreshPipelineDiagnostics(force = true)
-    viewModelScope.launch { settingsRepo.setShowGraphInspector(true) }
+    openInspectorToTestSpotsImpl()
   }
 
-  fun toggleInspectorFromShortcut(): Boolean {
-    if (!DevMode.isOn) return false
-    val nextOpen = !_uiState.value.isInspectorOpen
-    setInspectorOpen(open = nextOpen, openInHalf = nextOpen)
-    return nextOpen
-  }
+  fun toggleInspectorFromShortcut(): Boolean = toggleInspectorFromShortcutImpl()
 
   fun setMockModeEnabled(enabled: Boolean) {
     setMockModeEnabledImpl(enabled)
@@ -862,25 +824,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     offline: Boolean = _uiState.value.debugOffline,
     uncertain: Boolean = _uiState.value.debugUncertain,
   ) {
-    if (!DevMode.isOn) return
-    val prevOffline = _uiState.value.debugOffline
-    DebugNetworkSimulator.setOffline(offline)
-    _uiState.update {
-      it.copy(
-        debugPoorGps = poorGps,
-        debugOffline = offline,
-        debugUncertain = uncertain,
-        showOfflineChipAfter5s = if (offline) true else it.showOfflineChipAfter5s,
-        isOfflineCached = if (offline && roadGraphRepository.currentSnapshot().graph.ways.isNotEmpty()) true else if (!offline && isNetworkOnline()) false else it.isOfflineCached,
-      )
-    }
-    if (prevOffline != offline) {
-      _uiState.value.location?.let { loc ->
-        viewModelScope.launch(pipelineDispatcher) {
-          startCorridorFetch(loc, _uiState.value.travelMode, forceFetch = false, debounceHeadingTurn = false)
-        }
-      }
-    }
+    setDebugStatusFlagsImpl(poorGps, offline, uncertain)
   }
 
   fun setDebugNetworkSimulation(
@@ -889,141 +833,23 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     slowNetwork: Boolean = _uiState.value.debugSlowNetwork,
     forceOverpassError: Int? = _uiState.value.debugForceOverpassError,
   ) {
-    if (!DevMode.isOn) return
-    DebugNetworkSimulator.setBlockOverpass(blockOverpass)
-    DebugNetworkSimulator.setBlockTiles(blockTiles)
-    DebugNetworkSimulator.setSlowNetwork(slowNetwork)
-    DebugNetworkSimulator.setForceOverpassError(forceOverpassError)
-    _uiState.update {
-      it.copy(
-        debugBlockOverpass = blockOverpass,
-        debugBlockTiles = blockTiles,
-        debugSlowNetwork = slowNetwork,
-        debugForceOverpassError = forceOverpassError,
-      )
-    }
+    setDebugNetworkSimulationImpl(blockOverpass, blockTiles, slowNetwork, forceOverpassError)
   }
 
   fun resetDebugOverrides() {
-    if (!DevMode.isOn) return
-    val wasOfflineOrBlocked =
-      _uiState.value.debugOffline ||
-        _uiState.value.debugBlockOverpass ||
-        _uiState.value.debugBlockTiles ||
-        _uiState.value.debugForceOverpassError != null
-    DebugNetworkSimulator.reset()
-    _uiState.update {
-      it.copy(
-        debugPoorGps = false,
-        debugOffline = false,
-        debugUncertain = false,
-        debugBlockOverpass = false,
-        debugBlockTiles = false,
-        debugSlowNetwork = false,
-        debugForceOverpassError = null,
-        showOfflineChipAfter5s = false,
-      )
-    }
-    if (wasOfflineOrBlocked) {
-      _uiState.value.location?.let { loc ->
-        viewModelScope.launch(pipelineDispatcher) {
-          startCorridorFetch(loc, _uiState.value.travelMode, forceFetch = false, debounceHeadingTurn = false)
-        }
-      }
-    }
+    resetDebugOverridesImpl()
   }
 
   fun testOverpass() {
-    if (!DevMode.isOn || testOverpassJob?.isActive == true) return
-    val center =
-      _uiState.value.location?.point
-        ?: if (_uiState.value.isMockModeActive) locationTracker.getBaseMockPoint() else null
-    if (center == null) return
-    val mode = _uiState.value.travelMode
-    testOverpassJob =
-      viewModelScope.launch {
-        _uiState.update { it.copy(isTestingOverpass = true) }
-        val results =
-          try {
-            overpassDataSource.testAllEndpoints(center, mode)
-          } catch (ce: kotlinx.coroutines.CancellationException) {
-            throw ce
-          } catch (t: Throwable) {
-            Log.w("Overpass", "Debug endpoint check failed", t)
-            emptyList()
-          }
-        _uiState.update {
-          it.copy(
-            isTestingOverpass = false,
-            overpassTestResults = results,
-          )
-        }
-        refreshPipelineDiagnostics()
-      }
+    testOverpassImpl()
   }
 
   fun pingOverpass() {
-    if (!DevMode.isOn || testOverpassJob?.isActive == true) return
-    val center =
-      _uiState.value.location?.point
-        ?: if (_uiState.value.isMockModeActive) locationTracker.getBaseMockPoint() else null
-    if (center == null) return
-    testOverpassJob =
-      viewModelScope.launch {
-        _uiState.update { it.copy(isTestingOverpass = true) }
-        val results =
-          try {
-            overpassDataSource.pingAllEndpoints(center)
-          } catch (ce: kotlinx.coroutines.CancellationException) {
-            throw ce
-          } catch (t: Throwable) {
-            Log.w("Overpass", "Debug endpoint check failed", t)
-            emptyList()
-          }
-        _uiState.update {
-          it.copy(
-            isTestingOverpass = false,
-            overpassTestResults = results,
-          )
-        }
-        refreshPipelineDiagnostics()
-      }
+    pingOverpassImpl()
   }
 
   fun onMapTappedInInspector(point: GeoPoint) {
-    if (!DevMode.isOn || !_uiState.value.isMockModeActive) return
-    pauseSimulateDrive()
-    userTouchedInspectorOrMock = true
-    synchronized(trackerLock) {
-      featureTracker.reset()
-      wayMatchHysteresis.reset()
-    }
-    previousMatchedWayId = null
-    lastConfirmedRoadPoint = null
-    synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.clear() }
-    _uiState.update {
-      it.copy(
-        lastConfirmedRoadName = null,
-        tileFallbackRoad = null,
-        roadNameSource = "none",
-        hasConfirmedEmptyAhead = false,
-      )
-    }
-    val heading = locationTracker.getBaseMockHeadingDeg()
-    locationTracker.updateMockLocation(point, heading)
-    recordPositionSource("MOCK_TAP")
-    viewModelScope.launch { settingsRepo.setLastMockState(point.lat, point.lon, heading) }
-    val snapshot =
-      LocationSnapshot(
-        point = point,
-        headingDeg = heading,
-        speedMps = _uiState.value.mockSpeedKmh / 3.6,
-        accuracyMeters = _uiState.value.mockAccuracyMeters,
-        isMock = true,
-        timestampMs = System.currentTimeMillis(),
-        hasReliableHeading = true,
-      )
-    postLocationEvent(snapshot, forceFetch = true)
+    onMapTappedInInspectorImpl(point)
   }
 
   fun onMockHeadingChanged(headingDeg: Double) {
@@ -1088,14 +914,11 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   fun setDeveloperOrientation(orientation: DeveloperOrientation) {
-    if (!DevMode.isOn) return
-    _uiState.update { it.copy(settings = it.settings.copy(developerOrientation = orientation)) }
-    viewModelScope.launch { settingsRepo.setDeveloperOrientation(orientation) }
+    setDeveloperOrientationImpl(orientation)
   }
 
   fun setLandscapePanelSide(side: LandscapePanelSide) {
-    _uiState.update { it.copy(settings = it.settings.copy(landscapePanelSide = side)) }
-    viewModelScope.launch { settingsRepo.setLandscapePanelSide(side) }
+    setLandscapePanelSideImpl(side)
   }
 
   internal fun recordPositionSource(source: String) {
@@ -1108,35 +931,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
   }
 
   fun jumpToCensusFeature(entry: FeatureCensusEntry) {
-    if (!DevMode.isOn) return
-    pauseSimulateDrive()
-    userTouchedInspectorOrMock = true
-    selectedOffRoadWayId = null
-    selectedOffRoadForwardOverride = null
-    if (!_uiState.value.isMockModeActive) {
-      setMockModeEnabled(true)
-    }
-    synchronized(trackerLock) {
-      featureTracker.reset()
-      wayMatchHysteresis.reset()
-    }
-    previousMatchedWayId = null
-    lastConfirmedRoadPoint = null
-    synchronized(trailingBreadcrumbs) { trailingBreadcrumbs.clear() }
-    _uiState.update {
-      it.copy(
-        lastConfirmedRoadName = null,
-        tileFallbackRoad = null,
-        roadNameSource = "none",
-        hasConfirmedEmptyAhead = false,
-      )
-    }
-    locationTracker.updateMockLocation(entry.jumpPoint, entry.jumpHeadingDeg)
-    recordPositionSource("MOCK_JUMP")
-    viewModelScope.launch {
-      settingsRepo.setLastMockState(entry.jumpPoint.lat, entry.jumpPoint.lon, entry.jumpHeadingDeg)
-    }
-    _uiState.update { it.copy(isFollowingUser = true, recenterSignal = it.recenterSignal + 1) }
+    jumpToCensusFeatureImpl(entry)
   }
 
   fun setThemePreference(pref: ThemePreference) {
@@ -1582,7 +1377,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
   }
 
-  private fun refreshCacheCount() {
+  internal fun refreshCacheCount() {
     viewModelScope.launch(Dispatchers.IO) {
       val cells = overpassDataSource.getCachedCellCount()
       val tiles = tileDataSource.getCachedCellCount()
@@ -1849,7 +1644,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     }
   }
 
-  private fun startCorridorFetch(
+  internal fun startCorridorFetch(
     snapshot: LocationSnapshot,
     mode: TravelMode,
     forceFetch: Boolean,
@@ -2240,7 +2035,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       }
   }
 
-  private fun isNetworkOnline(): Boolean {
+  internal fun isNetworkOnline(): Boolean {
     if (DebugNetworkSimulator.isOfflineBlocked() || _uiState.value.debugOffline) return false
     return runCatching {
       val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -2778,7 +2573,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
       }
   }
 
-  private fun scheduleLazyCensus(snap: RoadGraphRepository.GraphSnapshot) {
+  internal fun scheduleLazyCensus(snap: RoadGraphRepository.GraphSnapshot) {
     if (!DevMode.isOn) return
     val state = _uiState.value
     if (!state.isInspectorOpen || state.inspectorDetent != InspectorSheetDetent.FULL) return
@@ -2841,7 +2636,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     refreshPipelineDiagnostics(snap, force = false)
   }
 
-  private fun refreshPipelineDiagnostics(
+  internal fun refreshPipelineDiagnostics(
     snap: RoadGraphRepository.GraphSnapshot = roadGraphRepository.currentSnapshot(),
     force: Boolean = false,
   ) {

@@ -63,7 +63,7 @@ Method: clusters become `internal fun RoadAwarenessViewModel.xxx()` extensions i
 - [x] 18 `RoadHudUiState.kt`: InspectorSheetDetent, RoadHudUiState and the other top-level types.
 - [x] 19 `VmAreaAnalysis.kt` (area functions) and `VmTripHistory.kt`.
 - [x] 20 `VmSearch.kt` (search) and `VmPins.kt` (pins).
-- [ ] 21 `VmMockDrive.kt` (mock and simulate) and `VmTestSpots.kt`.
+- [x] 21 `VmMockDrive.kt` (mock and simulate) and `VmTestSpots.kt`.
 - [ ] 22 `VmInspectorDebug.kt`. `VmSettings.kt` is optional.
 - [ ] 23 `VmDiagnostics.kt`: diagnostics, plus arabicFeatureAnnouncement as a top-level function.
 - [ ] 24 `VmCorridorFetch.kt` (fetch, retry, tiles, POIs, census) and `VmRunAnalysis.kt` (runAnalysis verbatim). Risk: high.
@@ -107,3 +107,4 @@ Steps:
 - step 18, 8e0e866, CI green
 - step 19, 9bfdf44, CI green
 - step 20, 342d4a4, CI green
+- step 21, 41c42b6, CI green
