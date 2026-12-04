@@ -45,7 +45,7 @@
   - `TileStitching.kt`: stitching and merge functions.
   - `TileGeometry.kt`: tile math.
   - The companion keeps the delegates.
-- [ ] 13 `TileGraphBuilder.kt`: decode, build, label and POI extraction, classFamily and related helpers. The companion keeps the delegates.
+- [x] 13 `TileGraphBuilder.kt`: decode, build, label and POI extraction, classFamily and related helpers. The companion keeps the delegates.
 - [ ] 14 TileRoadGraphSource class body.
   - `TileSourceResolver.kt`: resolveVectorSource, fetchTextWithDiskFallback, tile URL and request.
   - `TileOfflineDownloader.kt`: the offline download cluster. Defer it if the state coupling is heavy.
@@ -99,3 +99,4 @@ Steps:
 - step 10, a587a89, CI green (stateless grid helpers moved to OverpassCellGrid.kt; stateful HTTP/endpoint cluster left in place)
 - step 11, 1479930, CI green
 - step 12, 64be99a, CI green
+- step 13, 33f09ce, CI green (after rerun: robolectric artifact fetch flake)
