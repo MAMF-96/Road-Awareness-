@@ -5,6 +5,8 @@
     <string name="mode_driving">Driving</string>
     <string name="mode_walking">Walking</string>
     <string name="action_search">Search</string>
+    <string name="follow_zoom_label">Follow zoom</string>
+    <string name="follow_zoom_reset">Reset</string>
     <string name="action_recenter">Recenter</string>
     <string name="action_settings">Settings</string>
     <string name="action_debug">Debug</string>

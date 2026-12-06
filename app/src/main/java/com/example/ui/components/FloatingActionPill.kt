@@ -2,7 +2,9 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Explore
@@ -27,9 +30,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,8 +78,19 @@ fun FloatingActionPill(
   buttonSize: Dp = 48.dp,
   /** Area exits entry; the button is hidden when null. */
   onAreaClick: (() -> Unit)? = null,
+  /** Follow-zoom trim shown in the long-press slider; the slider is disabled when [onZoomTrimChange] is null. */
+  zoomTrim: Double = 0.0,
+  onZoomTrimChange: ((Double) -> Unit)? = null,
 ) {
   val minSize = maxOf(buttonSize, 48.dp)
+  var showZoom by remember { mutableStateOf(false) }
+  // Auto-hide ~4 s after the last slider change (key = trim restarts the timer).
+  LaunchedEffect(showZoom, zoomTrim) {
+    if (showZoom) {
+      delay(4_000)
+      showZoom = false
+    }
+  }
   GlassSurface(
     modifier = modifier.testTag("bottom_action_pill"),
     shape = CircleShape,
@@ -95,6 +119,7 @@ fun FloatingActionPill(
           stringResource(if (isFollowingUser) R.string.recenter_state_following else R.string.recenter_state_free),
         testTag = "pill_recenter_button",
         onClick = onRecenterClick,
+        onLongClick = if (onZoomTrimChange != null) ({ showZoom = !showZoom }) else null,
       )
       PillActionButton(
         icon = Icons.Default.Settings,
@@ -116,9 +141,55 @@ fun FloatingActionPill(
           onClick = onAreaClick,
         )
       }
+      if (showZoom && onZoomTrimChange != null) {
+        val h = with(androidx.compose.ui.platform.LocalDensity.current) { (minSize + 16.dp).roundToPx() }
+        Popup(
+          alignment = Alignment.TopCenter,
+          offset = IntOffset(0, -h),
+          onDismissRequest = { showZoom = false },
+          properties = PopupProperties(focusable = true),
+        ) {
+          FollowZoomCard(zoomTrim, onZoomTrimChange)
+        }
+      }
     }
   }
 }
+
+@Composable
+private fun FollowZoomCard(trim: Double, onChange: (Double) -> Unit) {
+  val label = stringResource(R.string.follow_zoom_label)
+  GlassSurface(shape = RoundedCornerShape(24.dp), modifier = Modifier.testTag("follow_zoom_card")) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 320.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Slider(
+        value = trim.toFloat(),
+        onValueChange = { onChange((Math.round(it * 4f) / 4.0).coerceIn(ZOOM_TRIM_MIN, ZOOM_TRIM_MAX)) },
+        valueRange = ZOOM_TRIM_MIN.toFloat()..ZOOM_TRIM_MAX.toFloat(),
+        steps = ((ZOOM_TRIM_MAX - ZOOM_TRIM_MIN) * 4).toInt() - 1, // 0.25 steps
+        modifier =
+          Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("follow_zoom_slider")
+            .semantics { contentDescription = label },
+      )
+      Text(
+        text = String.format(java.util.Locale.US, "%+.2f", trim),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(horizontal = 6.dp).testTag("follow_zoom_value"),
+      )
+      TextButton(
+        onClick = { onChange(0.0) },
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("follow_zoom_reset"),
+      ) { Text(stringResource(R.string.follow_zoom_reset)) }
+    }
+  }
+}
+
+// Same bounds as RoadAwarenessViewModel.updateChaseCameraTuning / SettingsDataStore (-2.0..1.0).
+private const val ZOOM_TRIM_MIN = -2.0
+private const val ZOOM_TRIM_MAX = 1.0
 
 /** Floating Pins button with count badge at map's edge (visible only when pinCount > 0). */
 @Composable
@@ -232,6 +303,7 @@ private fun FloatingCountButton(
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PillActionButton(
   icon: ImageVector,
@@ -242,6 +314,7 @@ private fun PillActionButton(
   testTag: String,
   onClick: () -> Unit,
   stateDescription: String? = null,
+  onLongClick: (() -> Unit)? = null,
 ) {
   val glass = LocalGlassConfig.current
   val interactionSource = rememberPressHapticInteractionSource()
@@ -296,6 +369,17 @@ private fun PillActionButton(
       modifier =
         Modifier
           .innerPressScale(interactionSource)
+          .then(
+            // Inner target wins the touch over Button's own click, so tap + long-press both route here.
+            if (onLongClick != null) {
+              Modifier.combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { TouchTelemetry.recordControlHandled(testTag); onClick() },
+                onLongClick = onLongClick,
+              )
+            } else Modifier,
+          )
           .height(buttonSize)
           .widthIn(min = buttonSize)
           .clip(CircleShape)

@@ -1142,6 +1142,8 @@ fun RoadAwarenessScreenContent(
                     buttonSize = 56.dp,
                     onSearchClick = { onOpenSearch(true) },
                     onRecenterClick = onRecenter,
+                    zoomTrim = uiState.settings.chaseZoomTrim,
+                    onZoomTrimChange = { onUpdateChaseCameraTuning(it, null, null, null) },
                     onSettingsClick = { onOpenSettings(true) },
                     onAreaClick = { onAnalyzeArea(null) },
                     modifier =
@@ -1423,6 +1425,8 @@ fun RoadAwarenessScreenContent(
               buttonSize = if (totalWidth >= 960.dp) 56.dp else 48.dp,
               onSearchClick = { onOpenSearch(true) },
               onRecenterClick = onRecenter,
+              zoomTrim = uiState.settings.chaseZoomTrim,
+              onZoomTrimChange = { onUpdateChaseCameraTuning(it, null, null, null) },
               onSettingsClick = { onOpenSettings(true) },
               onAreaClick = { onAnalyzeArea(null) },
               modifier = Modifier.graphicsLayer { alpha = pillAlpha },

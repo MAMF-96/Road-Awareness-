@@ -5,6 +5,8 @@
     <string name="mode_driving">قيادة</string>
     <string name="mode_walking">مشي</string>
     <string name="action_search">بحث</string>
+    <string name="follow_zoom_label">تكبير المتابعة</string>
+    <string name="follow_zoom_reset">إعادة ضبط</string>
     <string name="action_recenter">توسيط</string>
     <string name="action_settings">الإعدادات</string>
     <string name="action_debug">تشخيص</string>

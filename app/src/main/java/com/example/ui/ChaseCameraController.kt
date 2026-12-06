@@ -60,7 +60,7 @@ class ChaseCameraSmoother {
       // Fix Pass 4 / E: user marker at ~30% from the bottom of the VISIBLE map area
       // (padded area center sits at top + topRatio*V + (1 - topRatio)*V/2 => 0.40 -> 30% from bottom).
       val legacyTopRatio = USER_MARKER_TOP_RATIO
-      val legacyZoom =
+      val legacyBaseZoom =
         if (travelMode == TravelMode.DRIVING) {
           when {
             speedMps > 20.0 -> 16.3
@@ -70,6 +70,7 @@ class ChaseCameraSmoother {
         } else {
           17.8
         }
+      val legacyZoom = (legacyBaseZoom + zoomTrim).coerceIn(13.0, 21.0)
       val legacyTilt = if (travelMode == TravelMode.DRIVING) 32.0 else 16.0
       val legacyCone = (if (travelMode == TravelMode.DRIVING) 85.0 else 38.0) * VISION_CONE_SCALE
 
