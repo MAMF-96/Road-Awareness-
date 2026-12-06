@@ -36,7 +36,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.GlassSurface
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudSpace
+import com.example.ui.ds.components.HudButton
+import com.example.ui.ds.components.HudButtonStyle
+import com.example.ui.ds.components.HudCard
+import com.example.ui.ds.components.HudMaterialKind
+import com.example.ui.ds.components.HudText
+import com.example.ui.ds.components.HudTextRole
+import com.example.ui.ds.components.hudColors
 import kotlinx.coroutines.launch
 
 private val ONBOARDING_PAGES =
@@ -52,38 +60,36 @@ fun OnboardingOverlay(onFinish: () -> Unit, modifier: Modifier = Modifier) {
   val pager = rememberPagerState(pageCount = { ONBOARDING_PAGES.size })
   val scope = rememberCoroutineScope()
   val last = pager.currentPage == ONBOARDING_PAGES.lastIndex
+  val c = hudColors()
   Box(
     modifier =
       modifier
-        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
+        .background(MaterialTheme.colorScheme.scrim.copy(alpha = HudAlpha.strong))
         .pointerInput(Unit) { detectTapGestures {} }
         .windowInsetsPadding(WindowInsets.safeDrawing)
-        .padding(16.dp)
+        .padding(HudSpace.lg)
         .testTag("onboarding_overlay"),
     contentAlignment = Alignment.Center,
   ) {
-    GlassSurface(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    HudCard(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(), material = HudMaterialKind.SOLID) {
+      Column(verticalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)) { page ->
           val (title, body) = ONBOARDING_PAGES[page]
           Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(HudSpace.sm),
           ) {
-            Text(
-              stringResource(title),
-              fontSize = 20.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(stringResource(body), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HudText(stringResource(title), role = HudTextRole.TITLE, maxLines = Int.MAX_VALUE)
+            HudText(stringResource(body), role = HudTextRole.BODY, color = c.onSurfaceSecondary, maxLines = Int.MAX_VALUE)
           }
         }
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          TextButton(
+          HudButton(
+            text = stringResource(R.string.onboarding_skip),
             onClick = onFinish,
-            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag("onboarding_skip"),
-          ) { Text(stringResource(R.string.onboarding_skip)) }
+            style = HudButtonStyle.PLAIN,
+            modifier = Modifier.testTag("onboarding_skip"),
+          )
           val pageDesc = stringResource(R.string.onboarding_page_of, pager.currentPage + 1, ONBOARDING_PAGES.size)
           Row(
             modifier = Modifier.weight(1f).semantics { contentDescription = pageDesc },
@@ -91,20 +97,18 @@ fun OnboardingOverlay(onFinish: () -> Unit, modifier: Modifier = Modifier) {
           ) {
             repeat(ONBOARDING_PAGES.size) { i ->
               Box(
-                Modifier.padding(horizontal = 3.dp)
-                  .size(8.dp)
+                Modifier.padding(horizontal = HudSpace.xs)
+                  .size(HudSpace.sm)
                   .clip(CircleShape)
-                  .background(
-                    if (i == pager.currentPage) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
-                  ),
+                  .background(if (i == pager.currentPage) c.accent else c.onSurfaceTertiary),
               )
             }
           }
-          TextButton(
+          HudButton(
+            text = stringResource(if (last) R.string.onboarding_done else R.string.onboarding_next),
             onClick = { if (last) onFinish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag("onboarding_next"),
-          ) { Text(stringResource(if (last) R.string.onboarding_done else R.string.onboarding_next)) }
+            modifier = Modifier.testTag("onboarding_next"),
+          )
         }
       }
     }
