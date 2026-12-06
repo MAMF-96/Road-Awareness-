@@ -2,6 +2,11 @@ package com.example.ui.components
 
 import com.example.ui.ds.HudShape
 import com.example.ui.ds.HudType
+import com.example.ui.ds.LocalHudWindow
+import com.example.ui.ds.components.HudSheet
+import com.example.ui.ds.components.HudSlider
+import com.example.ui.ds.components.LocalHudInputsLocked
+import com.example.ui.ds.components.SheetDetent
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -17,6 +22,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,7 +77,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -181,116 +186,130 @@ fun TuneCameraSheet(
   val curZoomTrim = settings.chaseZoomTrim.toFloat().coerceIn(-3.0f, 3.0f)
   val curLean = settings.chaseCurveLeanPercent.toFloat().coerceIn(0f, 100f)
 
-  GlassSurface(
-    shape = HudShape.md,
-    highOpacity = true,
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .heightIn(max = maxSheetHeight)
-        .testTag("tune_camera_sheet"),
-  ) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+  val window = LocalHudWindow.current
+  val landscape = window.widthDp > window.heightDp
+  val locked = uiState.showSearchSpeedCaution
+  val body: @Composable ColumnScope.() -> Unit = {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+      Text(
+        text = stringResource(R.string.tune_camera_title),
+        fontSize = HudType.subheadline.fontSize,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.weight(1f),
+      )
+      val resetInteraction = rememberPressHapticInteractionSource()
+      TextButton(
+        onClick = {
+          TouchTelemetry.recordControlHandled("tune_camera_reset_button")
+          onReset()
+        },
+        enabled = !LocalHudInputsLocked.current,
+        interactionSource = resetInteraction,
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tune_camera_reset_button"),
       ) {
         Text(
-          text = stringResource(R.string.tune_camera_title),
-          fontSize = HudType.subheadline.fontSize,
-          fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.weight(1f),
+          text = stringResource(R.string.action_reset),
+          fontSize = HudType.footnote.fontSize,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.innerPressScale(resetInteraction),
         )
-        val resetInteraction = rememberPressHapticInteractionSource()
-        TextButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("tune_camera_reset_button")
-            onReset()
-          },
-          interactionSource = resetInteraction,
-          modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tune_camera_reset_button"),
-        ) {
-          Text(
-            text = stringResource(R.string.action_reset),
-            fontSize = HudType.footnote.fontSize,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.innerPressScale(resetInteraction),
-          )
-        }
-        val closeInteraction = rememberPressHapticInteractionSource()
-        IconButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("tune_camera_close_button")
-            onClose()
-          },
-          interactionSource = closeInteraction,
-          modifier = Modifier.size(48.dp).testTag("tune_camera_close_button"),
-        ) {
-          Icon(
-            imageVector = Icons.Default.Close,
-            contentDescription = stringResource(R.string.action_close),
-            modifier = Modifier.innerPressScale(closeInteraction).size(20.dp),
-          )
-        }
       }
-
-      HorizontalDivider(color = roadColors.divider)
-
-      Column(
-        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+      val closeInteraction = rememberPressHapticInteractionSource()
+      IconButton(
+        onClick = {
+          TouchTelemetry.recordControlHandled("tune_camera_close_button")
+          onClose()
+        },
+        interactionSource = closeInteraction,
+        modifier = Modifier.size(48.dp).testTag("tune_camera_close_button"),
       ) {
-        TuneSliderRow(
-          label = stringResource(R.string.tune_camera_distance),
-          valueText = String.format(Locale.US, "%+.1f", curZoomTrim),
-          value = curZoomTrim,
-          valueRange = -3.0f..3.0f,
-          onValueChange = { v ->
-            val stepped = ((v * 10f).roundToInt() / 10.0)
-            onUpdateTuning(stepped, null, null, null)
-          },
-          testTag = "tune_camera_distance_slider",
-        )
-        TuneSliderRow(
-          label = stringResource(R.string.tune_camera_tilt),
-          valueText = "${curTilt.roundToInt()}°",
-          value = curTilt,
-          valueRange = 40f..75f,
-          onValueChange = { v ->
-            onUpdateTuning(null, v.roundToInt().toDouble(), null, null)
-          },
-          testTag = "tune_camera_tilt_slider",
-        )
-        TuneSliderRow(
-          label = stringResource(R.string.tune_camera_vehicle_pos),
-          valueText = "${curPosPct.roundToInt()}%",
-          value = curPosPct,
-          valueRange = 65f..90f,
-          onValueChange = { v ->
-            onUpdateTuning(null, null, v.roundToInt() / 100.0, null)
-          },
-          testTag = "tune_camera_pos_slider",
-        )
-        TuneSliderRow(
-          label = stringResource(R.string.tune_camera_curve_lean),
-          valueText = "${curLean.roundToInt()}%",
-          value = curLean,
-          valueRange = 0f..100f,
-          onValueChange = { v ->
-            onUpdateTuning(null, null, null, v.roundToInt())
-          },
-          testTag = "tune_camera_lean_slider",
+        Icon(
+          imageVector = Icons.Default.Close,
+          contentDescription = stringResource(R.string.action_close),
+          modifier = Modifier.innerPressScale(closeInteraction).size(20.dp),
         )
       }
     }
+
+    HorizontalDivider(color = roadColors.divider)
+
+    Column(
+      modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      TuneSliderRow(
+        label = stringResource(R.string.tune_camera_distance),
+        valueText = String.format(Locale.US, "%+.1f", curZoomTrim),
+        value = curZoomTrim,
+        valueRange = -3.0f..3.0f,
+        onValueChange = { v ->
+          val stepped = ((v * 10f).roundToInt() / 10.0)
+          onUpdateTuning(stepped, null, null, null)
+        },
+        testTag = "tune_camera_distance_slider",
+      )
+      TuneSliderRow(
+        label = stringResource(R.string.tune_camera_tilt),
+        valueText = "${curTilt.roundToInt()}°",
+        value = curTilt,
+        valueRange = 40f..75f,
+        onValueChange = { v ->
+          onUpdateTuning(null, v.roundToInt().toDouble(), null, null)
+        },
+        testTag = "tune_camera_tilt_slider",
+      )
+      TuneSliderRow(
+        label = stringResource(R.string.tune_camera_vehicle_pos),
+        valueText = "${curPosPct.roundToInt()}%",
+        value = curPosPct,
+        valueRange = 65f..90f,
+        onValueChange = { v ->
+          onUpdateTuning(null, null, v.roundToInt() / 100.0, null)
+        },
+        testTag = "tune_camera_pos_slider",
+      )
+      TuneSliderRow(
+        label = stringResource(R.string.tune_camera_curve_lean),
+        valueText = "${curLean.roundToInt()}%",
+        value = curLean,
+        valueRange = 0f..100f,
+        onValueChange = { v ->
+          onUpdateTuning(null, null, null, v.roundToInt())
+        },
+        testTag = "tune_camera_lean_slider",
+      )
+    }
+  }
+  if (landscape) {
+    // Landscape keeps the anchored card over the free map area (see RoadAwarenessScreen landscape mount).
+    GlassSurface(
+      shape = HudShape.md,
+      highOpacity = true,
+      modifier = modifier.fillMaxWidth().heightIn(max = maxSheetHeight).testTag("tune_camera_sheet"),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        content = body,
+      )
+    }
+  } else {
+    var detent by rememberSaveable { mutableStateOf(SheetDetent.MEDIUM) }
+    HudSheet(
+      detent = detent,
+      onDetentChange = { detent = it },
+      modifier = modifier,
+      lockedWhileDriving = locked,
+      sheetModifier = Modifier.testTag("tune_camera_sheet"),
+      content = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), content = body)
+      },
+    )
   }
 }
 
@@ -303,7 +322,6 @@ internal fun TuneSliderRow(
   onValueChange: (Float) -> Unit,
   testTag: String,
 ) {
-  val interaction = rememberPressHapticInteractionSource()
   Row(
     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -316,23 +334,16 @@ internal fun TuneSliderRow(
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.width(104.dp),
     )
-    Slider(
+    HudSlider(
       value = value,
       onValueChange = {
         TouchTelemetry.recordControlHandled(testTag)
         onValueChange(it)
       },
+      valueLabel = valueText,
+      modifier = Modifier.weight(1f),
       valueRange = valueRange,
-      interactionSource = interaction,
-      modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(testTag),
-    )
-    Text(
-      text = valueText,
-      fontFamily = FontFamily.Monospace,
-      fontSize = HudType.footnote.fontSize,
-      fontWeight = FontWeight.Bold,
-      color = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.width(44.dp),
+      sliderModifier = Modifier.testTag(testTag),
     )
   }
 }
