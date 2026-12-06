@@ -531,7 +531,7 @@ private fun MapLibreHudViewInternal(
         if (initTarget != null) {
           CameraPosition.Builder()
             .target(LatLng(initTarget.lat, initTarget.lon))
-            .zoom(16.3)
+            .zoom(17.0)
             .tilt(30.0)
             .bearing(currentUiState.location?.headingDeg ?: 0.0)
             .build()

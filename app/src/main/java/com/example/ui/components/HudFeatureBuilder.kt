@@ -127,7 +127,7 @@ internal fun hudStubClampMeters(
   val renderPoint = uiState.displayLocationPoint ?: uiState.location?.point
   return if (!uiState.isOverviewMode && renderPoint != null) {
       val clampPitch = chasePose?.tiltDeg ?: if (uiState.travelMode == TravelMode.DRIVING) 32.0 else 16.0
-      val clampZoom = chasePose?.zoom ?: if (uiState.travelMode == TravelMode.DRIVING) 16.3 else 17.8
+      val clampZoom = chasePose?.zoom ?: if (uiState.travelMode == TravelMode.DRIVING) 17.0 else 17.8
       val liveMetersPerDp =
         runCatching {
           map?.projection?.getMetersPerPixelAtLatitude(GeoMath.clampMercatorLat(renderPoint.lat))?.let { mPerPx ->

@@ -63,9 +63,9 @@ class ChaseCameraSmoother {
       val legacyZoom =
         if (travelMode == TravelMode.DRIVING) {
           when {
-            speedMps > 20.0 -> 15.6
-            speedMps > 10.0 -> 16.3
-            else -> 16.8
+            speedMps > 20.0 -> 16.3
+            speedMps > 10.0 -> 17.0
+            else -> 17.5
           }
         } else {
           17.8
