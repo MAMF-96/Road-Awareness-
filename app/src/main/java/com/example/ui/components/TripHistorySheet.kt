@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import com.example.ui.ds.HudShape
 import com.example.ui.ds.HudType
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,11 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -25,17 +24,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -43,8 +41,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.ds.HudSpace
+import com.example.ui.ds.components.HudAlert
+import com.example.ui.ds.components.HudButton
+import com.example.ui.ds.components.HudButtonStyle
+import com.example.ui.ds.components.HudIconButton
+import com.example.ui.ds.components.HudSurface
+import com.example.ui.ds.components.HudText
+import com.example.ui.ds.components.LargeTitle
+import com.example.ui.ds.components.ListRow
+import com.example.ui.ds.components.hudColors
 import com.example.data.local.TripRecord
 import com.example.data.local.TripSegment
 import com.example.data.model.NameOrder
@@ -115,94 +122,84 @@ private fun TripListContent(
   val unnamed = stringResource(R.string.trip_unnamed_road)
   var query by rememberSaveable { mutableStateOf("") }
   val shown = remember(trips, query) { filterTripsByStreet(trips, query) }
+  val c = hudColors()
   Column(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier.fillMaxWidth().padding(vertical = HudSpace.sm),
+    verticalArrangement = Arrangement.spacedBy(HudSpace.sm),
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(
-        text = stringResource(R.string.trip_history_title),
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.weight(1f),
-      )
-      if (trips.isNotEmpty()) {
-        OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("trip_history_clear")) {
-          Text(stringResource(R.string.trip_history_clear), fontSize = HudType.badge.fontSize)
+    LargeTitle(stringResource(R.string.trip_history_title)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HudSpace.xs)) {
+        if (trips.isNotEmpty()) {
+          HudButton(
+            stringResource(R.string.trip_history_clear),
+            { confirmClear = true },
+            Modifier.testTag("trip_history_clear"),
+            style = HudButtonStyle.PLAIN,
+            destructive = true,
+          )
         }
-      }
-      IconButton(onClick = onDismiss, modifier = Modifier.testTag("trip_history_close")) {
-        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
+        HudIconButton(
+          Icons.Default.Close,
+          stringResource(R.string.action_close),
+          onDismiss,
+          Modifier.testTag("trip_history_close"),
+        )
       }
     }
-    if (trips.isNotEmpty()) {
-      OutlinedTextField(
-        value = query,
-        onValueChange = { query = it },
-        singleLine = true,
-        label = { Text(stringResource(R.string.trip_history_search), fontSize = HudType.badge.fontSize) },
-        textStyle = androidx.compose.ui.text.TextStyle(fontSize = HudType.callout.fontSize),
-        modifier = Modifier.fillMaxWidth().testTag("trip_history_search"),
-      )
-    }
-    if (shown.isEmpty()) {
-      Text(
-        text = stringResource(if (trips.isEmpty()) R.string.trip_history_empty else R.string.trip_history_no_match),
-        fontSize = HudType.callout.fontSize,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 24.dp).testTag("trip_history_empty"),
-      )
-    } else {
-      LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-        items(shown, key = { it.id }) { trip ->
-          Column(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .clickable { onOpenTrip(trip) }
-                .padding(vertical = 10.dp)
-                .testTag("trip_row_${trip.id}"),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            Text(
-              text = dateFmt.format(Date(trip.startedAtMs)),
-              fontSize = HudType.footnote.fontSize,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-              text = tripFromTo(trip, arFirst, unnamed),
-              fontSize = HudType.callout.fontSize,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-              text = "${formatTripDuration(trip.durationMs)} · ${formatRoadDistance(trip.distanceMeters, unitSystem)}",
-              fontSize = HudType.badge.fontSize,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    Column(
+      Modifier.fillMaxWidth().padding(horizontal = HudSpace.lg),
+      verticalArrangement = Arrangement.spacedBy(HudSpace.sm),
+    ) {
+      if (trips.isNotEmpty()) {
+        OutlinedTextField(
+          value = query,
+          onValueChange = { query = it },
+          singleLine = true,
+          label = { Text(stringResource(R.string.trip_history_search), fontSize = HudType.footnote.fontSize) },
+          textStyle = androidx.compose.ui.text.TextStyle(fontSize = HudType.callout.fontSize),
+          modifier = Modifier.fillMaxWidth().testTag("trip_history_search"),
+        )
+      }
+      if (shown.isEmpty()) {
+        HudText(
+          stringResource(if (trips.isEmpty()) R.string.trip_history_empty else R.string.trip_history_no_match),
+          Modifier.fillMaxWidth().padding(vertical = HudSpace.xl).testTag("trip_history_empty"),
+          color = c.onSurfaceSecondary,
+          maxLines = 3,
+        )
+      } else {
+        // Lazy list inside an inset-grouped card (ListSection is not lazy).
+        HudSurface(Modifier.fillMaxWidth(), HudShape.md) {
+          LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            itemsIndexed(shown, key = { _, t -> t.id }) { index, trip ->
+              ListRow(
+                title = tripFromTo(trip, arFirst, unnamed),
+                subtitle =
+                  dateFmt.format(Date(trip.startedAtMs)) + "\n" +
+                    "${formatTripDuration(trip.durationMs)} · ${formatRoadDistance(trip.distanceMeters, unitSystem)}",
+                chevron = true,
+                onClick = { onOpenTrip(trip) },
+                modifier = Modifier.testTag("trip_row_${trip.id}"),
+                divider = index < shown.lastIndex,
+              )
+            }
           }
-          HorizontalDivider(color = LocalRoadColors.current.divider)
         }
       }
     }
   }
   if (confirmClear) {
-    AlertDialog(
-      onDismissRequest = { confirmClear = false },
-      text = { Text(stringResource(R.string.trip_history_clear_confirm), fontSize = HudType.callout.fontSize) },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            confirmClear = false
-            onClearAll()
-          },
-          modifier = Modifier.testTag("trip_history_clear_confirm"),
-        ) { Text(stringResource(R.string.trip_history_clear)) }
+    HudAlert(
+      title = stringResource(R.string.trip_history_clear_confirm),
+      onConfirm = {
+        confirmClear = false
+        onClearAll()
       },
-      dismissButton = {
-        TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) }
-      },
+      confirmText = stringResource(R.string.trip_history_clear),
+      onDismiss = { confirmClear = false },
+      modifier = Modifier.testTag("trip_history_clear_confirm"),
+      dismissText = stringResource(R.string.action_cancel),
+      destructive = true,
     )
   }
 }
