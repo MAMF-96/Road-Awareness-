@@ -383,6 +383,8 @@ internal object AnalyzerJunctions {
     fun isOppositeDividedEdge(edge: RawEdge): Boolean {
       if (!incomingIsOneway) return false
       if (edge.isContinuationOfCurrentWay || edge.way.id == incomingWay.id) return false
+      // Traffic flowing INTO this node from behind is a slip merging in (entry), never the opposite carriageway.
+      if (edge.status == BranchStatus.BLOCKED) return false
       val hw = edge.way.tags.highway?.lowercase()
       if (hw in LINK_HIGHWAYS || hw == "service") return false
       if (edge.way.tags.effectiveOneway() !in setOf("yes", "-1")) return false

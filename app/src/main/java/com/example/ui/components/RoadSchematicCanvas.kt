@@ -468,7 +468,7 @@ fun RoadSchematicCanvas(
           }
         }
 
-        FeatureType.ON_RAMP, FeatureType.OFF_RAMP, FeatureType.MERGE -> {
+        FeatureType.ON_RAMP, FeatureType.OFF_RAMP, FeatureType.MERGE, FeatureType.ENTRY, FeatureType.SLOW_ENTRY -> {
           if (feature.branches.isEmpty()) {
             val stubEnd =
               when (displayType) {

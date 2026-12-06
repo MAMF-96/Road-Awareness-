@@ -241,6 +241,8 @@ internal fun shortFeatureTypeName(type: FeatureType): String =
     FeatureType.MINI_ROUNDABOUT -> "Mini Roundabout"
     FeatureType.FORK -> "Fork"
     FeatureType.MERGE -> "Merge"
+    FeatureType.ENTRY -> "Entry"
+    FeatureType.SLOW_ENTRY -> "Slow-lane entry"
     FeatureType.ON_RAMP -> "On-Ramp"
     FeatureType.OFF_RAMP -> "Off-Ramp"
     FeatureType.BRIDGE -> "Bridge"
@@ -296,6 +298,8 @@ internal fun expectsMultipleBranches(type: FeatureType): Boolean =
     FeatureType.ROUNDABOUT,
     FeatureType.FORK,
     FeatureType.MERGE,
+    FeatureType.ENTRY,
+    FeatureType.SLOW_ENTRY,
     FeatureType.STAGGERED_JUNCTION,
     FeatureType.INTERCHANGE,
     FeatureType.CLOVERLEAF,
