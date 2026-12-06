@@ -248,7 +248,7 @@ fun RoadLadderSection(
     ) {
       itemsIndexed(allRows, key = { _, row -> row.id }) { rowIndex, row ->
         if (rowIndex > 0) {
-          HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
+          HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
         }
         CompactLadderRowItem(
           row = row,
