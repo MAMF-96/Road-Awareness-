@@ -187,10 +187,11 @@ class ThemeAndMapStyleTest {
 
     composeRule.onNodeWithTag("theme_dark_chip").performScrollTo().performClick()
     composeRule.onNodeWithTag("street_display_both").performScrollTo().performClick()
-    composeRule.onNodeWithTag("show_schematic_on").performScrollTo().performClick()
+    // schematic defaults to on; Segmented ignores a tap on the selected segment, so tap Off.
+    composeRule.onNodeWithTag("show_schematic_off").performScrollTo().performClick()
     assertEquals(ThemePreference.DARK, selectedTheme)
     assertEquals(StreetDisplayMode.BOTH, selectedStreetDisplay)
-    assertEquals(true, selectedSchematic)
+    assertEquals(false, selectedSchematic)
   }
 
   @Test
