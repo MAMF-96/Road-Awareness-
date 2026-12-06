@@ -141,6 +141,7 @@ import com.example.ui.components.innerPressScale
 import com.example.ui.components.rememberPressHapticInteractionSource
 import com.example.ui.ds.HudWindow
 import com.example.ui.ds.ProvideHudWindow
+import com.example.ui.ds.components.HudAlert
 import com.example.ui.theme.GlassRenderConfig
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalGlassConfig
@@ -1237,46 +1238,28 @@ fun RoadAwarenessScreenContent(
                   // Anchored Search / Pins sheets over FREE map area only (side panel stays visible, no fillMaxSize overlay)
                   val anchoredMaxHeight = (totalHeight * 0.60f - safeBottomDp - 8.dp).coerceAtLeast(160.dp)
 
-                  if (uiState.isSearchOpen) {
-                    SearchBottomSheet(
-                      uiState = uiState,
-                      onQueryChange = onSearchQueryChange,
-                      onExecuteSearch = onExecuteSearch,
-                      onSelectPlace = onSelectPlace,
-                      onSelectScope = onSearchScopeChange,
-                      onSelectFoundMatch = onSelectFoundMatch,
-                      onSelectRecentQuery = onSelectRecentQuery,
-                      onDismiss = { onOpenSearch(false) },
-                      isLandscape = true,
-                      maxSheetHeight = anchoredMaxHeight,
-                      modifier =
-                        Modifier
-                          .align(Alignment.BottomCenter)
-                          .padding(start = 8.dp, end = 8.dp, bottom = safeBottomDp + 8.dp),
-                    )
-                  }
-
-                  if (uiState.isPinsSheetOpen) {
-                    PinsBottomSheet(
-                      pins = uiState.savedPins,
-                      sortOrder = uiState.pinSortOrder,
-                      activeRoutePinId = uiState.activeRoutePinId,
-                      isLoadingRoute = uiState.isLoadingRoute,
-                      onToggleSort = onTogglePinSort,
-                      onFocusPin = onFocusPin,
-                      onToggleRoute = onTogglePinRoute,
-                      onRemovePin = onRemovePin,
-                      onClearAll = onClearAllPins,
-                      onDismiss = { onOpenPins(false) },
-                      isLandscape = true,
-                      maxSheetHeight = anchoredMaxHeight,
-                      unitSystem = uiState.effectiveUnitSystem,
-                      modifier =
-                        Modifier
-                          .align(Alignment.BottomCenter)
-                          .padding(start = 8.dp, end = 8.dp, bottom = safeBottomDp + 8.dp),
-                    )
-                  }
+                  ScreenSearchAndPinsSheets(
+                    uiState = uiState,
+                    isLandscape = true,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onExecuteSearch = onExecuteSearch,
+                    onSelectPlace = onSelectPlace,
+                    onSearchScopeChange = onSearchScopeChange,
+                    onSelectFoundMatch = onSelectFoundMatch,
+                    onSelectRecentQuery = onSelectRecentQuery,
+                    onOpenSearch = onOpenSearch,
+                    onTogglePinSort = onTogglePinSort,
+                    onFocusPin = onFocusPin,
+                    onTogglePinRoute = onTogglePinRoute,
+                    onRemovePin = onRemovePin,
+                    onClearAllPins = onClearAllPins,
+                    onOpenPins = onOpenPins,
+                    maxSheetHeight = anchoredMaxHeight,
+                    modifier =
+                      Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 8.dp, end = 8.dp, bottom = safeBottomDp + 8.dp),
+                  )
 
                   if (uiState.isTuneCameraOpen) {
                     val pillClearDp = with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
@@ -1295,7 +1278,7 @@ fun RoadAwarenessScreenContent(
                     )
                   }
 
-                  SnackbarHost(
+                  ScreenToastHost(
                     hostState = snackbarHostState,
                     modifier =
                       Modifier
@@ -1560,7 +1543,7 @@ fun RoadAwarenessScreenContent(
         }
 
         // 9. Brief Snackbar feedback for long-press inspector shortcut & copied report
-        SnackbarHost(
+        ScreenToastHost(
           hostState = snackbarHostState,
           modifier =
             Modifier
@@ -1571,32 +1554,16 @@ fun RoadAwarenessScreenContent(
       }
 
       if (showAttributionDialog) {
-        AlertDialog(
-          onDismissRequest = { showAttributionDialog = false },
-          title = { Text(text = stringResource(R.string.attribution_dialog_title)) },
-          text = { Text(text = stringResource(R.string.attribution_dialog_body)) },
-          confirmButton = {
-            TextButton(onClick = { showAttributionDialog = false }) {
-              Text(text = stringResource(R.string.action_close))
-            }
-          },
+        HudAlert(
+          title = stringResource(R.string.attribution_dialog_title),
+          message = stringResource(R.string.attribution_dialog_body),
+          confirmText = stringResource(R.string.action_close),
+          onConfirm = { showAttributionDialog = false },
+          onDismiss = { showAttributionDialog = false },
         )
       }
 
       if (!isLandscape) {
-        if (uiState.isSearchOpen) {
-          SearchBottomSheet(
-            uiState = uiState,
-            onQueryChange = onSearchQueryChange,
-            onExecuteSearch = onExecuteSearch,
-            onSelectPlace = onSelectPlace,
-            onSelectScope = onSearchScopeChange,
-            onSelectFoundMatch = onSelectFoundMatch,
-            onSelectRecentQuery = onSelectRecentQuery,
-            onDismiss = { onOpenSearch(false) },
-          )
-        }
-
         if (uiState.isTuneCameraOpen) {
           val pillHeightFromBottomDp = with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
           val tuneBottomClearanceDp = maxOf(pillHeightFromBottomDp + 8.dp, safePadding.calculateBottomPadding() + 72.dp)
@@ -1615,21 +1582,23 @@ fun RoadAwarenessScreenContent(
           )
         }
 
-        if (uiState.isPinsSheetOpen) {
-          PinsBottomSheet(
-            pins = uiState.savedPins,
-            sortOrder = uiState.pinSortOrder,
-            activeRoutePinId = uiState.activeRoutePinId,
-            isLoadingRoute = uiState.isLoadingRoute,
-            onToggleSort = onTogglePinSort,
-            onFocusPin = onFocusPin,
-            onToggleRoute = onTogglePinRoute,
-            onRemovePin = onRemovePin,
-            onClearAll = onClearAllPins,
-            onDismiss = { onOpenPins(false) },
-            unitSystem = uiState.effectiveUnitSystem,
-          )
-        }
+        ScreenSearchAndPinsSheets(
+          uiState = uiState,
+          isLandscape = false,
+          onSearchQueryChange = onSearchQueryChange,
+          onExecuteSearch = onExecuteSearch,
+          onSelectPlace = onSelectPlace,
+          onSearchScopeChange = onSearchScopeChange,
+          onSelectFoundMatch = onSelectFoundMatch,
+          onSelectRecentQuery = onSelectRecentQuery,
+          onOpenSearch = onOpenSearch,
+          onTogglePinSort = onTogglePinSort,
+          onFocusPin = onFocusPin,
+          onTogglePinRoute = onTogglePinRoute,
+          onRemovePin = onRemovePin,
+          onClearAllPins = onClearAllPins,
+          onOpenPins = onOpenPins,
+        )
       }
 
       if (uiState.isOnboardingOpen) {
@@ -1727,6 +1696,7 @@ fun RoadAwarenessScreenContent(
           onDismiss = { onOpenWholeRoad(false) },
           landscapeSheetWidthDp = wholeRoadSheetWidthDp,
           landscapeOnLeft = panelOnLeft,
+          lockedWhileDriving = uiState.showSearchSpeedCaution,
         )
       }
 

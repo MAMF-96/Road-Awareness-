@@ -137,6 +137,7 @@ import com.example.ui.components.SearchBottomSheet
 import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.components.TouchTelemetry
 import com.example.ui.components.TuneCameraSheet
+import com.example.ui.ds.components.HudToast
 import com.example.ui.components.WholeRoadSheet
 import com.example.ui.components.formatRoadDistance
 import com.example.ui.components.innerPressScale
@@ -240,6 +241,81 @@ internal fun BoxScope.ScreenTripAndAreaOverlays(
           .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
           .widthIn(max = if (isLandscape) 420.dp else 600.dp)
           .onGloballyPositioned { onAreaSheetTop(it.boundsInRoot().top) },
+    )
+  }
+}
+
+/**
+ * Snackbar state (queue, durations, action result) drawn as a ds toast capsule.
+ * The SnackbarHost keeps timing the toast, so repeated identical messages and the offline "settings" action keep working.
+ */
+@Composable
+internal fun ScreenToastHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+  SnackbarHost(hostState = hostState, modifier = modifier) { data ->
+    val action = data.visuals.actionLabel
+    HudToast(
+      message = data.visuals.message,
+      actionLabel = action,
+      onAction = if (action != null) ({ data.performAction() }) else null,
+    )
+  }
+}
+
+/**
+ * Search and Pins sheets. Portrait mounts them as modal ds sheets (no modifier needed); landscape passes the
+ * anchored placement over the free map area plus [maxSheetHeight]. Both branches used to be copied in RoadAwarenessScreen.
+ */
+@Composable
+internal fun ScreenSearchAndPinsSheets(
+  uiState: RoadHudUiState,
+  isLandscape: Boolean,
+  onSearchQueryChange: (String) -> Unit,
+  onExecuteSearch: () -> Unit,
+  onSelectPlace: (SearchPlaceResult) -> Unit,
+  onSearchScopeChange: (SearchScope) -> Unit,
+  onSelectFoundMatch: (FoundRoadMatch) -> Unit,
+  onSelectRecentQuery: (String) -> Unit,
+  onOpenSearch: (Boolean) -> Unit,
+  onTogglePinSort: () -> Unit,
+  onFocusPin: (SavedPin) -> Unit,
+  onTogglePinRoute: (Long) -> Unit,
+  onRemovePin: (Long) -> Unit,
+  onClearAllPins: () -> Unit,
+  onOpenPins: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  maxSheetHeight: Dp = 420.dp,
+) {
+  if (uiState.isSearchOpen) {
+    SearchBottomSheet(
+      uiState = uiState,
+      onQueryChange = onSearchQueryChange,
+      onExecuteSearch = onExecuteSearch,
+      onSelectPlace = onSelectPlace,
+      onSelectScope = onSearchScopeChange,
+      onSelectFoundMatch = onSelectFoundMatch,
+      onSelectRecentQuery = onSelectRecentQuery,
+      onDismiss = { onOpenSearch(false) },
+      isLandscape = isLandscape,
+      maxSheetHeight = maxSheetHeight,
+      modifier = modifier,
+    )
+  }
+  if (uiState.isPinsSheetOpen) {
+    PinsBottomSheet(
+      pins = uiState.savedPins,
+      sortOrder = uiState.pinSortOrder,
+      activeRoutePinId = uiState.activeRoutePinId,
+      isLoadingRoute = uiState.isLoadingRoute,
+      onToggleSort = onTogglePinSort,
+      onFocusPin = onFocusPin,
+      onToggleRoute = onTogglePinRoute,
+      onRemovePin = onRemovePin,
+      onClearAll = onClearAllPins,
+      onDismiss = { onOpenPins(false) },
+      isLandscape = isLandscape,
+      maxSheetHeight = maxSheetHeight,
+      unitSystem = uiState.effectiveUnitSystem,
+      modifier = modifier,
     )
   }
 }

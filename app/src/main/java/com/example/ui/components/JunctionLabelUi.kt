@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +22,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.RoadFeature
+import com.example.ui.ds.components.ContextMenu
+import com.example.ui.ds.components.HudMenuItem
+import com.example.ui.ds.components.rememberHudHaptics
 
 /** Wiring for junction labelling; set once at the screen root (like [LocalSideCounting]). */
 class JunctionLabelActions(
@@ -68,17 +69,18 @@ internal fun JunctionLabelFixRow(feature: RoadFeature, modifier: Modifier = Modi
 @Composable
 internal fun JunctionLabelMenu(expanded: Boolean, feature: RoadFeature, onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
   val actions = LocalJunctionLabels.current
-  DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-    for ((key, res) in JUNCTION_LABEL_CHOICES) {
-      DropdownMenuItem(
-        text = { Text(stringResource(res)) },
+  val haptics = rememberHudHaptics()
+  val items =
+    JUNCTION_LABEL_CHOICES.map { (key, res) ->
+      HudMenuItem(
+        label = stringResource(res),
         onClick = {
-          onDismiss()
+          haptics.confirm()
           actions.onLabel(feature, key)
           onSaved()
         },
-        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp).testTag("junction_label_$key"),
+        testTag = "junction_label_$key",
       )
     }
-  }
+  ContextMenu(expanded = expanded, onDismiss = onDismiss, items = items)
 }

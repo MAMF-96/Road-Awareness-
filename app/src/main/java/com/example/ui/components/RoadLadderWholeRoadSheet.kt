@@ -74,6 +74,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.ColumnScope
+import com.example.ui.ds.HudSpace
+import com.example.ui.ds.components.HudMaterialKind
+import com.example.ui.ds.components.HudSheet
+import com.example.ui.ds.components.SheetDetent
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -153,6 +160,8 @@ fun WholeRoadSheet(
   /** Landscape: side sheet of this width on the HUD panel side (map stays visible); null = top sheet. */
   landscapeSheetWidthDp: Dp? = null,
   landscapeOnLeft: Boolean = true,
+  /** Speed lockout: portrait sheet is capped to the glance detent while driving. */
+  lockedWhileDriving: Boolean = false,
 ) {
   BackHandler(onBack = onDismiss)
   val sideWidth = landscapeSheetWidthDp.takeIf { isLandscape }
@@ -193,6 +202,206 @@ fun WholeRoadSheet(
     kotlinx.coroutines.delay(WHOLE_ROAD_SHEET_IDLE_MS)
     onDismiss()
   }
+  val body: @Composable ColumnScope.() -> Unit = {
+    val minorChip: @Composable (Dp) -> Unit = { minH ->
+      FilterChip(
+        selected = showMinorJunctions,
+        onClick = {
+          TouchTelemetry.recordControlHandled("whole_road_show_minor")
+          onToggleShowMinor(!showMinorJunctions)
+        },
+        label = {
+          Text(
+            text = stringResource(R.string.whole_road_show_minor),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+          )
+        },
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = RoadColors.Primary,
+            selectedLabelColor = Color.White,
+            containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
+            labelColor = primaryTextColor,
+          ),
+        modifier = Modifier.heightIn(min = minH).testTag("whole_road_show_minor"),
+      )
+    }
+    val slowChip: @Composable (Dp) -> Unit = { minH ->
+      FilterChip(
+        selected = countSlowLane,
+        onClick = { onToggleCountSlowLane(!countSlowLane) },
+        label = { Text(text = stringResource(R.string.count_slow_lane_toggle), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = RoadColors.Primary,
+            selectedLabelColor = Color.White,
+            containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
+            labelColor = primaryTextColor,
+          ),
+        modifier = Modifier.heightIn(min = minH).testTag("whole_road_count_slow_lane"),
+      )
+    }
+    val lrCd = stringResource(R.string.hud_lr_counts_cd, leftCount, rightCount)
+    // Header: Title + Left/Right counts + Close button
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = stringResource(R.string.whole_road_title),
+          color = primaryTextColor,
+          fontSize = if (sideWidth != null) 20.sp else 22.sp,
+          fontWeight = FontWeight.Bold,
+        )
+        Text(
+          text = stringResource(R.string.hud_lr_counts, leftCount, rightCount),
+          color = secondaryTextColor,
+          fontSize = 16.sp,
+          fontWeight = FontWeight.Medium,
+          modifier =
+            Modifier
+              .semantics { contentDescription = lrCd }
+              .testTag("whole_road_counts"),
+        )
+      }
+      if (sideWidth != null) { minorChip(40.dp); slowChip(40.dp) }
+      IconButton(
+        onClick = {
+          TouchTelemetry.recordControlHandled("whole_road_close_button")
+          onDismiss()
+        },
+        modifier =
+          Modifier
+            .defaultMinSize(minWidth = if (sideWidth != null) 44.dp else 56.dp, minHeight = if (sideWidth != null) 44.dp else 56.dp)
+            .testTag("whole_road_close_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Default.Close,
+          contentDescription = stringResource(R.string.action_close),
+          tint = primaryTextColor,
+          modifier = Modifier.size(26.dp),
+        )
+      }
+    }
+
+    if (sideWidth == null) {
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) { minorChip(56.dp); slowChip(56.dp) }
+    }
+
+    if (isDividedRoad) {
+      LadderDividedRoadBanner(
+        modifier = Modifier.align(Alignment.Start),
+      )
+    }
+
+    if (rowsAsc.isEmpty()) {
+      Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = stringResource(R.string.whole_road_empty),
+          color = secondaryTextColor,
+          fontSize = 18.sp,
+          fontWeight = FontWeight.Medium,
+          textAlign = TextAlign.Center,
+        )
+      }
+    } else {
+      LazyColumn(
+        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("whole_road_list"),
+        verticalArrangement = Arrangement.spacedBy(if (sideWidth != null) 2.dp else 8.dp),
+      ) {
+        itemsIndexed(rowsAsc, key = { _, row -> "wr_${row.id}" }) { index, row ->
+          if (row.passedMetersAgo != null) {
+            PassedStreetRow(row, unitSystem, nameOrder, primaryTextColor, secondaryTextColor)
+            return@itemsIndexed
+          }
+          val prevTickBucket =
+            if (index > 0) (rowsAsc[index - 1].distanceMeters / 500.0).toInt() * 500 else 0
+          val currTickBucket = (row.distanceMeters / 500.0).toInt() * 500
+          if (!row.isLoadingContinues && currTickBucket >= 500 && currTickBucket > prevTickBucket) {
+            DistanceTickDivider(
+              tickMeters = currTickBucket.toDouble(),
+              unitSystem = unitSystem,
+              textColor = secondaryTextColor,
+            )
+          }
+
+          val onRowClick = {
+            row.featureIndex?.let { idx ->
+              TouchTelemetry.recordControlHandled("whole_road_row_${row.id}")
+              onSelectFeature(idx)
+              onDismiss()
+            }
+            Unit
+          }
+          if (sideWidth != null) {
+            CompactLadderRowItem(
+              row = row,
+              isNearest = row.id == nearestRowId,
+              unitSystem = unitSystem,
+              nameOrder = nameOrder,
+              nameSp = 16f,
+              onClick = onRowClick,
+            )
+          } else {
+            RoadLadderRowItem(
+              row = row,
+              rowIndex = index,
+              isNearest = row.id == nearestRowId,
+              unitSystem = unitSystem,
+              metrics = metrics,
+              nameOrder = nameOrder,
+              isLandscape = isLandscape,
+              compactMode = false,
+              onClick = onRowClick,
+            )
+          }
+        }
+      }
+    }
+  }
+  if (!isLandscape) {
+    // Portrait: docked ds sheet at the bottom (HUD stays visible); auto-collapse and BackHandler above still apply.
+    var detent by rememberSaveable { mutableStateOf(SheetDetent.MEDIUM) }
+    HudSheet(
+      detent = detent,
+      onDetentChange = {
+        lastInteractionMs = System.currentTimeMillis()
+        detent = it
+      },
+      modifier = modifier,
+      onDismiss = onDismiss,
+      lockedWhileDriving = lockedWhileDriving,
+      material = HudMaterialKind.SOLID,
+      sheetModifier = Modifier.testTag("whole_road_sheet"),
+    ) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(bottom = HudSpace.sm)
+            .pointerInput(Unit) {
+              awaitPointerEventScope {
+                while (true) {
+                  awaitPointerEvent(PointerEventPass.Initial)
+                  lastInteractionMs = System.currentTimeMillis()
+                }
+              }
+            },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = body,
+      )
+    }
+  } else {
   BoxWithConstraints(
     modifier =
       modifier
@@ -232,173 +441,9 @@ fun WholeRoadSheet(
       Column(
         modifier = Modifier.fillMaxWidth().padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        val minorChip: @Composable (Dp) -> Unit = { minH ->
-          FilterChip(
-            selected = showMinorJunctions,
-            onClick = {
-              TouchTelemetry.recordControlHandled("whole_road_show_minor")
-              onToggleShowMinor(!showMinorJunctions)
-            },
-            label = {
-              Text(
-                text = stringResource(R.string.whole_road_show_minor),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-              )
-            },
-            colors =
-              FilterChipDefaults.filterChipColors(
-                selectedContainerColor = RoadColors.Primary,
-                selectedLabelColor = Color.White,
-                containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
-                labelColor = primaryTextColor,
-              ),
-            modifier = Modifier.heightIn(min = minH).testTag("whole_road_show_minor"),
-          )
-        }
-        val slowChip: @Composable (Dp) -> Unit = { minH ->
-          FilterChip(
-            selected = countSlowLane,
-            onClick = { onToggleCountSlowLane(!countSlowLane) },
-            label = { Text(text = stringResource(R.string.count_slow_lane_toggle), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
-            colors =
-              FilterChipDefaults.filterChipColors(
-                selectedContainerColor = RoadColors.Primary,
-                selectedLabelColor = Color.White,
-                containerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
-                labelColor = primaryTextColor,
-              ),
-            modifier = Modifier.heightIn(min = minH).testTag("whole_road_count_slow_lane"),
-          )
-        }
-        val lrCd = stringResource(R.string.hud_lr_counts_cd, leftCount, rightCount)
-        // Header: Title + Left/Right counts + Close button
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = stringResource(R.string.whole_road_title),
-              color = primaryTextColor,
-              fontSize = if (sideWidth != null) 20.sp else 22.sp,
-              fontWeight = FontWeight.Bold,
-            )
-            Text(
-              text = stringResource(R.string.hud_lr_counts, leftCount, rightCount),
-              color = secondaryTextColor,
-              fontSize = 16.sp,
-              fontWeight = FontWeight.Medium,
-              modifier =
-                Modifier
-                  .semantics { contentDescription = lrCd }
-                  .testTag("whole_road_counts"),
-            )
-          }
-          if (sideWidth != null) { minorChip(40.dp); slowChip(40.dp) }
-          IconButton(
-            onClick = {
-              TouchTelemetry.recordControlHandled("whole_road_close_button")
-              onDismiss()
-            },
-            modifier =
-              Modifier
-                .defaultMinSize(minWidth = if (sideWidth != null) 44.dp else 56.dp, minHeight = if (sideWidth != null) 44.dp else 56.dp)
-                .testTag("whole_road_close_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Default.Close,
-              contentDescription = stringResource(R.string.action_close),
-              tint = primaryTextColor,
-              modifier = Modifier.size(26.dp),
-            )
-          }
-        }
-
-        if (sideWidth == null) {
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) { minorChip(56.dp); slowChip(56.dp) }
-        }
-
-        if (isDividedRoad) {
-          LadderDividedRoadBanner(
-            modifier = Modifier.align(Alignment.Start),
-          )
-        }
-
-        if (rowsAsc.isEmpty()) {
-          Box(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = stringResource(R.string.whole_road_empty),
-              color = secondaryTextColor,
-              fontSize = 18.sp,
-              fontWeight = FontWeight.Medium,
-              textAlign = TextAlign.Center,
-            )
-          }
-        } else {
-          LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("whole_road_list"),
-            verticalArrangement = Arrangement.spacedBy(if (sideWidth != null) 2.dp else 8.dp),
-          ) {
-            itemsIndexed(rowsAsc, key = { _, row -> "wr_${row.id}" }) { index, row ->
-              if (row.passedMetersAgo != null) {
-                PassedStreetRow(row, unitSystem, nameOrder, primaryTextColor, secondaryTextColor)
-                return@itemsIndexed
-              }
-              val prevTickBucket =
-                if (index > 0) (rowsAsc[index - 1].distanceMeters / 500.0).toInt() * 500 else 0
-              val currTickBucket = (row.distanceMeters / 500.0).toInt() * 500
-              if (!row.isLoadingContinues && currTickBucket >= 500 && currTickBucket > prevTickBucket) {
-                DistanceTickDivider(
-                  tickMeters = currTickBucket.toDouble(),
-                  unitSystem = unitSystem,
-                  textColor = secondaryTextColor,
-                )
-              }
-
-              val onRowClick = {
-                row.featureIndex?.let { idx ->
-                  TouchTelemetry.recordControlHandled("whole_road_row_${row.id}")
-                  onSelectFeature(idx)
-                  onDismiss()
-                }
-                Unit
-              }
-              if (sideWidth != null) {
-                CompactLadderRowItem(
-                  row = row,
-                  isNearest = row.id == nearestRowId,
-                  unitSystem = unitSystem,
-                  nameOrder = nameOrder,
-                  nameSp = 16f,
-                  onClick = onRowClick,
-                )
-              } else {
-                RoadLadderRowItem(
-                  row = row,
-                  rowIndex = index,
-                  isNearest = row.id == nearestRowId,
-                  unitSystem = unitSystem,
-                  metrics = metrics,
-                  nameOrder = nameOrder,
-                  isLandscape = isLandscape,
-                  compactMode = false,
-                  onClick = onRowClick,
-                )
-              }
-            }
-          }
-        }
-      }
+        content = body,
+      )
     }
+  }
   }
 }
