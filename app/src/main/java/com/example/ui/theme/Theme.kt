@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.data.model.PanelStyle
 import com.example.data.model.ThemePreference
+import com.example.ui.ds.HudShape
 
 data class RoadExtendedColors(
   val isDark: Boolean,
@@ -32,11 +33,11 @@ data class RoadExtendedColors(
   val schematicRoadCasing: Color,
 )
 
-val LocalRoadColors =
-  staticCompositionLocalOf {
+private fun roadExtendedColors(isDark: Boolean, isMapDark: Boolean): RoadExtendedColors =
+  if (isDark) {
     RoadExtendedColors(
       isDark = true,
-      isMapDark = true,
+      isMapDark = isMapDark,
       cardSurface = RoadColors.DarkCardSurface,
       cardElevated = RoadColors.DarkCardElevated,
       divider = RoadColors.DarkDivider,
@@ -51,6 +52,29 @@ val LocalRoadColors =
       schematicRoadFill = Color(0xFF334155),
       schematicRoadCasing = Color(0xFF64748B),
     )
+  } else {
+    RoadExtendedColors(
+      isDark = false,
+      isMapDark = isMapDark,
+      cardSurface = RoadColors.LightCardSurface,
+      cardElevated = RoadColors.LightCardElevated,
+      divider = RoadColors.LightDivider,
+      openText = RoadColors.StatusOpen,
+      openBg = RoadColors.StatusOpenBgLight,
+      unverifiedText = RoadColors.StatusUnverified,
+      unverifiedBg = RoadColors.StatusUnverifiedBgLight,
+      blockedText = RoadColors.StatusBlocked,
+      blockedBg = RoadColors.StatusBlockedBgLight,
+      schematicSkyTop = Color(0xFFDCEBFF),
+      schematicSkyBottom = Color(0xFFF3F7FC),
+      schematicRoadFill = Color(0xFF616A78),
+      schematicRoadCasing = Color(0xFFFFFFFF),
+    )
+  }
+
+val LocalRoadColors =
+  staticCompositionLocalOf {
+    roadExtendedColors(isDark = true, isMapDark = true)
   }
 
 @Composable
@@ -93,9 +117,11 @@ private val DarkScheme =
 
 private val RoadShapes =
   Shapes(
+    // 16dp `small` is legacy (no ds token); medium/large/extraLarge alias HudShape. Realign slots in phase 2.
     small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
+    medium = HudShape.md,
+    large = HudShape.lg,
+    extraLarge = HudShape.lg,
   )
 
 @Composable
@@ -109,44 +135,7 @@ fun RoadAwarenessTheme(
   val ignoredPanelStyle = panelStyle
   val useDark = true
 
-  val extended =
-    if (useDark) {
-      RoadExtendedColors(
-        isDark = true,
-        isMapDark = isMapDark,
-        cardSurface = RoadColors.DarkCardSurface,
-        cardElevated = RoadColors.DarkCardElevated,
-        divider = RoadColors.DarkDivider,
-        openText = Color(0xFF94A3B8),
-        openBg = RoadColors.StatusOpenBgDark,
-        unverifiedText = Color(0xFFFFC14D),
-        unverifiedBg = RoadColors.StatusUnverifiedBgDark,
-        blockedText = Color(0xFFFF7A76),
-        blockedBg = RoadColors.StatusBlockedBgDark,
-        schematicSkyTop = Color(0xFF132238),
-        schematicSkyBottom = Color(0xFF0B1320),
-        schematicRoadFill = Color(0xFF334155),
-        schematicRoadCasing = Color(0xFF64748B),
-      )
-    } else {
-      RoadExtendedColors(
-        isDark = false,
-        isMapDark = isMapDark,
-        cardSurface = RoadColors.LightCardSurface,
-        cardElevated = RoadColors.LightCardElevated,
-        divider = RoadColors.LightDivider,
-        openText = RoadColors.StatusOpen,
-        openBg = RoadColors.StatusOpenBgLight,
-        unverifiedText = RoadColors.StatusUnverified,
-        unverifiedBg = RoadColors.StatusUnverifiedBgLight,
-        blockedText = RoadColors.StatusBlocked,
-        blockedBg = RoadColors.StatusBlockedBgLight,
-        schematicSkyTop = Color(0xFFDCEBFF),
-        schematicSkyBottom = Color(0xFFF3F7FC),
-        schematicRoadFill = Color(0xFF616A78),
-        schematicRoadCasing = Color(0xFFFFFFFF),
-      )
-    }
+  val extended = roadExtendedColors(isDark = useDark, isMapDark = isMapDark)
 
   CompositionLocalProvider(LocalRoadColors provides extended) {
     MaterialTheme(

@@ -118,6 +118,20 @@ jobs:
             app/build/test-results/
           if-no-files-found: ignore
 
+  ds-lint:
+    name: Design-token lint (report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Count raw design literals
+        continue-on-error: true
+        run: bash scripts/ds-lint.sh
+
   lint:
     name: Lint (report only)
     # Lint takes up to 50 min, so it runs weekly or on demand, not on every push.

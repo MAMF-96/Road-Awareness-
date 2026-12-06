@@ -139,6 +139,8 @@ import com.example.ui.components.WholeRoadSheet
 import com.example.ui.components.formatRoadDistance
 import com.example.ui.components.innerPressScale
 import com.example.ui.components.rememberPressHapticInteractionSource
+import com.example.ui.ds.HudWindow
+import com.example.ui.ds.ProvideHudWindow
 import com.example.ui.theme.GlassRenderConfig
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalGlassConfig
@@ -782,6 +784,8 @@ fun RoadAwarenessScreenContent(
     BoxWithConstraints(
       modifier = Modifier.fillMaxSize(),
     ) {
+      // No re-indent: keeps the diff small. Window dp mirrors what CompactHud received via params.
+      ProvideHudWindow(HudWindow(widthDp = maxWidth.value.roundToInt(), heightDp = maxHeight.value.toInt())) {
       val totalHeight = maxHeight
       val totalWidth = maxWidth
       val winWidthDp = maxWidth.value.roundToInt()
@@ -1728,6 +1732,7 @@ fun RoadAwarenessScreenContent(
 
       if (DevMode.isOn) {
         DebugTouchRingsOverlay(modifier = Modifier.fillMaxSize())
+      }
       }
     }
   }

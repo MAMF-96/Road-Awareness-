@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import com.example.ui.ds.LocalHudWindow
 import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
@@ -86,11 +87,12 @@ internal fun CompactHudContent(
   val displayMode = uiState.settings.streetDisplayMode
   val showLadderPanel = displayMode.showsLadderPanel
   // Car head units / tablets: wide (>= 960 dp) screens get bigger text + touch targets; big landscape ones a persistent ladder.
-  val wide = windowWidthDp >= 960
-  val bigScreen = wide && maxScreenHeight >= 600.dp
+  val hudWindow = LocalHudWindow.current
+  val wide = hudWindow.wide
+  val bigScreen = hudWindow.bigScreen
   val bigLandscape = isLandscape && bigScreen
   // Short landscape (< 520 dp, e.g. 1024x600 head units at 480 dp usable): essentials only, no optional schematic.
-  val shortLandscape = isLandscape && maxScreenHeight < 520.dp
+  val shortLandscape = isLandscape && hudWindow.shortHeight
   val showSchematic = uiState.settings.showSchematic(isLandscape) && !shortLandscape
   val displayRoadCandidate = uiState.matchResult.primary ?: uiState.offRoadState.selectedCandidate?.candidate
   val unit = uiState.effectiveUnitSystem

@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.ds.HudType
 
 val RobotoFontFamily =
   FontFamily(
@@ -26,30 +27,9 @@ val NotoArabicFontFamily =
 
 val RoadTypography =
   Typography(
-    // Distance & primary feature metric (28sp bold)
-    headlineLarge =
-      TextStyle(
-        fontFamily = RobotoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-      ),
-    // Primary road names (22sp semibold)
-    titleLarge =
-      TextStyle(
-        fontFamily = RobotoFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-      ),
-    // Compact header EN road subtitle / tablet secondary
-    titleMedium =
-      TextStyle(
-        fontFamily = RobotoFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-      ),
+    headlineLarge = HudType.distance,
+    titleLarge = HudType.primaryName,
+    titleMedium = HudType.secondaryName,
     // Minimum body size (18sp)
     bodyLarge =
       TextStyle(
@@ -72,11 +52,5 @@ val RoadTypography =
         fontSize = 16.sp,
         lineHeight = 20.sp,
       ),
-    labelMedium =
-      TextStyle(
-        fontFamily = RobotoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-      ),
+    labelMedium = HudType.badge,
   )
