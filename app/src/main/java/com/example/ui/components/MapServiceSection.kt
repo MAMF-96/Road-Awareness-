@@ -2,34 +2,43 @@ package com.example.ui.components
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.MapService
+import com.example.ui.ds.HudSpace
+import com.example.ui.ds.components.HudText
+import com.example.ui.ds.components.HudTextRole
+import com.example.ui.ds.components.ListRow
+import com.example.ui.ds.components.ListSection
+import com.example.ui.ds.components.hudColors
+import com.example.ui.ds.components.hudTarget
+import com.example.ui.ds.components.rememberHudHaptics
 
 /** Callbacks for the Map service settings block. */
 data class MapServiceActions(
@@ -39,7 +48,7 @@ data class MapServiceActions(
   val onRemoveFile: () -> Unit = {},
 )
 
-/** Map service choice (OpenFreeMap / Protomaps), Protomaps API key and .pmtiles import. */
+/** Map service choice (OpenFreeMap / Protomaps), Protomaps API key and .pmtiles import. The key is entry-only (masked, never defaulted). */
 @Composable
 internal fun MapServiceSection(
   selected: MapService,
@@ -49,31 +58,38 @@ internal fun MapServiceSection(
 ) {
   val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(actions.onImport) }
   var keyText by remember { mutableStateOf(apiKey) }
-  Column(modifier = Modifier.fillMaxWidth().testTag("map_service_section"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Text(
-      text = stringResource(R.string.map_service_title),
-      fontSize = 16.sp,
-      fontWeight = FontWeight.Medium,
-      color = MaterialTheme.colorScheme.onSurface,
-    )
+  val c = hudColors()
+  val haptics = rememberHudHaptics()
+  ListSection(
+    modifier = Modifier.testTag("map_service_section"),
+    header = stringResource(R.string.map_service_title),
+    footer = stringResource(R.string.map_service_note),
+  ) {
     for (service in MapService.values()) {
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .selectable(selected = selected == service, role = Role.RadioButton, onClick = { actions.onSelect(service) }),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        RadioButton(selected = selected == service, onClick = null)
-        Text(
-          text =
+      val isSelected = selected == service
+      Column(Modifier.fillMaxWidth()) {
+        Row(
+          Modifier
+            .fillMaxWidth()
+            .hudTarget()
+            .selectable(selected = isSelected, role = Role.RadioButton) {
+              if (!isSelected) haptics.selection()
+              actions.onSelect(service)
+            }
+            .padding(horizontal = HudSpace.lg, vertical = HudSpace.sm),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(HudSpace.md),
+        ) {
+          HudText(
             stringResource(
               if (service == MapService.OPENFREEMAP) R.string.map_service_openfreemap else R.string.map_service_protomaps,
             ),
-          fontSize = 16.sp,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.padding(start = 8.dp),
-        )
+            Modifier.weight(1f),
+            role = HudTextRole.BODY,
+          )
+          if (isSelected) Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(24.dp), tint = c.accent)
+        }
+        Box(Modifier.padding(start = HudSpace.lg).fillMaxWidth().height(HudSpace.xs / 4).background(c.separator))
       }
     }
     OutlinedTextField(
@@ -85,29 +101,30 @@ internal fun MapServiceSection(
       label = { Text(stringResource(R.string.protomaps_api_key)) },
       singleLine = true,
       visualTransformation = PasswordVisualTransformation(),
-      modifier = Modifier.fillMaxWidth().testTag("protomaps_api_key"),
+      modifier = Modifier.fillMaxWidth().padding(HudSpace.lg).testTag("protomaps_api_key"),
     )
     if (fileName != null) {
-      Text(
-        text = stringResource(R.string.protomaps_file_current, fileName),
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      HudText(
+        stringResource(R.string.protomaps_file_current, fileName),
+        Modifier.fillMaxWidth().padding(horizontal = HudSpace.lg, vertical = HudSpace.sm),
+        role = HudTextRole.FOOTNOTE,
+        color = c.onSurfaceSecondary,
+        maxLines = 3,
       )
     }
-    Row {
-      TextButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.heightIn(min = 48.dp).testTag("protomaps_import")) {
-        Text(stringResource(R.string.protomaps_import_file), fontSize = 16.sp)
-      }
-      if (fileName != null) {
-        TextButton(onClick = actions.onRemoveFile, modifier = Modifier.heightIn(min = 48.dp).testTag("protomaps_remove")) {
-          Text(stringResource(R.string.protomaps_remove_file), fontSize = 16.sp)
-        }
-      }
-    }
-    Text(
-      text = stringResource(R.string.map_service_note),
-      fontSize = 13.sp,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    ListRow(
+      title = stringResource(R.string.protomaps_import_file),
+      onClick = { picker.launch(arrayOf("*/*")) },
+      modifier = Modifier.testTag("protomaps_import"),
+      divider = fileName != null,
     )
+    if (fileName != null) {
+      ListRow(
+        title = stringResource(R.string.protomaps_remove_file),
+        onClick = actions.onRemoveFile,
+        modifier = Modifier.testTag("protomaps_remove"),
+        divider = false,
+      )
+    }
   }
 }
