@@ -311,6 +311,10 @@ internal fun LandscapeSidePanelContent(
               }
             }
 
+            if (selectedFeature != null && !uiState.offRoadState.isOffRoad) {
+              item(key = "junction_label_fix") { JunctionLabelFixRow(selectedFeature) }
+            }
+
             if (isTablet && uiState.features.isNotEmpty()) {
               item(key = "upcoming_features") {
                 SidePanelUpcomingFeaturesSection(

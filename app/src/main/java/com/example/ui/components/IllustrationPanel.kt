@@ -475,6 +475,10 @@ internal fun PortraitAndTabletCardContent(
             }
           }
 
+          if (selectedFeature != null && !uiState.offRoadState.isOffRoad) {
+            item(key = "junction_label_fix") { JunctionLabelFixRow(selectedFeature) }
+          }
+
           if (uiState.timelineEntries.isNotEmpty() || uiState.loadedCorridorMeters > 0.0) {
             item(key = "portrait_timeline_section") {
               RoadAheadTimelineSection(

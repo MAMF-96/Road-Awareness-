@@ -535,4 +535,18 @@
     <string name="area_uturn_needed">needs a U-turn</string>
     <string name="area_uturn_none">no U-turn</string>
     <string name="area_dead_end">dead end</string>
+
+    <!-- Junction labelling (training data) -->
+    <string name="jl_fix">Fix</string>
+    <string name="jl_u_turn">U-turn</string>
+    <string name="jl_fork">Fork</string>
+    <string name="jl_junction">Junction</string>
+    <string name="jl_slow_exit">Slow exit</string>
+    <string name="jl_entry">Entry</string>
+    <string name="jl_slow_entry">Slow entry</string>
+    <string name="jl_ramp">Ramp</string>
+    <string name="jl_not_real">Not real</string>
+    <string name="jl_confirm">Correct as shown</string>
+    <string name="jl_saved_count">Junction labels: %1$d saved</string>
+    <string name="jl_clear">Clear junction labels</string>
 </resources>

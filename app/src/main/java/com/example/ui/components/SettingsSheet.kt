@@ -570,6 +570,17 @@ fun SettingsBottomSheet(
           modifier = Modifier.heightIn(min = 48.dp).testTag("clear_learned_u_turns_button"),
         ) { Text(stringResource(R.string.learned_u_turns_clear)) }
 
+        // No FileProvider in the app yet, so no export: the JSONL stays in filesDir (pull via adb).
+        val junctionLabels = LocalJunctionLabels.current
+        Text(
+          stringResource(R.string.jl_saved_count, junctionLabels.count),
+          modifier = Modifier.testTag("junction_labels_count"),
+        )
+        TextButton(
+          onClick = junctionLabels.onClear,
+          modifier = Modifier.heightIn(min = 48.dp).testTag("clear_junction_labels_button"),
+        ) { Text(stringResource(R.string.jl_clear)) }
+
         TextButton(
           onClick = onShowIntro,
           modifier = Modifier.heightIn(min = 48.dp).testTag("show_intro_button"),

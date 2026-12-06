@@ -339,7 +339,17 @@ fun RoadAwarenessScreen(
       onSetAnchor = { label, dist -> viewModel.setCountAnchor(label, dist) },
       onClearAnchor = { viewModel.clearCountAnchor() },
     )
-  androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalSideCounting provides sideCounting) {
+  val junctionLabelCount by viewModel.junctionLabelCount.collectAsStateWithLifecycle()
+  val junctionLabels =
+    com.example.ui.components.JunctionLabelActions(
+      count = junctionLabelCount,
+      onLabel = { f, l -> viewModel.labelJunction(f, l) },
+      onClear = { viewModel.clearJunctionLabels() },
+    )
+  androidx.compose.runtime.CompositionLocalProvider(
+    com.example.ui.components.LocalSideCounting provides sideCounting,
+    com.example.ui.components.LocalJunctionLabels provides junctionLabels,
+  ) {
   RoadAwarenessScreenContent(
     uiState = uiState,
     windowSizeClassSummary = windowSizeClassSummary,

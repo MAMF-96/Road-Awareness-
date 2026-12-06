@@ -543,4 +543,18 @@
     <string name="area_uturn_needed">يحتاج دوران للخلف</string>
     <string name="area_uturn_none">بدون دوران للخلف</string>
     <string name="area_dead_end">طريق مسدود</string>
+
+    <!-- Junction labelling (training data) -->
+    <string name="jl_fix">صحّح</string>
+    <string name="jl_u_turn">ملف (U-turn)</string>
+    <string name="jl_fork">تفرع</string>
+    <string name="jl_junction">تقاطع</string>
+    <string name="jl_slow_exit">خرجة بطيئة</string>
+    <string name="jl_entry">دخلة</string>
+    <string name="jl_slow_entry">دخلة بطيئة</string>
+    <string name="jl_ramp">مطلع/منزل</string>
+    <string name="jl_not_real">مش موجود</string>
+    <string name="jl_confirm">صح</string>
+    <string name="jl_saved_count">تصنيفات التقاطعات: %1$d محفوظة</string>
+    <string name="jl_clear">مسح تصنيفات التقاطعات</string>
 </resources>

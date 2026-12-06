@@ -352,7 +352,47 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     viewModelScope.launch(tripIo) { learnedUTurnStore.clear() }
   }
 
+  // Junction labels: user-corrected feature types + local map geometry, JSONL on this device only.
+  private val junctionLabelStore =
+    com.example.data.local.JunctionLabelStore(
+      java.io.File(application.filesDir, com.example.data.local.JunctionLabelStore.FILE_NAME),
+    )
+  private val _junctionLabelCount = MutableStateFlow(0)
+  val junctionLabelCount: StateFlow<Int> = _junctionLabelCount.asStateFlow()
+
+  fun labelJunction(feature: com.example.data.model.RoadFeature, label: String) {
+    val snap = roadGraphRepository.currentSnapshot()
+    val inc = feature.incomingWorldPoints
+    val heading = if (inc.size >= 2) GeoMath.bearingDeg(inc[inc.size - 2], inc.last()) else null
+    val main = feature.branches.firstOrNull { it.isMainContinuation }?.wayId
+    val other = feature.branches.firstOrNull { !it.isMainContinuation }?.wayId
+    val rec =
+      com.example.data.local.JunctionLabelStore.record(
+        nowMs = System.currentTimeMillis(),
+        anchor = feature.anchor,
+        headingDeg = heading,
+        anchorNodeId = feature.anchorNodeId,
+        currentWayId = main,
+        branchWayId = other,
+        predicted = feature.type.name,
+        label = if (label == "CONFIRM") feature.type.name else label,
+        ways = snap.index.queryWaysAround(feature.anchor, com.example.data.local.JunctionLabelStore.RADIUS_M),
+      )
+    viewModelScope.launch(tripIo) {
+      junctionLabelStore.append(rec)
+      _junctionLabelCount.value = junctionLabelStore.count()
+    }
+  }
+
+  fun clearJunctionLabels() {
+    viewModelScope.launch(tripIo) {
+      junctionLabelStore.clear()
+      _junctionLabelCount.value = 0
+    }
+  }
+
   init {
+    viewModelScope.launch(tripIo) { _junctionLabelCount.value = junctionLabelStore.count() }
     viewModelScope.launch(tripIo) { learnedUTurns = learnedUTurnStore.load() }
     viewModelScope.launch(Dispatchers.IO) {
       val summary = CrashDiagnostics.readLastExitSummary(getApplication())
