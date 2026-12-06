@@ -59,6 +59,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import com.example.ui.ChaseCameraPose
 import com.example.ui.ChaseCameraSmoother
 import com.example.ui.RoadHudUiState
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudSizeClass
 import com.example.ui.theme.RoadColors
 import com.example.ui.theme.RoadSemanticColors
 import com.example.ui.theme.resolveIsMapDark
@@ -464,6 +467,69 @@ internal fun setupHudLayers(style: Style) {
       ),
     )
   }
+}
+
+/**
+ * Day/night colors (from [HudColors]) and size-class scaling (line widths, circle radii, label sizes) for the
+ * layers made by [setupHudLayers]. Base values are the PHONE values there; PHONE scale is 1, so phones are
+ * unchanged. Re-run when the map theme or size class changes. Float math throughout: MapLibre numbers are Float.
+ */
+internal fun applyHudMapTheme(style: Style, isMapDark: Boolean, sizeClass: HudSizeClass) {
+  val c = HudColors.forDark(isMapDark)
+  val k = sizeClass.lineScale()
+  val accent = c.accent.toArgb()
+  fun line(id: String, base: Float, vararg extra: org.maplibre.android.style.layers.PropertyValue<*>) {
+    (style.getLayer(id) as? LineLayer)?.setProperties(PropertyFactory.lineWidth(base * k), *extra)
+  }
+  fun dot(id: String, radius: Float, stroke: Float) {
+    (style.getLayer(id) as? CircleLayer)?.setProperties(
+      PropertyFactory.circleRadius(radius * k),
+      PropertyFactory.circleStrokeWidth(stroke * k),
+    )
+  }
+  fun text(id: String, baseSp: Float, halo: Float) {
+    (style.getLayer(id) as? SymbolLayer)?.setProperties(
+      PropertyFactory.textSize(sizeClass.mapTextSp(baseSp, HudRole.SECONDARY)),
+      PropertyFactory.textHaloWidth(halo * k),
+    )
+  }
+  line(LYR_DEBUG_EDGES, 3.0f)
+  line(LYR_SAVED_STREETS_CASING, 8.5f)
+  line(LYR_SAVED_STREETS, 4.5f)
+  // Trip trail casing stays on in both themes (dark outline on the dark map).
+  line(
+    LYR_TRIP_CASING, 9.0f,
+    PropertyFactory.lineColor(if (isMapDark) android.graphics.Color.rgb(16, 20, 24) else android.graphics.Color.WHITE),
+  )
+  line(LYR_TRIP, 5.0f)
+  line(LYR_FOUND_ROAD_CASING, 10.0f)
+  line(LYR_FOUND_ROAD, 6.0f)
+  line(LYR_UNCERTAIN, 3.5f, PropertyFactory.lineColor(c.warning.toArgb()))
+  line(LYR_ROUTE_CASING, 10.0f)
+  line(LYR_ROUTE, 6.0f, PropertyFactory.lineColor(accent))
+  (style.getLayer(LYR_STUBS_CASING) as? LineLayer)?.setProperties(
+    PropertyFactory.lineWidth(Expression.product(Expression.coalesce(Expression.get("casingWidth"), Expression.literal(9.0f)), Expression.literal(k))),
+  )
+  (style.getLayer(LYR_STUBS) as? LineLayer)?.setProperties(
+    PropertyFactory.lineWidth(Expression.product(Expression.coalesce(Expression.get("width"), Expression.literal(5.0f)), Expression.literal(k))),
+  )
+  dot(LYR_TRIP_ENDS, 7.0f, 2.5f)
+  dot(LYR_JUNCTION_DOT, 5.0f, 2.0f)
+  (style.getLayer(LYR_USER_DOT) as? CircleLayer)?.setProperties(
+    PropertyFactory.circleRadius(8.5f * k),
+    PropertyFactory.circleColor(accent),
+  )
+  (style.getLayer(LYR_USER_HALO) as? CircleLayer)?.setProperties(
+    PropertyFactory.circleRadius((if (isMapDark) 12f else 10.5f) * k),
+    PropertyFactory.circleStrokeWidth((if (isMapDark) 0f else 1.0f) * k),
+    PropertyFactory.circleStrokeColor(android.graphics.Color.argb(46, 11, 18, 32)),
+  )
+  (style.getLayer(LYR_CONE) as? FillLayer)?.setProperties(PropertyFactory.fillColor(accent))
+  (style.getLayer(LYR_USER_MOCK_BADGE) as? SymbolLayer)?.setProperties(
+    PropertyFactory.iconOffset(arrayOf(10f * sizeClass.geometryScale(), -10f * sizeClass.geometryScale())),
+  )
+  text(LYR_SAVED_STREET_LABELS, 14f, 2.0f)
+  text(LYR_ROUNDABOUT, 13f, 2.0f)
 }
 
 internal fun buildRasterStyleJson(tileUrlTemplate: String): String =

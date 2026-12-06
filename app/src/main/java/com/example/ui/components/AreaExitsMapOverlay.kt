@@ -7,7 +7,8 @@ import com.example.data.model.GeoPoint
 import com.example.data.model.NameOrder
 import com.example.domain.GeoMath
 import com.example.ui.AreaExitsUiState
-import com.example.ui.theme.RoadColors
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.HudSizeClass
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
@@ -54,8 +55,9 @@ private fun pt(p: GeoPoint): Point = Point.fromLngLat(p.lon, p.lat)
 
 private fun line(vararg pts: GeoPoint): LineString = LineString.fromLngLats(pts.map(::pt))
 
-private fun ensureLayers(style: Style, amber: Int) {
+private fun ensureLayers(style: Style, amber: Int, sizeClass: HudSizeClass) {
   if (style.getSource(SRC_AREA_CIRCLE) != null) return
+  val k = sizeClass.lineScale()
   AREA_SOURCES.forEach { style.addSource(GeoJsonSource(it)) }
   style.addLayer(
     FillLayer(LYR_AREA_CIRCLE_FILL, SRC_AREA_CIRCLE)
@@ -63,13 +65,13 @@ private fun ensureLayers(style: Style, amber: Int) {
   )
   style.addLayer(
     LineLayer(LYR_AREA_CIRCLE_LINE, SRC_AREA_CIRCLE)
-      .withProperties(PropertyFactory.lineColor(amber), PropertyFactory.lineWidth(2f), PropertyFactory.lineOpacity(0.7f)),
+      .withProperties(PropertyFactory.lineColor(amber), PropertyFactory.lineWidth(2f * k), PropertyFactory.lineOpacity(0.7f)),
   )
   style.addLayer(
     LineLayer(LYR_AREA_DEAD, SRC_AREA_DEAD)
       .withProperties(
         PropertyFactory.lineColor(0xFF8A8A8A.toInt()),
-        PropertyFactory.lineWidth(4f),
+        PropertyFactory.lineWidth(4f * k),
         PropertyFactory.lineOpacity(0.6f),
         PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
       ),
@@ -78,7 +80,7 @@ private fun ensureLayers(style: Style, amber: Int) {
     LineLayer(LYR_AREA_ROADS, SRC_AREA_ROADS)
       .withProperties(
         PropertyFactory.lineColor(amber),
-        PropertyFactory.lineWidth(6f),
+        PropertyFactory.lineWidth(6f * k),
         PropertyFactory.lineOpacity(0.28f),
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -88,7 +90,7 @@ private fun ensureLayers(style: Style, amber: Int) {
     LineLayer(LYR_AREA_EXIT_LINES, SRC_AREA_EXIT_LINES)
       .withProperties(
         PropertyFactory.lineColor(amber),
-        PropertyFactory.lineWidth(5f),
+        PropertyFactory.lineWidth(5f * k),
         PropertyFactory.lineOpacity(Expression.get("alpha")),
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -97,10 +99,10 @@ private fun ensureLayers(style: Style, amber: Int) {
   style.addLayer(
     CircleLayer(LYR_AREA_VERTS, SRC_AREA_VERTS)
       .withProperties(
-        PropertyFactory.circleRadius(6f),
+        PropertyFactory.circleRadius(6f * k),
         PropertyFactory.circleColor(amber),
         PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()),
-        PropertyFactory.circleStrokeWidth(2f),
+        PropertyFactory.circleStrokeWidth(2f * k),
       ),
   )
   for ((layer, src) in listOf(LYR_AREA_EXIT_LABELS to SRC_AREA_EXIT_LABELS, LYR_AREA_SPOTS to SRC_AREA_SPOTS)) {
@@ -137,8 +139,9 @@ internal fun syncAreaExitsOverlay(
     return
   }
   val amber = AreaAmber.toArgb()
-  ensureLayers(style, amber)
-  val theme = if (isDark) "d" else "l"
+  val sizeClass = hudSizeClassOf(context)
+  ensureLayers(style, amber, sizeClass)
+  val theme = hudThemeKey(isDark, sizeClass)
   val images = overlayImages.getOrPut(style) { HashSet() }
   fun image(id: String, make: () -> android.graphics.Bitmap) {
     if (images.add(id) && style.getImage(id) == null) style.addImage(id, make())
@@ -177,7 +180,7 @@ internal fun syncAreaExitsOverlay(
     }
     val label = "${compassArrow(e.direction)} ${areaRoadName(e.tags, nameOrder, unnamed)}${if (e.deadEnd) " ×" else ""}"
     val id = "area_exit_${label.hashCode()}_$theme"
-    image(id) { createSavedPinWithCapsuleBitmap(context, label, amber, isDark) }
+    image(id) { createSavedPinWithCapsuleBitmap(context, label, amber, isDark, sizeClass) }
     labelFeatures +=
       Feature.fromGeometry(pt(tip)).apply {
         addStringProperty("iconId", id)
@@ -201,7 +204,7 @@ internal fun syncAreaExitsOverlay(
     area.spots.map { s ->
       val sel = s.rank == area.selectedSpotRank
       val id = "area_spot_${s.rank}_${if (sel) 1 else 0}_$theme"
-      image(id) { createPinBitmap(context, s.rank.toString(), if (sel) amber else RoadColors.Primary.toArgb(), isDark) }
+      image(id) { createPinBitmap(context, s.rank.toString(), if (sel) amber else HudColors.forDark(isDark).accent.toArgb(), isDark, sizeClass) }
       Feature.fromGeometry(pt(s.point)).apply {
         addStringProperty("iconId", id)
         addNumberProperty("alpha", 1.0)
@@ -212,7 +215,7 @@ internal fun syncAreaExitsOverlay(
   val uTurn =
     analysis?.exits?.firstOrNull { it.id == area.selectedExitId && it.needsUTurn }?.uTurnPoint?.let { p ->
       val id = "area_uturn_$theme"
-      image(id) { createPinBitmap(context, "U", amber, isDark) }
+      image(id) { createPinBitmap(context, "U", amber, isDark, sizeClass) }
       listOf(Feature.fromGeometry(pt(p)).apply { addStringProperty("iconId", id); addNumberProperty("alpha", 1.0) })
     }.orEmpty()
   style.getSourceAs<GeoJsonSource>(SRC_AREA_SPOTS)?.setGeoJson(FeatureCollection.fromFeatures(spotFeatures + uTurn))
