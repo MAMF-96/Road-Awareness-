@@ -1,5 +1,13 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudLimits
+import com.example.ui.ds.hudTouch
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
+import com.example.ui.ds.hudSp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -152,17 +160,17 @@ internal fun PortraitOffRoadCandidateRow(
       onClick()
     },
     interactionSource = interactionSource,
-    shape = RoundedCornerShape(14.dp),
+    shape = HudShape.sm,
     color = Color.Transparent,
-    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("offroad_candidate_row_${candidate.badgeId}"),
+    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = hudTouch(48.dp)).testTag("offroad_candidate_row_${candidate.badgeId}"),
   ) {
     GlassSurface(
-      shape = RoundedCornerShape(14.dp),
+      shape = HudShape.sm,
       isLighterInner = true,
       withShadow = false,
       tintOverlay =
         if (pressed) {
-          if (isDark) Color.White.copy(alpha = 0.14f) else Color(0x140A64D8)
+          HudColors.forDark(isDark).fillSelected
         } else Color.Transparent,
       modifier = Modifier.fillMaxWidth().innerPressScale(interactionSource),
     ) {
@@ -182,11 +190,11 @@ internal fun PortraitOffRoadCandidateRow(
                 .background(badgeColor)
                 .padding(horizontal = 6.dp, vertical = 1.dp),
           ) {
-            Text(text = candidate.badgeId, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(text = candidate.badgeId, color = Color.White, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), fontWeight = FontWeight.Bold)
           }
           Text(
             text = sideText,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), maxLines = HudLimits.maxLinesPerItem, overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -202,7 +210,7 @@ internal fun PortraitOffRoadCandidateRow(
         }
         Text(
           text = distLabel,
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
         )
@@ -229,17 +237,17 @@ internal fun DirectionChoiceCardRow(
       onClick()
     },
     interactionSource = interactionSource,
-    shape = RoundedCornerShape(14.dp),
+    shape = HudShape.sm,
     color = Color.Transparent,
-    modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("offroad_direction_$index"),
+    modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = hudTouch(48.dp)).testTag("offroad_direction_$index"),
   ) {
     GlassSurface(
-      shape = RoundedCornerShape(14.dp),
+      shape = HudShape.sm,
       isLighterInner = true,
       withShadow = false,
       tintOverlay =
         if (pressed) {
-          if (isDark) Color.White.copy(alpha = 0.14f) else Color(0x140A64D8)
+          HudColors.forDark(isDark).fillSelected
         } else Color.Transparent,
       modifier = Modifier.fillMaxWidth().innerPressScale(interactionSource),
     ) {
@@ -249,13 +257,13 @@ internal fun DirectionChoiceCardRow(
       ) {
         Text(
           text = stringResource(R.string.offroad_direction_format, group.compassCardinal, group.travelBearingDeg.roundToInt()),
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
           text = stringResource(R.string.offroad_direction_features_format, group.features.size),
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           color = MaterialTheme.colorScheme.primary,
           fontWeight = FontWeight.SemiBold,
           maxLines = 1,
@@ -290,7 +298,7 @@ internal fun SmallCardActionChip(
       ),
     elevation = null,
     contentPadding = PaddingValues(0.dp),
-    modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 36.dp).heightIn(max = 40.dp),
+    modifier = modifier.defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(36.dp)).heightIn(max = hudTouch(40.dp)),
   ) {
     GlassSurface(
       shape = CircleShape,
@@ -301,7 +309,7 @@ internal fun SmallCardActionChip(
       modifier =
         Modifier
           .innerPressScale(interactionSource)
-          .border(1.dp, fg.copy(alpha = 0.30f), CircleShape),
+          .border(1.dp, fg.copy(alpha = HudAlpha.medium), CircleShape),
     ) {
       Row(
         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -318,7 +326,7 @@ internal fun SmallCardActionChip(
           Text(
             text = label,
             color = fg,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
           )
@@ -368,8 +376,8 @@ internal fun FeatureSwitcherChips(
         contentPadding = PaddingValues(0.dp),
         modifier =
           Modifier
-            .defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
-            .size(width = 40.dp, height = 36.dp)
+            .defaultMinSize(minWidth = hudTouch(40.dp), minHeight = hudTouch(36.dp))
+            .size(width = hudTouch(40.dp), height = hudTouch(36.dp))
             .testTag("feature_chip_${feat.index}"),
       ) {
         if (isSelected) {
@@ -385,7 +393,7 @@ internal fun FeatureSwitcherChips(
                 ),
             contentAlignment = Alignment.Center,
           ) {
-            Text(text = "${feat.index}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(text = "${feat.index}", color = Color.White, fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY), fontWeight = FontWeight.Bold)
           }
         } else {
           GlassSurface(
@@ -394,7 +402,7 @@ internal fun FeatureSwitcherChips(
             withShadow = false,
             tintOverlay =
               if (pressed) {
-                if (isDark) Color.White.copy(alpha = 0.16f) else Color(0x160A64D8)
+                HudColors.forDark(isDark).fillSelected
               } else Color.Transparent,
             modifier = Modifier.fillMaxSize().innerPressScale(interactionSource),
           ) {
@@ -402,7 +410,7 @@ internal fun FeatureSwitcherChips(
               Text(
                 text = "${feat.index}",
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
               )
             }
@@ -447,14 +455,14 @@ internal fun PortraitBranchRow(
 
   val borderMod =
     when {
-      isFoundHighlight -> Modifier.border(2.dp, RoadColors.PinPurple, RoundedCornerShape(14.dp))
-      isSelectedForSimulation -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+      isFoundHighlight -> Modifier.border(2.dp, RoadColors.PinPurple, HudShape.sm)
+      isSelectedForSimulation -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, HudShape.sm)
       else -> Modifier
     }
 
   val rowContent: @Composable (Modifier, Color) -> Unit = { innerMod, pressedTint ->
     GlassSurface(
-      shape = RoundedCornerShape(14.dp),
+      shape = HudShape.sm,
       isLighterInner = true,
       withShadow = false,
       tintOverlay = pressedTint,
@@ -476,7 +484,7 @@ internal fun PortraitBranchRow(
                 .background(badgeColor)
                 .padding(horizontal = 5.dp, vertical = 1.dp),
           ) {
-            Text(text = branch.badgeId, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(text = branch.badgeId, color = Color.White, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), fontWeight = FontWeight.Bold)
           }
           Icon(
             imageVector = classIcon,
@@ -486,14 +494,14 @@ internal fun PortraitBranchRow(
           )
           Text(
             text = dirLabel,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), maxLines = HudLimits.maxLinesPerItem, overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           if (!branch.osmTags.tunnel.isNullOrBlank() && branch.osmTags.tunnel != "no") {
             Text(
               text = stringResource(R.string.feature_tunnel),
-              fontSize = 12.sp,
+              fontSize = hudSp(HudType.caption.fontSize, HudRole.SECONDARY),
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.primary,
             )
@@ -509,7 +517,7 @@ internal fun PortraitBranchRow(
           }
           Text(
             text = formatRoadDistance(branch.distanceMeters, unitSystem),
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
           )
@@ -526,7 +534,7 @@ internal fun PortraitBranchRow(
             }
           Text(
             text = joinText,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -536,7 +544,7 @@ internal fun PortraitBranchRow(
             branch.name.primaryText ?: branch.name.ref ?: unnamedRoadWithClassText(branch.osmTags.highway)
           Text(
             text = stringResource(R.string.merge_into_format, isolateRefsForBidi(targetName)),
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -544,7 +552,7 @@ internal fun PortraitBranchRow(
         } else if (parentType == FeatureType.STAGGERED_JUNCTION && staggerOffsetMeters != null && branch.badgeId == "1A") {
           Text(
             text = stringResource(R.string.staggered_offset_format, formatRoadDistance(staggerOffsetMeters, unitSystem)),
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -552,7 +560,7 @@ internal fun PortraitBranchRow(
         } else if (parentType == FeatureType.MEDIAN_OPENING) {
           Text(
             text = stringResource(R.string.median_opening_subtitle),
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -564,7 +572,7 @@ internal fun PortraitBranchRow(
             else stringResource(R.string.frontage_road_right)
           Text(
             text = label,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -580,7 +588,7 @@ internal fun PortraitBranchRow(
             }
           Text(
             text = leadsText,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), maxLines = HudLimits.maxLinesPerItem, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
@@ -595,13 +603,13 @@ internal fun PortraitBranchRow(
               Modifier
                 .clip(CircleShape)
                 .background(statusBg)
-                .border(1.dp, statusFg.copy(alpha = 0.30f), CircleShape)
+                .border(1.dp, statusFg.copy(alpha = HudAlpha.medium), CircleShape)
                 .padding(horizontal = 7.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
           ) {
             Icon(imageVector = statusIcon, contentDescription = statusWord, tint = statusFg, modifier = Modifier.size(11.dp))
-            Text(text = statusWord, color = statusFg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(text = statusWord, color = statusFg, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), fontWeight = FontWeight.Bold)
           }
           if (branch.status == BranchStatus.BLOCKED) {
             Text(
@@ -609,7 +617,7 @@ internal fun PortraitBranchRow(
                 if (isRoadWorksBranch) stringResource(R.string.branch_blocked_road_works)
                 else stringResource(R.string.branch_blocked_reason),
               color = roadColors.blockedText,
-              fontSize = 13.sp,
+              fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
               fontWeight = FontWeight.Medium,
             )
           }
@@ -625,7 +633,7 @@ internal fun PortraitBranchRow(
               Text(
                 text = stringResource(R.string.found_match_badge),
                 color = Color.White,
-                fontSize = 13.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
               )
             }
@@ -642,7 +650,7 @@ internal fun PortraitBranchRow(
               Text(
                 text = stringResource(R.string.sim_branch_selected),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontSize = 13.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
               )
             }
@@ -657,7 +665,7 @@ internal fun PortraitBranchRow(
     val pressed by interactionSource.collectIsPressedAsState()
     val tint =
       if (pressed) {
-        if (isDark) Color.White.copy(alpha = 0.14f) else Color(0x140A64D8)
+        HudColors.forDark(isDark).fillSelected
       } else Color.Transparent
     Surface(
       onClick = {
@@ -665,7 +673,7 @@ internal fun PortraitBranchRow(
         onClickForSimulation()
       },
       interactionSource = interactionSource,
-      shape = RoundedCornerShape(14.dp),
+      shape = HudShape.sm,
       color = Color.Transparent,
       modifier = Modifier.fillMaxWidth().testTag("branch_row_${branch.badgeId}"),
     ) {
@@ -713,7 +721,7 @@ internal fun NonBranchingDetailRow(
   val fallbackName = subtitle ?: featureTypeTitle(displayType)
 
   GlassSurface(
-    shape = RoundedCornerShape(14.dp),
+    shape = HudShape.sm,
     isLighterInner = true,
     withShadow = false,
     modifier = Modifier.fillMaxWidth(),
@@ -738,7 +746,7 @@ internal fun NonBranchingDetailRow(
         if (feature.curveAngleDeg != null && feature.curveRadiusMeters != null && displayType != FeatureType.WINDING_ROAD) {
           Text(
             text = "${feature.curveAngleDeg.toInt()}° · R ${feature.curveRadiusMeters.toInt()}m",
-            fontSize = 14.sp,
+            fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
           )
@@ -747,7 +755,7 @@ internal fun NonBranchingDetailRow(
       if (subtitle != null && BilingualName.fromOsmTags(feature.osmTags).hasAny) {
         Text(
           text = subtitle,
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), maxLines = HudLimits.maxLinesPerItem, overflow = TextOverflow.Ellipsis,
           fontWeight = FontWeight.Medium,
           color = if (feature.type == FeatureType.ROAD_WORKS) roadColors.blockedText else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -792,13 +800,13 @@ internal fun LaneStrip(lanes: List<Lane>, dir: RelativeDirection) {
         Box(
           modifier =
             Modifier
-              .clip(RoundedCornerShape(4.dp))
+              .clip(HudShape.pill)
               .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
               .padding(horizontal = 4.dp, vertical = 1.dp),
         ) {
           Text(
             text = lane.arrows.joinToString("") { laneGlyph(it) },
-            fontSize = 12.sp,
+            fontSize = hudSp(HudType.caption.fontSize, HudRole.SECONDARY),
             fontWeight = FontWeight.Bold,
             color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
           )

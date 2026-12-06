@@ -1,5 +1,15 @@
 package com.example.ui.components
 
+import com.example.ui.ds.hudLine
+import com.example.ui.ds.hudColors
+import com.example.ui.ds.HudLimits
+import com.example.ui.ds.hudTouch
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
+import com.example.ui.ds.hudSp
 import com.example.util.DevMode
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -345,17 +355,17 @@ internal fun PortraitAndTabletCardContent(
   ) {
     // Row 1: Header (~64dp) with road name AR/EN on left + "Whole road" list icon button on right
     Row(
-      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = hudTouch(56.dp)),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       HeaderRoadNameSlot(
         uiState = uiState,
         displayRoadCandidate = displayRoadCandidate,
-        maxArabicFontSize = if (isTablet) 24.sp else 22.sp,
-        minArabicFontSize = 16.sp,
-        maxEnglishFontSize = if (isTablet) 18.sp else 16.sp,
-        minEnglishFontSize = 16.sp,
+        maxArabicFontSize = hudSp(if (isTablet) 24.sp else 22.sp, HudRole.PRIMARY),
+        minArabicFontSize = hudSp(16.sp, HudRole.PRIMARY),
+        maxEnglishFontSize = hudSp(if (isTablet) 18.sp else 16.sp, HudRole.PRIMARY),
+        minEnglishFontSize = hudSp(16.sp, HudRole.PRIMARY),
         onOpenInspectorSpots = onOpenInspectorSpots,
         inline = true,
         modifier = Modifier.weight(1f),
@@ -366,7 +376,7 @@ internal fun PortraitAndTabletCardContent(
       if (onModeSelected != null) {
         CompactModeSegmentedControl(
           selectedMode = uiState.travelMode,
-          compactHeight = 36.dp,
+          compactHeight = hudTouch(36.dp),
           onSelect = onModeSelected,
         )
       }
@@ -377,8 +387,8 @@ internal fun PortraitAndTabletCardContent(
       FeatureHeaderTitle(
         uiState = uiState,
         selectedFeature = selectedFeature,
-        preferredFontSize = if (isTablet) 30.sp else 28.sp,
-        minFontSize = 20.sp,
+        preferredFontSize = hudSp(if (isTablet) 30.sp else 28.sp, HudRole.PRIMARY),
+        minFontSize = hudSp(20.sp, HudRole.PRIMARY),
         modifier = Modifier.fillMaxWidth(),
       )
 
@@ -561,7 +571,7 @@ internal fun PortraitAndTabletCardContent(
       modifier =
         Modifier
           .fillMaxWidth()
-          .height(48.dp)
+          .height(hudTouch(48.dp))
           .clickable(
             interactionSource = handleInteraction,
             indication = null,
@@ -594,7 +604,7 @@ internal fun PortraitAndTabletCardContent(
           Modifier
             .innerPressScale(handleInteraction)
             .size(width = 36.dp, height = 4.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(HudShape.pill)
             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
       )
     }
@@ -616,7 +626,7 @@ internal fun PortraitEmptyOrErrorRow(
           else -> stringResource(R.string.roads_searching)
         }
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth().testTag("panel_failure_notice"),
@@ -628,7 +638,7 @@ internal fun PortraitEmptyOrErrorRow(
         ) {
           Text(
             text = failureMsg,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -641,11 +651,11 @@ internal fun PortraitEmptyOrErrorRow(
                 onRetryRoadData()
               },
               contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-              modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 36.dp).testTag("panel_retry_button"),
+              modifier = Modifier.defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(36.dp)).testTag("panel_retry_button"),
             ) {
               Text(
                 text = stringResource(R.string.action_retry),
-                fontSize = 13.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
               )
             }
@@ -661,14 +671,14 @@ internal fun PortraitEmptyOrErrorRow(
     }
     uiState.pipelineDiagnostics.stages.any { it.isEmptyArea } -> {
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth().testTag("panel_empty_area_notice"),
       ) {
         Text(
           text = stringResource(R.string.no_map_data_here),
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -677,7 +687,7 @@ internal fun PortraitEmptyOrErrorRow(
     }
     uiState.hasConfirmedEmptyAhead -> {
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth(),
@@ -688,7 +698,7 @@ internal fun PortraitEmptyOrErrorRow(
               R.string.no_features_ahead,
               formatRoadDistance(uiState.lookaheadMeters, uiState.effectiveUnitSystem),
             ),
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -729,14 +739,14 @@ internal fun RoadAheadTimelineSection(
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = stringResource(R.string.timeline_title),
-          fontSize = 14.sp,
+          fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurface,
         )
         if (uiState.landmarksAhead.isNotEmpty()) {
           Text(
             text = stringResource(R.string.landmarks_ahead_format, uiState.landmarksAhead.size),
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.primary,
           )
@@ -750,7 +760,7 @@ internal fun RoadAheadTimelineSection(
             )
           Text(
             text = parts.joinToString("  ·  "),
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), maxLines = HudLimits.maxLinesPerItem, overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.testTag("highway_info_card"),
@@ -766,7 +776,7 @@ internal fun RoadAheadTimelineSection(
         },
         interactionSource = overviewInteraction,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("overview_toggle_button"),
+        modifier = Modifier.defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(48.dp)).testTag("overview_toggle_button"),
       ) {
         Row(
           modifier = Modifier.innerPressScale(overviewInteraction),
@@ -784,7 +794,7 @@ internal fun RoadAheadTimelineSection(
                 if (uiState.isOverviewMode) R.string.action_exit_overview
                 else R.string.action_overview,
               ),
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
           )
@@ -805,19 +815,19 @@ internal fun RoadAheadTimelineSection(
 
       val cardRow: @Composable (Modifier) -> Unit = { mod ->
         GlassSurface(
-          shape = RoundedCornerShape(12.dp),
+          shape = HudShape.sm,
           isLighterInner = true,
           withShadow = false,
           tintOverlay =
             if (pressed) {
-              if (isDark) Color.White.copy(alpha = 0.14f) else Color(0x140A64D8)
+              HudColors.forDark(isDark).fillSelected
             } else {
               Color.Transparent
             },
           modifier =
             mod
               .fillMaxWidth()
-              .then(if (isFoundEntry) Modifier.border(2.dp, RoadColors.PinPurple, RoundedCornerShape(12.dp)) else Modifier),
+              .then(if (isFoundEntry) Modifier.border(2.dp, RoadColors.PinPurple, HudShape.sm) else Modifier),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
@@ -846,7 +856,7 @@ internal fun RoadAheadTimelineSection(
                   text = entry.featureIndex?.toString() ?: "•",
                   color = Color.White,
                   fontWeight = FontWeight.SemiBold,
-                  fontSize = 13.sp,
+                  fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )
               }
@@ -859,7 +869,7 @@ internal fun RoadAheadTimelineSection(
                   ?: if (entry.isLandmark) "" else featureTypeTitle(entry.type)
               Text(
                 text = label,
-                fontSize = 13.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -868,7 +878,7 @@ internal fun RoadAheadTimelineSection(
               if (!entry.branchSummary.isNullOrBlank()) {
                 Text(
                   text = entry.branchSummary,
-                  fontSize = 13.sp,
+                  fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = 1,
                   overflow = TextOverflow.Clip,
@@ -877,7 +887,7 @@ internal fun RoadAheadTimelineSection(
               if (entry.sideBranchType != null && entry.sideBranchDistMeters != null) {
                 Text(
                   text = "↳ ${featureTypeTitle(entry.sideBranchType)} · ${entry.sideBranchDistMeters.toInt()} m",
-                  fontSize = 12.sp,
+                  fontSize = hudSp(HudType.caption.fontSize, HudRole.SECONDARY),
                   color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
@@ -898,7 +908,7 @@ internal fun RoadAheadTimelineSection(
                 Text(
                   text = stringResource(R.string.found_match_badge),
                   color = Color.White,
-                  fontSize = 13.sp,
+                  fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                   fontWeight = FontWeight.SemiBold,
                 )
               }
@@ -906,7 +916,7 @@ internal fun RoadAheadTimelineSection(
 
             Text(
               text = formatRoadDistance(entry.distanceMeters, uiState.effectiveUnitSystem),
-              fontSize = 13.sp,
+              fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
               fontWeight = FontWeight.SemiBold,
               color = if (isFoundEntry) RoadColors.PinPurple else MaterialTheme.colorScheme.primary,
             )
@@ -921,9 +931,9 @@ internal fun RoadAheadTimelineSection(
             onSelectFeature(entry.featureIndex)
           },
           interactionSource = interactionSource,
-          shape = RoundedCornerShape(12.dp),
+          shape = HudShape.sm,
           color = Color.Transparent,
-          modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("timeline_entry_$idx"),
+          modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = hudTouch(48.dp)).testTag("timeline_entry_$idx"),
         ) {
           cardRow(Modifier.innerPressScale(interactionSource))
         }
@@ -941,7 +951,7 @@ internal fun RoadAheadTimelineSection(
     }
     Text(
       text = footerParts.joinToString(" · "),
-      fontSize = 13.sp,
+      fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), maxLines = HudLimits.maxLinesPerItem, overflow = TextOverflow.Ellipsis,
       fontWeight = FontWeight.Medium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(top = 2.dp, bottom = 4.dp).testTag("timeline_footer"),
@@ -1090,7 +1100,7 @@ internal fun OffRoadEmptyRow(
           else -> stringResource(R.string.roads_searching)
         }
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth().testTag("panel_failure_notice"),
@@ -1102,7 +1112,7 @@ internal fun OffRoadEmptyRow(
         ) {
           Text(
             text = msg,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -1115,11 +1125,11 @@ internal fun OffRoadEmptyRow(
                 onRetryRoadData()
               },
               contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-              modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 36.dp).testTag("panel_retry_button"),
+              modifier = Modifier.defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(36.dp)).testTag("panel_retry_button"),
             ) {
               Text(
                 text = stringResource(R.string.action_retry),
-                fontSize = 13.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
               )
             }
@@ -1132,7 +1142,7 @@ internal fun OffRoadEmptyRow(
     }
     else -> {
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth(),
@@ -1143,7 +1153,7 @@ internal fun OffRoadEmptyRow(
               R.string.offroad_no_roads_nearby,
               formatRoadDistance(uiState.offRoadState.searchRadiusMeters, uiState.effectiveUnitSystem),
             ),
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
@@ -1266,7 +1276,7 @@ internal fun HeaderRoadNameSlot(
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
         modifier =
           modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = hudTouch(48.dp))
             .testTag("header_mock_no_position_prompt"),
       ) {
         Text(
@@ -1333,10 +1343,10 @@ internal fun HeaderNameView(
     lines.forEach { line ->
       Text(
         text = line,
-        fontSize = if (BilingualName.containsArabic(line)) 18.sp else 16.sp,
-        lineHeight = 24.sp,
+        fontSize = hudSp(if (BilingualName.containsArabic(line)) 18.sp else 16.sp, HudRole.PRIMARY),
+        lineHeight = hudLine(if (BilingualName.containsArabic(line)) 18.sp else 16.sp, 24.sp, HudRole.PRIMARY),
         fontWeight = FontWeight.Bold,
-        color = Color.White,
+        color = hudColors().onSurface,
         softWrap = true,
         overflow = TextOverflow.Clip,
         style = TextStyle(lineBreak = LineBreak.Heading),
@@ -1358,8 +1368,8 @@ internal fun WholeRoadHeaderIconButton(
     },
     modifier =
       modifier
-        .defaultMinSize(minWidth = 48.dp, minHeight = 56.dp)
-        .sizeIn(minWidth = 48.dp, minHeight = 56.dp)
+        .defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(56.dp))
+        .sizeIn(minWidth = hudTouch(48.dp), minHeight = hudTouch(56.dp))
         .testTag("ladder_whole_road_button"),
   ) {
     Icon(
@@ -1379,7 +1389,7 @@ internal fun PanelRowsSkeleton(count: Int) {
   ) {
     repeat(count) { idx ->
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth(),
@@ -1402,7 +1412,7 @@ internal fun SkeletonShimmerBar(modifier: Modifier = Modifier) {
   Box(
     modifier =
       modifier
-        .clip(RoundedCornerShape(8.dp))
+        .clip(HudShape.xs)
         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
   )
 }
