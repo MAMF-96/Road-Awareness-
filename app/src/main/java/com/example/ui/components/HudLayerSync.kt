@@ -99,6 +99,8 @@ import org.maplibre.geojson.Polygon
 
 /** A badge keeps its anchor while the re-analysed junction stays this close. */
 internal const val BADGE_ANCHOR_HOLD_M = 25.0
+/** Nearest N street callouts show the name; farther ones collapse to the ordinal plate only. */
+internal const val FULL_CALLOUT_COUNT = 2
 /** One side of the road: badges closer than this along the road would stack; the nearer one wins. */
 internal const val BADGE_SAME_SIDE_GAP_M = 35.0
 /** Room above the anchor that a badge needs (it hangs upward from the junction). */
@@ -388,8 +390,9 @@ internal fun syncHudLayers(
             setSpan(android.text.style.ForegroundColorSpan(plateFg), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             append(" ")
           }
-          append(label)
-          if (side == RelativeDirection.RIGHT) append(" \u203A")
+          // Beyond the 2 nearest, only the ordinal badge ("R3") so stacked callouts do not hide the roads.
+          if (rank < FULL_CALLOUT_COUNT || ordinal == null) append(label)
+          if (side == RelativeDirection.RIGHT && (rank < FULL_CALLOUT_COUNT || ordinal == null)) append(" \u203A")
         }
       val textKey = "${side.name}|${ordinal.orEmpty()}|$label"
       // Can I enter? Blocked / one-way against = red; how it is reached goes on a second line.
