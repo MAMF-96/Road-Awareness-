@@ -64,3 +64,10 @@ fun hudTouch(phoneDp: Dp): Dp {
   val sc = LocalHudSizeClass.current
   return if (sc == HudSizeClass.PHONE) phoneDp else maxOf(phoneDp, sc.minTouch)
 }
+
+/** Gap between adjacent touch targets: [phoneDp] on PHONE (legacy), at least the class minimum otherwise (8 / 16 dp). */
+@Composable
+fun hudGap(phoneDp: Dp): Dp {
+  val sc = LocalHudSizeClass.current
+  return if (sc == HudSizeClass.PHONE) phoneDp else maxOf(phoneDp, sc.minSpacing)
+}

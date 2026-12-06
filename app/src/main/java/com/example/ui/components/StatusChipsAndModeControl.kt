@@ -1,5 +1,13 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudElevation
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.hudTouch
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
+import com.example.ui.ds.hudSp
 import com.example.util.DevMode
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -254,19 +262,19 @@ fun FloatingStatusChipsStrip(
   }
   val fg =
     when (tone) {
-      BannerTone.Error -> Color(0xFFFF8A80)
+      BannerTone.Error -> roadColors.blockedText
       BannerTone.Warning -> roadColors.unverifiedText
       BannerTone.Neutral -> MaterialTheme.colorScheme.onSurface
     }
   val bg =
     when (tone) {
-      BannerTone.Error -> Color(0xFF5A1F1F)
+      BannerTone.Error -> roadColors.blockedBg
       BannerTone.Warning -> roadColors.unverifiedBg
       BannerTone.Neutral -> MaterialTheme.colorScheme.surfaceVariant
     }
 
   // One chip style: 32dp high, 12dp radius, 13sp medium.
-  val shape = RoundedCornerShape(12.dp)
+  val shape = HudShape.sm
   // Two testTags on one node keep only the outer one, so the row tag lives on a wrapper.
   Box(modifier = modifier.testTag("floating_status_chips_row")) {
   Row(
@@ -275,20 +283,20 @@ fun FloatingStatusChipsStrip(
         .heightIn(min = 32.dp)
         .clip(shape)
         .background(bg)
-        .border(1.dp, fg.copy(alpha = 0.30f), shape)
+        .border(1.dp, fg.copy(alpha = HudAlpha.medium), shape)
         .padding(start = 10.dp, end = if (actionLabel != null) 4.dp else 10.dp)
         .testTag(tag),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     Icon(imageVector = icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-    Text(text = text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    Text(text = text, color = fg, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), fontWeight = FontWeight.Medium, maxLines = 1)
     if (actionLabel != null) {
       Box(
         modifier =
           Modifier
-            .heightIn(min = 48.dp)
-            .defaultMinSize(minWidth = 48.dp)
+            .heightIn(min = hudTouch(48.dp))
+            .defaultMinSize(minWidth = hudTouch(48.dp))
             .clickable(role = Role.Button) {
               TouchTelemetry.recordControlHandled("status_banner_action")
               action()
@@ -297,7 +305,7 @@ fun FloatingStatusChipsStrip(
             .testTag("status_banner_action"),
         contentAlignment = Alignment.Center,
       ) {
-        Text(text = actionLabel, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text = actionLabel, color = fg, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), fontWeight = FontWeight.Medium, maxLines = 1)
       }
     }
   }
@@ -324,10 +332,10 @@ fun CompactModeSegmentedControl(
     tintOverlay =
       if (!glass.isDark) RoadColors.LightSegmentedTrack
       else Color.Transparent,
-    modifier = modifier.heightIn(min = maxOf(compactHeight, 48.dp)).testTag("mode_segmented_control"),
+    modifier = modifier.heightIn(min = maxOf(compactHeight, hudTouch(48.dp))).testTag("mode_segmented_control"),
   ) {
-    Box(modifier = Modifier.height(maxOf(compactHeight, 48.dp)).padding(2.dp)) {
-      val slotW = 48.dp // icon-only: each option is exactly one minimum touch target wide
+    Box(modifier = Modifier.height(maxOf(compactHeight, hudTouch(48.dp))).padding(2.dp)) {
+      val slotW = hudTouch(48.dp) // icon-only: each option is exactly one minimum touch target wide
       val thumbOffset by animateDpAsState(
         targetValue = if (selectedIndex == 0) 0.dp else slotW,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f),
@@ -348,7 +356,7 @@ fun CompactModeSegmentedControl(
         }
       val thumbShadowMod =
         if (!glass.isDark) {
-          Modifier.shadow(elevation = 3.dp, shape = CircleShape, ambientColor = Color(0x33000000), spotColor = Color(0x33000000))
+          Modifier.shadow(elevation = 3.dp, shape = CircleShape, ambientColor = HudElevation.shadow, spotColor = HudElevation.shadow)
         } else {
           Modifier
         }
@@ -405,10 +413,9 @@ internal fun CompactSegmentBtn(
   val interactionSource = rememberPressHapticInteractionSource()
   val pressed by interactionSource.collectIsPressedAsState()
 
-  val activeFg = Color.White
+  val activeFg = if (glass.reduceTransparency) MaterialTheme.colorScheme.onPrimary else Color.White // solid thumb is colorScheme.primary
   val inactiveFg =
-    if (glass.isDark) MaterialTheme.colorScheme.onSurfaceVariant
-    else RoadColors.LightTextPrimary.copy(alpha = 0.80f)
+    HudColors.forDark(glass.isDark).onSurfaceSecondary
   val fg by animateColorAsState(
     targetValue = if (selected) activeFg else inactiveFg,
     animationSpec = spring(stiffness = 900f),
@@ -419,10 +426,10 @@ internal fun CompactSegmentBtn(
     modifier =
       modifier
         .fillMaxHeight()
-        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(48.dp))
         .clip(CircleShape)
         .background(
-          if (pressed) Color.White.copy(alpha = if (selected) 0.14f else 0.10f) else Color.Transparent,
+          if (pressed) HudColors.forDark(glass.isDark).onSurface.copy(alpha = if (selected) HudAlpha.subtle else HudAlpha.faint) else Color.Transparent,
           CircleShape,
         )
         .selectable(

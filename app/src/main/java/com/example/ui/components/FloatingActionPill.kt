@@ -1,5 +1,13 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.hudGap
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.hudTouch
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
+import com.example.ui.ds.hudSp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -82,7 +90,7 @@ fun FloatingActionPill(
   zoomTrim: Double = 0.0,
   onZoomTrimChange: ((Double) -> Unit)? = null,
 ) {
-  val minSize = maxOf(buttonSize, 48.dp)
+  val minSize = hudTouch(maxOf(buttonSize, 48.dp))
   var showZoom by remember { mutableStateOf(false) }
   // Auto-hide ~4 s after the last slider change (key = trim restarts the timer).
   LaunchedEffect(showZoom, zoomTrim) {
@@ -97,7 +105,7 @@ fun FloatingActionPill(
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(hudGap(4.dp)),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       PillActionButton(
@@ -159,7 +167,7 @@ fun FloatingActionPill(
 @Composable
 private fun FollowZoomCard(trim: Double, onChange: (Double) -> Unit) {
   val label = stringResource(R.string.follow_zoom_label)
-  GlassSurface(shape = RoundedCornerShape(24.dp), modifier = Modifier.testTag("follow_zoom_card")) {
+  GlassSurface(shape = HudShape.md, modifier = Modifier.testTag("follow_zoom_card")) {
     Row(
       modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 320.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -170,18 +178,18 @@ private fun FollowZoomCard(trim: Double, onChange: (Double) -> Unit) {
         valueRange = ZOOM_TRIM_MIN.toFloat()..ZOOM_TRIM_MAX.toFloat(),
         steps = ((ZOOM_TRIM_MAX - ZOOM_TRIM_MIN) * 4).toInt() - 1, // 0.25 steps
         modifier =
-          Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("follow_zoom_slider")
+          Modifier.weight(1f).defaultMinSize(minHeight = hudTouch(48.dp)).testTag("follow_zoom_slider")
             .semantics { contentDescription = label },
       )
       Text(
         text = String.format(java.util.Locale.US, "%+.2f", trim),
-        fontSize = 14.sp,
+        fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(horizontal = 6.dp).testTag("follow_zoom_value"),
       )
       TextButton(
         onClick = { onChange(0.0) },
-        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("follow_zoom_reset"),
+        modifier = Modifier.defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(48.dp)).testTag("follow_zoom_reset"),
       ) { Text(stringResource(R.string.follow_zoom_reset)) }
     }
   }
@@ -234,7 +242,7 @@ private fun FloatingCountButton(
   val isPressed by interactionSource.collectIsPressedAsState()
   val pressTint =
     if (isPressed) {
-      if (glass.isDark) Color.White.copy(alpha = 0.16f) else Color(0x180B1220)
+      HudColors.forDark(glass.isDark).onSurface.copy(alpha = HudAlpha.subtle)
     } else {
       Color.Transparent
     }
@@ -255,8 +263,8 @@ private fun FloatingCountButton(
       contentPadding = PaddingValues(0.dp),
       modifier =
         Modifier
-          .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-          .size(48.dp)
+          .defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(48.dp))
+          .size(hudTouch(48.dp))
           .semantics { contentDescription = description }
           .testTag("${tag}_button"),
     ) {
@@ -295,7 +303,7 @@ private fun FloatingCountButton(
       Text(
         text = if (count > 99) "99+" else "$count",
         color = Color.White,
-        fontSize = 13.sp,
+        fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
       )
@@ -328,12 +336,12 @@ private fun PillActionButton(
       active ->
         if (glass.isDark) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (glass.reduceTransparency) 1f else 0.88f)
         else RoadColors.Primary
-      isPressed -> if (glass.isDark) Color.White.copy(alpha = 0.18f) else Color(0x1A0B1220)
+      isPressed -> HudColors.forDark(glass.isDark).onSurface.copy(alpha = HudAlpha.subtle)
       else -> Color.Transparent
     }
   val borderColor =
     if (active) {
-      if (glass.isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else Color(0x4D0A64D8)
+      if (glass.isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else HudColors.Light.accent.copy(alpha = HudAlpha.medium)
     } else {
       Color.Transparent
     }
@@ -402,7 +410,7 @@ private fun PillActionButton(
         Text(
           text = label,
           color = fg,
-          fontSize = 15.sp,
+          fontSize = hudSp(HudType.subheadline.fontSize, HudRole.SECONDARY),
           fontWeight = FontWeight.SemiBold,
           modifier = Modifier.padding(start = 6.dp),
         )

@@ -37,6 +37,11 @@ object HudSign {
   val plateFg = Color(0xFF0B1220)
 }
 
+object HudElevation {
+  /** Ambient/spot shadow ink for light-mode thumbs and chips. */
+  val shadow = Color(0x33000000)
+}
+
 /** Six-value alpha set for `.copy(alpha = )`. */
 object HudAlpha {
   const val faint = 0.08f
