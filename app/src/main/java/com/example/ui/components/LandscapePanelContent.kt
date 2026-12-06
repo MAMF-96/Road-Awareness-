@@ -6,6 +6,8 @@ import com.example.ui.ds.HudColors
 import com.example.ui.ds.HudAlpha
 import com.example.ui.ds.HudRole
 import com.example.ui.ds.HudShape
+import com.example.ui.ds.components.HudChip
+import com.example.ui.ds.components.HudStatus
 import com.example.ui.ds.HudType
 import com.example.ui.ds.hudLine
 import com.example.ui.ds.hudSp
@@ -573,51 +575,16 @@ internal fun MoreBranchesChip(
   onClick: () -> Unit,
   attachTestTag: Boolean = true,
 ) {
-  val interactionSource = rememberPressHapticInteractionSource()
-  val pressed by interactionSource.collectIsPressedAsState()
-  val isDark = LocalGlassConfig.current.isDark
-  val chipMinH = hudTouch(48.dp)
-  Button(
+  // HudChip supplies haptics, the size-class touch target and the pill look; [compact] no longer changes padding.
+  HudChip(
+    text = stringResource(R.string.more_branches_format, overflow),
+    status = HudStatus.SELECTED,
+    modifier = if (attachTestTag) Modifier.testTag("more_branches_chip") else Modifier,
     onClick = {
       TouchTelemetry.recordControlHandled("more_branches_chip")
       onClick()
     },
-    interactionSource = interactionSource,
-    shape = CircleShape,
-    colors =
-      ButtonDefaults.buttonColors(
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.primary,
-      ),
-    elevation = null,
-    contentPadding = PaddingValues(0.dp),
-    modifier =
-      Modifier
-        .defaultMinSize(minWidth = hudTouch(48.dp), minHeight = chipMinH)
-        .heightIn(max = chipMinH)
-        .then(if (attachTestTag) Modifier.testTag("more_branches_chip") else Modifier),
-  ) {
-    GlassSurface(
-      shape = CircleShape,
-      isLighterInner = true,
-      withShadow = false,
-      tintOverlay =
-        if (pressed) {
-          HudColors.forDark(isDark).fillSelected
-        } else {
-          Color.Transparent
-        },
-      modifier = Modifier.innerPressScale(interactionSource),
-    ) {
-      Text(
-        text = stringResource(R.string.more_branches_format, overflow),
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = if (compact) 1.dp else 6.dp),
-      )
-    }
-  }
+  )
 }
 
 @Composable

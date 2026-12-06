@@ -341,9 +341,10 @@ private fun HudNextCard(
   val distance: @Composable () -> Unit = {
     Text(
       text = unitText,
-      fontSize = hudSp(if (big) 28.sp else 24.sp, HudRole.DISTANCE),
-      lineHeight = hudLine(if (big) 28.sp else 24.sp, if (big) 32.sp else 26.sp, HudRole.DISTANCE),
+      fontSize = hudSp(if (big) 40.sp else 32.sp, HudRole.DISTANCE),
+      lineHeight = hudLine(if (big) 40.sp else 32.sp, if (big) 46.sp else 38.sp, HudRole.DISTANCE),
       fontWeight = FontWeight.ExtraBold,
+      style = TextStyle(fontFeatureSettings = "tnum"),
       color = accent,
       maxLines = 1,
       softWrap = false,

@@ -571,6 +571,7 @@ internal fun RoadLadderRowItem(
               },
             fontSize = hudSp(metrics.distanceSp.sp, HudRole.DISTANCE),
             lineHeight = hudLine(metrics.distanceSp.sp, (metrics.distanceSp + 2f).sp, HudRole.DISTANCE),
+            style = TextStyle(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
             color = if (isNearest || row.isSelected) pinColor else primaryTextColor,
             softWrap = false,

@@ -3,7 +3,11 @@ package com.example.ui.components
 import com.example.ui.ds.hudColors
 import com.example.ui.ds.HudSign
 import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudAlpha
 import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudSpace
+import com.example.ui.ds.components.HudText
+import com.example.ui.ds.components.HudTextRole
 import com.example.ui.ds.HudType
 import com.example.ui.ds.hudLine
 import com.example.ui.ds.hudSp
@@ -605,21 +609,16 @@ internal fun ladderTypeIcon(type: FeatureType): ImageVector =
     else -> Icons.Default.Directions
   }
 
-/** Red "Blocked" chip (audit 12): never tiny coloured text. */
+/** Red "Blocked" chip (audit 12): never tiny coloured text; 16dp warning icon so state is not colour-only. */
 @Composable
 internal fun BlockedChip(text: String, modifier: Modifier = Modifier) {
   val c = hudColors().danger
-  Text(
-    text = text,
-    fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
-    lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
-    fontWeight = FontWeight.Bold,
-    color = c,
-    softWrap = false,
-    modifier =
-      modifier
-        .clip(HudShape.xs)
-        .background(c.copy(alpha = 0.16f))
-        .padding(horizontal = 8.dp, vertical = 2.dp),
-  )
+  Row(
+    modifier = modifier.clip(HudShape.pill).background(c.copy(alpha = HudAlpha.subtle), HudShape.pill).padding(horizontal = HudSpace.sm, vertical = HudSpace.xs / 2),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(HudSpace.xs),
+  ) {
+    Icon(Icons.Default.Warning, contentDescription = null, tint = c, modifier = Modifier.size(16.dp))
+    HudText(text = text, role = HudTextRole.FOOTNOTE, color = c, weight = FontWeight.Bold, maxLines = 1)
+  }
 }

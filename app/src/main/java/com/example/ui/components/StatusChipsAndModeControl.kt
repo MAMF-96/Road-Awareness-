@@ -6,6 +6,7 @@ import com.example.ui.ds.hudTouch
 import com.example.ui.ds.HudAlpha
 import com.example.ui.ds.HudRole
 import com.example.ui.ds.HudShape
+import com.example.ui.ds.components.rememberHudHaptics
 import com.example.ui.ds.HudType
 import com.example.ui.ds.hudSp
 import com.example.util.DevMode
@@ -23,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -410,8 +412,9 @@ internal fun CompactSegmentBtn(
   modifier: Modifier = Modifier,
 ) {
   val glass = LocalGlassConfig.current
-  val interactionSource = rememberPressHapticInteractionSource()
+  val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
+  val haptics = rememberHudHaptics()
 
   val activeFg = if (glass.reduceTransparency) MaterialTheme.colorScheme.onPrimary else Color.White // solid thumb is colorScheme.primary
   val inactiveFg =
@@ -439,6 +442,7 @@ internal fun CompactSegmentBtn(
           role = Role.RadioButton,
           onClick = {
             TouchTelemetry.recordControlHandled(testTag)
+            if (!selected) haptics.selection()
             onClick()
           },
         )
