@@ -59,18 +59,26 @@ internal fun JunctionLabelFixRow(feature: RoadFeature, modifier: Modifier = Modi
         onClick = { open = true },
         modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag("junction_label_fix_button"),
       ) { Text(stringResource(R.string.jl_fix)) }
-      DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        for ((key, res) in JUNCTION_LABEL_CHOICES) {
-          DropdownMenuItem(
-            text = { Text(stringResource(res)) },
-            onClick = {
-              open = false
-              actions.onLabel(feature, key)
-            },
-            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp).testTag("junction_label_$key"),
-          )
-        }
-      }
+      JunctionLabelMenu(open, feature, onDismiss = { open = false })
+    }
+  }
+}
+
+/** Label chooser shared by the Fix button and the map-callout tap. [onSaved] runs after a choice is stored. */
+@Composable
+internal fun JunctionLabelMenu(expanded: Boolean, feature: RoadFeature, onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
+  val actions = LocalJunctionLabels.current
+  DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    for ((key, res) in JUNCTION_LABEL_CHOICES) {
+      DropdownMenuItem(
+        text = { Text(stringResource(res)) },
+        onClick = {
+          onDismiss()
+          actions.onLabel(feature, key)
+          onSaved()
+        },
+        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp).testTag("junction_label_$key"),
+      )
     }
   }
 }

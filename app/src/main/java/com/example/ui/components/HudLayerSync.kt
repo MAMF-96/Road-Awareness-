@@ -509,8 +509,11 @@ internal fun syncHudLayers(
       val f = Feature.fromGeometry(anchorPt)
       f.addStringProperty("iconId", iconId)
       spec.featureIndex?.let { f.addNumberProperty("featureIndex", it) }
+      spec.branchWayId?.let { f.addNumberProperty("branchWayId", it) }
+      f.addNumberProperty("anchorLat", spec.anchor.lat)
+      f.addNumberProperty("anchorLon", spec.anchor.lon)
       streetLabelFeatures += f
-      java.util.Collections.addAll(streetLabelKeyItems, iconId, spec.featureIndex, anchorPt.latitude(), anchorPt.longitude())
+      java.util.Collections.addAll(streetLabelKeyItems, iconId, spec.featureIndex, spec.branchWayId, anchorPt.latitude(), anchorPt.longitude())
       // Colour the street itself (not only the badge), like the base map colours big roads.
       val tint = safeLinePoints(StreetLabelPlanner.clipStreetNear(spec.streetPoints, spec.anchor))
       if (tint != null) {

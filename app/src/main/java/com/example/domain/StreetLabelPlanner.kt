@@ -38,7 +38,16 @@ object StreetLabelPlanner {
     val relation: com.example.data.model.PassByRelation? = null,
     /** Street geometry near the junction, drawn in the badge colour. */
     val streetPoints: List<GeoPoint> = emptyList(),
+    /** Way id of the branch this callout names (null for pass-by streets without a feature branch). */
+    val branchWayId: Long? = null,
   )
+
+  /** Tap on a map callout -> its feature: by index, else the feature whose anchor is within ~15 m of the callout's. */
+  fun resolveCalloutFeature(features: List<RoadFeature>, featureIndex: Int?, anchorLat: Double?, anchorLon: Double?): RoadFeature? {
+    features.firstOrNull { featureIndex != null && it.index == featureIndex }?.let { return it }
+    if (anchorLat == null || anchorLon == null) return null
+    return features.firstOrNull { GeoMath.haversineMeters(it.anchor, GeoPoint(anchorLat, anchorLon)) <= 15.0 }
+  }
 
   private val UNNAMED_PLACEHOLDERS = setOf("unnamed street", "شارع بلا اسم", "slow road", "طريق بطيء")
   private val BIDI_CONTROLS = Regex("[\u2066-\u2069\u200E\u200F\u202A-\u202E]")
@@ -105,6 +114,7 @@ object StreetLabelPlanner {
             status = br.status,
             relation = if (br.isAcrossMedian) com.example.data.model.PassByRelation.ACROSS_MEDIAN else null,
             streetPoints = br.worldPoints,
+            branchWayId = br.wayId,
           )
       }
     }

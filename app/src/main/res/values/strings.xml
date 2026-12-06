@@ -542,6 +542,7 @@
 
     <!-- Junction labelling (training data) -->
     <string name="jl_fix">Fix</string>
+    <string name="jl_saved">Label saved</string>
     <string name="jl_u_turn">U-turn</string>
     <string name="jl_fork">Fork</string>
     <string name="jl_junction">Junction</string>

@@ -550,6 +550,7 @@
 
     <!-- Junction labelling (training data) -->
     <string name="jl_fix">صحّح</string>
+    <string name="jl_saved">تم حفظ التصنيف</string>
     <string name="jl_u_turn">ملف (U-turn)</string>
     <string name="jl_fork">تفرع</string>
     <string name="jl_junction">تقاطع</string>

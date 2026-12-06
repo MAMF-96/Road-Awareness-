@@ -184,6 +184,8 @@ fun MapLibreHudView(
   onFeaturePinClick: (Int) -> Unit,
   onOffRoadCandidateClick: (Long) -> Unit,
   onSavedPinClick: (Long) -> Unit = {},
+  /** Tap on a street callout: feature index, anchor lat/lon, tap screen x/y (px in the map view). */
+  onStreetCalloutTap: (Int?, Double?, Double?, Float, Float) -> Unit = { _, _, _, _, _ -> },
   onMapTap: (GeoPoint) -> Unit,
   onMapLongPress: (GeoPoint) -> Unit = {},
   onAreaSpotClick: (Int) -> Unit = {},
@@ -211,6 +213,7 @@ fun MapLibreHudView(
     onFeaturePinClick = onFeaturePinClick,
     onOffRoadCandidateClick = onOffRoadCandidateClick,
     onSavedPinClick = onSavedPinClick,
+    onStreetCalloutTap = onStreetCalloutTap,
     onMapTap = onMapTap,
     onMapLongPress = onMapLongPress,
     onAreaSpotClick = onAreaSpotClick,
@@ -241,6 +244,7 @@ private fun MapLibreHudViewInternal(
   onFeaturePinClick: (Int) -> Unit,
   onOffRoadCandidateClick: (Long) -> Unit,
   onSavedPinClick: (Long) -> Unit,
+  onStreetCalloutTap: (Int?, Double?, Double?, Float, Float) -> Unit,
   onMapTap: (GeoPoint) -> Unit,
   onMapLongPress: (GeoPoint) -> Unit,
   onAreaSpotClick: (Int) -> Unit,
@@ -263,6 +267,7 @@ private fun MapLibreHudViewInternal(
   val currentUiState by rememberUpdatedState(uiState)
   val currentPanelTopPx by rememberUpdatedState(cameraPaddingTopPx)
   val currentOnFeaturePinClick by rememberUpdatedState(onFeaturePinClick)
+  val currentOnStreetCalloutTap by rememberUpdatedState(onStreetCalloutTap)
   val currentOnOffRoadCandidateClick by rememberUpdatedState(onOffRoadCandidateClick)
   val currentOnSavedPinClick by rememberUpdatedState(onSavedPinClick)
   val currentOnMapTap by rememberUpdatedState(onMapTap)
@@ -474,12 +479,23 @@ private fun MapLibreHudViewInternal(
           }
         }
         // 1) Feature pins & off-road R1..R3 pins always have top click priority
+        val touch = 24f * mapView.resources.displayMetrics.density // ~24dp touch box
         val tappedFeaturePin =
           map.queryRenderedFeatures(screenPt, LYR_PINS).firstOrNull()
             ?: map.queryRenderedFeatures(
-              android.graphics.RectF(screenPt.x - 24f, screenPt.y - 24f, screenPt.x + 24f, screenPt.y + 24f),
+              android.graphics.RectF(screenPt.x - touch, screenPt.y - touch, screenPt.x + touch, screenPt.y + touch),
               LYR_STREET_LABELS,
             ).firstOrNull { it.hasProperty("featureIndex") }
+        // A callout (not a pin) also opens the label chooser; selecting the feature stays as before.
+        if (tappedFeaturePin != null && tappedFeaturePin.hasProperty("anchorLat")) {
+          currentOnStreetCalloutTap(
+            tappedFeaturePin.getNumberProperty("featureIndex")?.toInt(),
+            tappedFeaturePin.getNumberProperty("anchorLat")?.toDouble(),
+            tappedFeaturePin.getNumberProperty("anchorLon")?.toDouble(),
+            screenPt.x,
+            screenPt.y,
+          )
+        }
         val offRoadWayId = tappedFeaturePin?.getNumberProperty("offroadWayId")?.toLong()
         val clickedIdx = tappedFeaturePin?.getNumberProperty("featureIndex")?.toInt()
         when {

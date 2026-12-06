@@ -346,10 +346,14 @@ fun RoadAwarenessScreen(
       onLabel = { f, l -> viewModel.labelJunction(f, l) },
       onClear = { viewModel.clearJunctionLabels() },
     )
+  // Callout tap target is frozen at tap time so the chooser survives feature-list updates.
+  var calloutTap by remember { mutableStateOf<Triple<com.example.data.model.RoadFeature, Float, Float>?>(null) }
+  val savedMsg = stringResource(R.string.jl_saved)
   androidx.compose.runtime.CompositionLocalProvider(
     com.example.ui.components.LocalSideCounting provides sideCounting,
     com.example.ui.components.LocalJunctionLabels provides junctionLabels,
   ) {
+  Box(Modifier.fillMaxSize()) {
   RoadAwarenessScreenContent(
     uiState = uiState,
     windowSizeClassSummary = windowSizeClassSummary,
@@ -529,6 +533,10 @@ fun RoadAwarenessScreen(
           onFeaturePinClick = { idx -> viewModel.selectFeature(idx) },
           onOffRoadCandidateClick = { wayId -> viewModel.selectOffRoadCandidate(wayId) },
           onSavedPinClick = { pinId -> viewModel.selectPinForCallout(pinId) },
+          onStreetCalloutTap = { idx, lat, lon, x, y ->
+            com.example.domain.StreetLabelPlanner.resolveCalloutFeature(uiState.features, idx, lat, lon)
+              ?.let { calloutTap = Triple(it, x, y) }
+          },
           onMapTap = { pt -> viewModel.onMapTappedInInspector(pt) },
           onMapLongPress = { pt -> viewModel.startAreaAnalysis(pt) },
           onAreaSpotClick = { rank -> viewModel.selectAreaSpot(rank) },
@@ -553,6 +561,18 @@ fun RoadAwarenessScreen(
       }
     },
   )
+  calloutTap?.let { (f, x, y) ->
+    val d = LocalDensity.current
+    Box(Modifier.offset(with(d) { x.toDp() }, with(d) { y.toDp() })) {
+      com.example.ui.components.JunctionLabelMenu(
+        expanded = true,
+        feature = f,
+        onDismiss = { calloutTap = null },
+        onSaved = { scope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar(savedMsg) } },
+      )
+    }
+  }
+  }
   }
 }
 
