@@ -603,7 +603,7 @@ class FeatureTracker {
 
   companion object {
     const val MAX_STALE_NO_CORRIDOR_MS = 15_000L
-    private val RECLASSIFIABLE = setOf(FeatureType.T_JUNCTION, FeatureType.Y_JUNCTION, FeatureType.OFF_RAMP, FeatureType.SERVICE_ROAD, FeatureType.U_TURN)
+    private val RECLASSIFIABLE = setOf(FeatureType.T_JUNCTION, FeatureType.Y_JUNCTION, FeatureType.FORK, FeatureType.MERGE, FeatureType.ENTRY, FeatureType.SLOW_ENTRY, FeatureType.OFF_RAMP, FeatureType.SERVICE_ROAD, FeatureType.U_TURN)
     fun stableKey(feature: RoadFeature): String {
       val typeKey = feature.effectiveDisplayType().name
       val nodeId = feature.anchorNodeId

@@ -481,6 +481,8 @@ fun featureTypeTitle(type: FeatureType): String =
     FeatureType.MINI_ROUNDABOUT -> stringResource(R.string.feature_mini_roundabout)
     FeatureType.FORK -> stringResource(R.string.feature_fork)
     FeatureType.MERGE -> stringResource(R.string.feature_merge)
+    FeatureType.ENTRY -> stringResource(R.string.feature_entry)
+    FeatureType.SLOW_ENTRY -> stringResource(R.string.feature_slow_entry)
     FeatureType.ON_RAMP -> stringResource(R.string.feature_on_ramp)
     FeatureType.OFF_RAMP -> stringResource(R.string.feature_off_ramp)
     FeatureType.BRIDGE -> stringResource(R.string.feature_bridge)

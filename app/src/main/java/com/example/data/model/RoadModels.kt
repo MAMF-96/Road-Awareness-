@@ -431,6 +431,10 @@ enum class FeatureType {
   MINI_ROUNDABOUT,
   FORK,
   MERGE,
+  /** Branch you cannot turn into but traffic merges from (oneway pointing into the road). */
+  ENTRY,
+  /** Entry that runs parallel to the road before joining it (slow-lane entry). */
+  SLOW_ENTRY,
   ON_RAMP,
   OFF_RAMP,
   BRIDGE,

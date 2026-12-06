@@ -83,6 +83,8 @@
     <string name="feature_mini_roundabout">دوار صغير</string>
     <string name="feature_fork">تفرع طريق</string>
     <string name="feature_merge">اندماج طريق</string>
+    <string name="feature_entry">دخلة</string>
+    <string name="feature_slow_entry">دخلة بطيئة</string>
     <string name="feature_on_ramp">منحدر دخول</string>
     <string name="feature_off_ramp">مخرج منحدر</string>
     <string name="feature_bridge">جسر</string>

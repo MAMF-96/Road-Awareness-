@@ -416,6 +416,8 @@ internal fun arabicFeatureAnnouncement(feature: RoadFeature): String {
       FeatureType.MINI_ROUNDABOUT -> "دوار صغير"
       FeatureType.FORK -> "تفرع طريق"
       FeatureType.MERGE -> "اندماج طريق"
+      FeatureType.ENTRY -> "دخلة"
+      FeatureType.SLOW_ENTRY -> "دخلة بطيئة"
       FeatureType.ON_RAMP -> "منحدر دخول"
       FeatureType.OFF_RAMP -> "مخرج منحدر"
       FeatureType.BRIDGE -> "جسر"

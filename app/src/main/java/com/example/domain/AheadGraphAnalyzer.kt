@@ -873,7 +873,14 @@ object AheadGraphAnalyzer {
                   GeoMath.haversineMeters(dep, resolvedMatched.snappedPoint) <= 5.0
                 }
               }
-            val probed = if (mode == TravelMode.DRIVING) BranchProbe.refine(graph, feat, keptBranches, probeCorridor) else feat.copy(branches = keptBranches)
+            val probed =
+              if (mode == TravelMode.DRIVING) {
+                val refined = BranchProbe.refine(graph, feat, keptBranches, probeCorridor)
+                val ahead = corridorWorldPts.drop(GeoMath.snapToPolyline(feat.anchor, corridorWorldPts).segmentIndex + 1)
+                JunctionShape.refine(graph, refined, probeCorridor, feat.incomingWorldPoints + ahead)
+              } else {
+                feat.copy(branches = keptBranches)
+              }
             if (probed.branches.isEmpty() && feat.continuesAsName == null && (
                 droppedOwnSquareRing ||
                   feat.isInterchangeGroup() ||

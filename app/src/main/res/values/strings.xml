@@ -83,6 +83,8 @@
     <string name="feature_mini_roundabout">Mini Roundabout</string>
     <string name="feature_fork">Road Fork</string>
     <string name="feature_merge">Road Merge</string>
+    <string name="feature_entry">Entry</string>
+    <string name="feature_slow_entry">Slow-lane entry</string>
     <string name="feature_on_ramp">On-Ramp</string>
     <string name="feature_off_ramp">Off-Ramp</string>
     <string name="feature_bridge">Bridge</string>

@@ -586,7 +586,7 @@ internal fun ladderTypeIcon(type: FeatureType): ImageVector =
   when (type) {
     FeatureType.ROUNDABOUT, FeatureType.MINI_ROUNDABOUT -> Icons.Default.Loop
     FeatureType.FORK -> Icons.AutoMirrored.Filled.CallSplit
-    FeatureType.MERGE -> Icons.AutoMirrored.Filled.MergeType
+    FeatureType.MERGE, FeatureType.ENTRY, FeatureType.SLOW_ENTRY -> Icons.AutoMirrored.Filled.MergeType
     FeatureType.OFF_RAMP, FeatureType.ON_RAMP,
     FeatureType.INTERCHANGE, FeatureType.CLOVERLEAF,
     FeatureType.DIAMOND, FeatureType.TRUMPET, FeatureType.DIRECTIONAL -> Icons.AutoMirrored.Filled.AltRoute
