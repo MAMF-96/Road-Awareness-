@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/road_awareness_icon_1795252870429"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M34,87 L50,28 L58,28 L74,87 Z M52.2,84 L55.8,84 L55.4,74 L52.6,74 Z M52.7,67 L55.3,67 L55,58 L53,58 Z M53.1,51 L54.9,51 L54.7,44 L53.3,44 Z" />
+    <path
+        android:pathData="M60,66 C66,54 78,50 80,37"
+        android:strokeColor="#FFFFC14D"
+        android:strokeLineCap="round"
+        android:strokeWidth="7" />
+    <path
+        android:fillColor="#FFFFC14D"
+        android:pathData="M84,26 L75,34.7 L85,39.3 Z" />
+</vector>
