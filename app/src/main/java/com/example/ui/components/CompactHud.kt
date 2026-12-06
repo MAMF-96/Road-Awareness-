@@ -7,6 +7,7 @@ import com.example.ui.ds.hudColors
 import com.example.ui.ds.hudLine
 import com.example.ui.ds.hudTouch
 import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudMaterial
 import com.example.ui.ds.HudShape
 import com.example.ui.ds.HudType
 import com.example.ui.ds.hudSp
@@ -333,7 +334,7 @@ private fun HudNextCard(
       .fillMaxWidth()
       .heightIn(min = hudTouch(48.dp))
       .clip(HudShape.sm)
-      .background(hudColors().onSurface.copy(alpha = HudAlpha.faint))
+      .background(if (HudMaterial.solidForCar(LocalHudSizeClass.current)) hudColors().surface else hudColors().onSurface.copy(alpha = HudAlpha.faint))
       .clickable(onClick = onClick)
       .padding(horizontal = 8.dp, vertical = 6.dp)
       .semantics { contentDescription = "$nextLabel $unitText $nameText" }
@@ -355,26 +356,13 @@ private fun HudNextCard(
     Icon(imageVector = icon, contentDescription = null, tint = hudColors().onSurface, modifier = Modifier.size(26.dp))
   }
   val name: @Composable (Modifier) -> Unit = { mod ->
-    ShrinkToFitName(text = nameText, startSp = if (big) 20 else 18, modifier = mod.testTag("hud_next_name"))
+    ShrinkToFitName(text = nameText, startSp = if (big) 26 else 22, modifier = mod.testTag("hud_next_name"))
   }
   val branch = row.leftBranches.firstOrNull() ?: row.rightBranches.firstOrNull() ?: row.aheadBranch
   val blocked = !row.isSlowRoadStretch && branch?.status == BranchStatus.BLOCKED
   val entryChip: @Composable () -> Unit = {
     if (blocked) {
-      Text(
-        text = blockedReasonText(branch),
-        fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
-        fontWeight = FontWeight.Bold,
-        color = hudColors().danger,
-        maxLines = 1,
-        softWrap = false,
-        modifier =
-          Modifier
-            .clip(HudShape.xs)
-            .background(hudColors().danger.copy(alpha = 0.16f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-            .testTag("hud_entry_chip"),
-      )
+      BlockedChip(text = blockedReasonText(branch), modifier = Modifier.testTag("hud_entry_chip"))
     }
   }
   val lrCd = stringResource(R.string.hud_lr_counts_cd, leftCount, rightCount)
