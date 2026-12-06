@@ -173,6 +173,10 @@ internal fun CompactHudContent(
 
     // Line 2: NEXT card
     if (nextRow != null) {
+      // Fix action sits beside the card so labelling never needs the expanded panel.
+      val nextFeature = uiState.features.firstOrNull { it.index == nextRow.featureIndex }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+      Box(modifier = Modifier.weight(1f)) {
       HudNextCard(
         row = nextRow,
         stacked = isLandscape,
@@ -201,6 +205,9 @@ internal fun CompactHudContent(
           },
         onClick = { nextRow.featureIndex?.let(onSelectFeature) },
       )
+      }
+      if (nextFeature != null && nextFeature.branches.isNotEmpty()) JunctionLabelFixRow(nextFeature, Modifier)
+      }
     } else {
       emptyContent()
     }

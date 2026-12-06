@@ -50,10 +50,10 @@ internal val JUNCTION_LABEL_CHOICES: List<Pair<String, Int>> =
 
 /** "Fix" button (48dp) + compact dropdown chooser for the selected feature. */
 @Composable
-internal fun JunctionLabelFixRow(feature: RoadFeature) {
+internal fun JunctionLabelFixRow(feature: RoadFeature, modifier: Modifier = Modifier.fillMaxWidth()) {
   val actions = LocalJunctionLabels.current
   var open by remember(feature.index, feature.anchor) { mutableStateOf(false) }
-  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+  Row(modifier = modifier, horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
     Box {
       TextButton(
         onClick = { open = true },
