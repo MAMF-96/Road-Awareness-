@@ -29,6 +29,7 @@ internal object JunctionShape {
   const val T_MIN_DEG = 60.0
   const val T_MAX_DEG = 120.0
   const val ENTRY_MIN_DEPARTURE_DEG = 30.0 // below this the "inbound" way would be head-on traffic (opposite carriageway)
+  const val SAME_ROAD_ENTRY_MIN_DEPARTURE_DEG = 120.0 // same-name inbound must flow in my travel direction at the merge
   const val PATH_M = 300.0
 
   private val SHAPED = setOf(FeatureType.T_JUNCTION, FeatureType.Y_JUNCTION, FeatureType.FORK, FeatureType.MERGE, FeatureType.U_TURN, FeatureType.SERVICE_ROAD)
@@ -120,6 +121,12 @@ internal object JunctionShape {
 
     if (inbound) {
       if (dep < ENTRY_MIN_DEPARTURE_DEG) return feat
+      // A same-road oneway that runs alongside (or meets me head-on) is a carriageway, not a slip merging in: hide it.
+      if (AnalyzerTags.hasAnyNameOrRef(way.tags) && AnalyzerDividedRoad.sameRoadIdentityForDivided(feat.osmTags, way.tags) &&
+        (dep < SAME_ROAD_ENTRY_MIN_DEPARTURE_DEG || s.parallelRunM >= SLOW_ENTRY_RUN_M)
+      ) {
+        return feat.copy(branches = emptyList())
+      }
       return to(if (s.parallelRunM >= SLOW_ENTRY_RUN_M) FeatureType.SLOW_ENTRY else FeatureType.ENTRY)
     }
     if (br.status == BranchStatus.BLOCKED) return feat
