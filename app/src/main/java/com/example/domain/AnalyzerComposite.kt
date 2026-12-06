@@ -524,14 +524,16 @@ internal object AnalyzerComposite {
               val key = "${sideWay.id}_${outFwd}_${proj.distMeters.toInt() / 10}"
               if (!seenFarSideBranchKeys.add(key)) continue
 
-              val rawStatus = evaluateBranchStatus(sideWay, outgoingForward = outFwd, mode = mode)
+              // A far-side way that only flows INTO the opposite carriageway (no entry) is never usable from mine: not a branch.
               val hasTurnaroundAhead = turnaroundAheadDists.any { it > proj.distMeters }
-              val farStatus =
-                when {
-                  rawStatus == BranchStatus.BLOCKED -> BranchStatus.BLOCKED
-                  hasTurnaroundAhead -> BranchStatus.UNVERIFIED
-                  else -> BranchStatus.BLOCKED
-                }
+              // Same for a oneway leaving the opposite carriageway when no U-turn ahead can ever reach it, and for unnamed service stubs.
+              if (evaluateBranchStatus(sideWay, outgoingForward = outFwd, mode = mode) == BranchStatus.BLOCKED ||
+                (!hasTurnaroundAhead && sideWay.tags.effectiveOneway() in setOf("yes", "-1")) ||
+                (hw == "service" && !AnalyzerTags.hasAnyNameOrRef(sideWay.tags))
+              ) {
+                continue
+              }
+              val farStatus = if (hasTurnaroundAhead) BranchStatus.UNVERIFIED else BranchStatus.BLOCKED
               val relDir =
                 if (signedDelta < 0.0) RelativeDirection.LEFT else RelativeDirection.RIGHT
               val branchWorld = listOf(proj.point) + slice

@@ -109,6 +109,26 @@ class JunctionShapeTest {
   }
 
   @Test
+  fun sameNameOnewayParallelSideCarriageway_isHiddenNotEntry() {
+    val side = way(21, mainOneway, n(0, 0.0, -120.0), n(50, 15.0, -108.0), n(51, 18.0, -90.0), n(52, 18.0, -20.0), n(53, 8.0, -8.0), n(2, 0.0, 0.0))
+    val r = shape(build(mainWay(), side), FeatureType.T_JUNCTION, 21, BranchStatus.BLOCKED)
+    assertTrue(r.branches.isEmpty())
+  }
+
+  @Test
+  fun sameNameOnewayMeetingHeadOnAtMedianCrossing_isHiddenNotEntry() {
+    val opp = way(22, mainOneway, n(60, 70.0, 40.0), n(2, 0.0, 0.0))
+    val r = shape(build(mainWay(), opp), FeatureType.T_JUNCTION, 22, BranchStatus.BLOCKED)
+    assertTrue(r.branches.isEmpty())
+  }
+
+  @Test
+  fun sameNameShallowSlipMergingFromBehind_staysEntry() {
+    val slip = way(23, mainOneway, n(60, 30.0, -60.0), n(2, 0.0, 0.0))
+    assertEquals(FeatureType.ENTRY, shape(build(mainWay(), slip), FeatureType.T_JUNCTION, 23, BranchStatus.BLOCKED).type)
+  }
+
+  @Test
   fun onewaySideStreetPointingIntoRoad_isEntry() {
     val side = way(30, OsmTags(highway = "residential", oneway = "yes"), n(60, 60.0, -60.0), n(2, 0.0, 0.0))
     val g = build(mainWay(), side)
