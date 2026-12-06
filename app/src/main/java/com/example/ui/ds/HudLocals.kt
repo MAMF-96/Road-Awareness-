@@ -6,7 +6,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalGlassConfig
 
 /** Defaults = a typical phone, so unprovided trees (previews, tests) behave as PHONE. */
 val LocalHudWindow = staticCompositionLocalOf { HudWindow(widthDp = 400, heightDp = 800) }
@@ -28,11 +30,33 @@ val HudSizeClass.minTouch: Dp get() = minTouchDp.dp
 /** Min gap between adjacent targets: 8 / 8 / 16 dp. */
 val HudSizeClass.minSpacing: Dp get() = minSpacingDp.dp
 
-/** Scales a HUD-role style (size and line height) for the current size class, honouring its per-role minimum. Not applied anywhere yet. */
+/** Scales a HUD-role style (size and line height) for the current size class, honouring its per-role minimum. PHONE unchanged. */
 @Composable
 fun TextStyle.hudScaled(role: HudRole): TextStyle {
   val sc = LocalHudSizeClass.current
-  val size = sc.scaledSp(fontSize.value, role)
+  val size = sc.glanceSp(fontSize.value, role)
   val k = size / fontSize.value
   return copy(fontSize = size.sp, lineHeight = lineHeight * k)
+}
+
+/** Day/night colour roles for the surface being drawn (glass config, so forced-dark chips stay dark). */
+@Composable
+fun hudColors(): HudColors = HudColors.forDark(LocalGlassConfig.current.isDark)
+
+/** Glance font size for the current size class. PHONE returns [base] unchanged. Composable: use only in composable arg position (e.g. `Text(fontSize = ...)`). */
+@Composable
+fun hudSp(base: TextUnit, role: HudRole): TextUnit = LocalHudSizeClass.current.glanceSp(base.value, role).sp
+
+/** Line height scaled by the same factor as [hudSp] of [fontBase], so scaled text does not clip. */
+@Composable
+fun hudLine(fontBase: TextUnit, lineBase: TextUnit, role: HudRole): TextUnit {
+  val k = LocalHudSizeClass.current.glanceSp(fontBase.value, role) / fontBase.value
+  return (lineBase.value * k).sp
+}
+
+/** Touch target: [phoneDp] on PHONE (legacy value kept), the class minimum otherwise (64 / 76 dp). */
+@Composable
+fun hudTouch(phoneDp: Dp): Dp {
+  val sc = LocalHudSizeClass.current
+  return if (sc == HudSizeClass.PHONE) phoneDp else maxOf(phoneDp, sc.minTouch)
 }
