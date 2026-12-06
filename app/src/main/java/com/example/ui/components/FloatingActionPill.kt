@@ -38,7 +38,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.ds.components.HudSlider
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalGlassConfig
 import com.example.ui.theme.RoadColors
@@ -172,20 +172,15 @@ private fun FollowZoomCard(trim: Double, onChange: (Double) -> Unit) {
       modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 320.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Slider(
+      HudSlider(
         value = trim.toFloat(),
         onValueChange = { onChange((Math.round(it * 4f) / 4.0).coerceIn(ZOOM_TRIM_MIN, ZOOM_TRIM_MAX)) },
+        valueLabel = String.format(java.util.Locale.US, "%+.2f", trim),
+        modifier = Modifier.weight(1f),
         valueRange = ZOOM_TRIM_MIN.toFloat()..ZOOM_TRIM_MAX.toFloat(),
         steps = ((ZOOM_TRIM_MAX - ZOOM_TRIM_MIN) * 4).toInt() - 1, // 0.25 steps
-        modifier =
-          Modifier.weight(1f).defaultMinSize(minHeight = hudTouch(48.dp)).testTag("follow_zoom_slider")
-            .semantics { contentDescription = label },
-      )
-      Text(
-        text = String.format(java.util.Locale.US, "%+.2f", trim),
-        fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = 6.dp).testTag("follow_zoom_value"),
+        sliderModifier = Modifier.testTag("follow_zoom_slider").semantics { contentDescription = label },
+        valueModifier = Modifier.testTag("follow_zoom_value"),
       )
       TextButton(
         onClick = { onChange(0.0) },
