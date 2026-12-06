@@ -17,9 +17,13 @@ val LocalHudSizeClass = staticCompositionLocalOf { HudSizeClass.PHONE }
 /** Provide at the screen root with the measured window size in dp. */
 @Composable
 fun ProvideHudWindow(window: HudWindow, content: @Composable () -> Unit) {
+  // Car mode: no translucency behind text a driver must read (GlassSurface goes opaque when reduceTransparency).
+  val glass = LocalGlassConfig.current
+  val solid = HudMaterial.solidForCar(window.sizeClass) && !glass.reduceTransparency
   CompositionLocalProvider(
     LocalHudWindow provides window,
     LocalHudSizeClass provides window.sizeClass,
+    LocalGlassConfig provides (if (solid) glass.copy(reduceTransparency = true) else glass),
     content = content,
   )
 }
