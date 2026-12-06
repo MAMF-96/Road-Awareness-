@@ -59,6 +59,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import com.example.ui.ChaseCameraPose
 import com.example.ui.ChaseCameraSmoother
 import com.example.ui.RoadHudUiState
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudSizeClass
 import com.example.ui.theme.RoadColors
 import com.example.ui.theme.RoadSemanticColors
 import com.example.ui.theme.resolveIsMapDark
@@ -124,14 +128,16 @@ internal fun createSavedPinWithCapsuleBitmap(
   label: String,
   pinColorArgb: Int,
   isDark: Boolean,
+  sizeClass: HudSizeClass = HudSizeClass.PHONE,
 ): Bitmap {
-  val density = context.resources.displayMetrics.density
-  val scaledDensity = density * context.resources.configuration.fontScale
+  val baseDensity = context.resources.displayMetrics.density
+  val density = baseDensity * sizeClass.geometryScale()
+  val scaledDensity = baseDensity * context.resources.configuration.fontScale
   val maxLabelWidthPx = (220f * density).toInt().coerceAtLeast(120)
 
   val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     color = android.graphics.Color.WHITE
-    textSize = 13f * scaledDensity
+    textSize = sizeClass.mapTextPx(13f, HudRole.SECONDARY, scaledDensity)
     typeface = RoadFonts.bold(context)
   }
 
@@ -172,7 +178,7 @@ internal fun createSavedPinWithCapsuleBitmap(
     color = android.graphics.Color.argb(55, 0, 0, 0)
   }
   val capsuleBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = android.graphics.Color.argb(235, 18, 24, 33)
+    color = hudCalloutFillArgb()
     style = Paint.Style.FILL
   }
   val capsuleBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -253,9 +259,11 @@ internal fun createPinBitmap(
   label: String,
   colorArgb: Int,
   isDark: Boolean,
+  sizeClass: HudSizeClass = HudSizeClass.PHONE,
 ): Bitmap {
-  val density = context.resources.displayMetrics.density
-  val scaledDensity = density * context.resources.configuration.fontScale
+  val baseDensity = context.resources.displayMetrics.density
+  val density = baseDensity * sizeClass.geometryScale()
+  val scaledDensity = baseDensity * context.resources.configuration.fontScale
   val sizePx = (44f * density).toInt().coerceAtLeast(44)
   val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bmp)
@@ -310,7 +318,7 @@ internal fun createPinBitmap(
   val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = android.graphics.Color.WHITE
     textAlign = Paint.Align.CENTER
-    textSize = (if (label.length >= 2) 15f else 18f) * scaledDensity
+    textSize = sizeClass.mapTextPx(if (label.length >= 2) 15f else 18f, HudRole.SECONDARY, scaledDensity)
     typeface = RoadFonts.bold(context)
   }
   val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -318,8 +326,9 @@ internal fun createPinBitmap(
   return bmp
 }
 
-internal fun createMockLockBadgeBitmap(context: Context): Bitmap {
-  val density = context.resources.displayMetrics.density
+internal fun createMockLockBadgeBitmap(context: Context, sizeClass: HudSizeClass = HudSizeClass.PHONE): Bitmap {
+  val baseDensity = context.resources.displayMetrics.density
+  val density = baseDensity * sizeClass.geometryScale()
   val sizePx = (18f * density).toInt().coerceAtLeast(18)
   val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bmp)
@@ -372,14 +381,17 @@ internal fun createStreetNameBadgeBitmap(
   liftPx: Int = 0,
   /** Receives the card rect relative to the icon anchor (bitmap bottom-centre) at liftPx = 0. */
   cardOut: RectF? = null,
+  sizeClass: HudSizeClass = HudSizeClass.PHONE,
 ): Bitmap {
-  val density = context.resources.displayMetrics.density
-  val scaledDensity = density * context.resources.configuration.fontScale
+  val baseDensity = context.resources.displayMetrics.density
+  val density = baseDensity * sizeClass.geometryScale()
+  val scaledDensity = baseDensity * context.resources.configuration.fontScale
   val maxWidthPx = (220f * density).toInt()
   val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     color = android.graphics.Color.WHITE
     // Car use: street names >= 16sp (project brief).
-    textSize = (if (emphasized) 17f else 16f) * scaledDensity
+    textSize =
+      sizeClass.mapTextPx(if (emphasized) 17f else 16f, if (emphasized) HudRole.PRIMARY else HudRole.SECONDARY, scaledDensity)
     typeface = RoadFonts.bold(context)
   }
   val base = label.ifBlank { "\u2022" }
@@ -393,7 +405,7 @@ internal fun createStreetNameBadgeBitmap(
         val start = length
         append(note)
         setSpan(android.text.style.ForegroundColorSpan(accentArgb), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        setSpan(android.text.style.AbsoluteSizeSpan((14f * scaledDensity).toInt()), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(android.text.style.AbsoluteSizeSpan(sizeClass.mapTextPx(14f, HudRole.SECONDARY, scaledDensity).toInt()), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       }
     }
   val layout =
@@ -424,26 +436,27 @@ internal fun createStreetNameBadgeBitmap(
   cardOut?.set(cardLeft - w / 2f, -h0.toFloat(), cardLeft + cardW - w / 2f, cardH - h0)
   val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bmp)
+  val corner = hudCornerPx(HudShape.xs, density) // 8dp = legacy radius
   val rect = RectF(cardLeft + 1f, 1f, cardLeft + cardW - 1f, cardH)
   val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(50, 0, 0, 0) }
-  canvas.drawRoundRect(RectF(rect.left, rect.top + 1.5f * density, rect.right, rect.bottom + 1.5f * density), 8f * density, 8f * density, shadow)
+  canvas.drawRoundRect(RectF(rect.left, rect.top + 1.5f * density, rect.right, rect.bottom + 1.5f * density), corner, corner, shadow)
   val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = android.graphics.Color.argb(235, 18, 24, 33)
+    color = hudCalloutFillArgb()
   }
   val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = android.graphics.Color.argb(46, 255, 255, 255)
     style = Paint.Style.STROKE
     strokeWidth = density
   }
-  canvas.drawRoundRect(rect, 8f * density, 8f * density, bg)
-  canvas.drawRoundRect(rect, 8f * density, 8f * density, border)
+  canvas.drawRoundRect(rect, corner, corner, bg)
+  canvas.drawRoundRect(rect, corner, corner, border)
   if (accentStroke) {
     val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accentArgb
       style = Paint.Style.STROKE
       strokeWidth = 2f * density
     }
-    canvas.drawRoundRect(rect, 8f * density, 8f * density, accent)
+    canvas.drawRoundRect(rect, corner, corner, accent)
   }
   canvas.save()
   canvas.translate(cardLeft + (cardW - layout.width) / 2f, rect.top + vPad)
@@ -467,13 +480,15 @@ internal fun createLandmarkBadgeBitmap(
   context: Context,
   label: String,
   isDark: Boolean,
+  sizeClass: HudSizeClass = HudSizeClass.PHONE,
 ): Bitmap {
-  val density = context.resources.displayMetrics.density
-  val scaledDensity = density * context.resources.configuration.fontScale
+  val baseDensity = context.resources.displayMetrics.density
+  val density = baseDensity * sizeClass.geometryScale()
+  val scaledDensity = baseDensity * context.resources.configuration.fontScale
   val maxWidthPx = (220f * density).toInt().coerceAtLeast(80)
   val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     color = android.graphics.Color.WHITE
-    textSize = 13f * scaledDensity
+    textSize = sizeClass.mapTextPx(13f, HudRole.SECONDARY, scaledDensity)
     typeface = RoadFonts.bold(context)
   }
   // Long names wrap to 2 lines instead of being cut.
@@ -493,7 +508,7 @@ internal fun createLandmarkBadgeBitmap(
   val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bmp)
   val rect = RectF(1f, 1f, w - 1f, h - stem)
-  val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(235, 18, 24, 33) }
+  val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hudCalloutFillArgb() }
   val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = android.graphics.Color.argb(46, 255, 255, 255)
     style = Paint.Style.STROKE
@@ -506,13 +521,14 @@ internal fun createLandmarkBadgeBitmap(
   layout.draw(canvas)
   canvas.restore()
   canvas.drawCircle(w / 2f, h - 3f * density, 2.5f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = RoadSemanticColors.Neutral.toArgb()
+    color = HudColors.Dark.onSurfaceTertiary.toArgb()
   })
   return bmp
 }
 
-internal fun createUserChevronBitmap(context: Context): Bitmap {
-  val density = context.resources.displayMetrics.density
+internal fun createUserChevronBitmap(context: Context, sizeClass: HudSizeClass = HudSizeClass.PHONE): Bitmap {
+  val baseDensity = context.resources.displayMetrics.density
+  val density = baseDensity * sizeClass.geometryScale()
   val sizePx = (48f * density).toInt().coerceAtLeast(48)
   val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bmp)

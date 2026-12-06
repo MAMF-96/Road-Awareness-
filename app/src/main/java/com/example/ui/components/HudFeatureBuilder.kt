@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import com.example.ui.ChaseCameraPose
 import com.example.ui.ChaseCameraSmoother
 import com.example.ui.RoadHudUiState
+import com.example.ui.ds.HudColors
 import com.example.ui.theme.RoadColors
 import com.example.ui.theme.RoadSemanticColors
 import com.example.ui.theme.resolveIsMapDark
@@ -156,7 +157,8 @@ internal fun buildHudFeatures(
   val chaseActive = uiState.settings.chaseCameraEnabled
   val renderPoint = uiState.displayLocationPoint ?: uiState.location?.point
   val offRoad = uiState.offRoadState
-  val themeKey = if (isMapDark) "d" else "l"
+  val sizeClass = hudSizeClassOf(context)
+  val themeKey = hudThemeKey(isMapDark, sizeClass)
   val labelsMode = uiState.settings.streetDisplayMode.showsMapLabels && !uiState.isOverviewMode
   val maxPinDistanceMeters =
     if (chaseActive && !uiState.isOverviewMode && renderPoint != null) {
@@ -192,7 +194,7 @@ internal fun buildHudFeatures(
       val pinPt = safePoint(cand.closestPoint)
       if (pinPt != null) {
         val iconId = "pin_${cand.badgeId}_${colorInt}_$themeKey"
-        b.images += iconId to { createPinBitmap(context, cand.badgeId, colorInt, isMapDark) }
+        b.images += iconId to { createPinBitmap(context, cand.badgeId, colorInt, isMapDark, sizeClass) }
         val pf = Feature.fromGeometry(pinPt)
         pf.addStringProperty("iconId", iconId)
         pf.addNumberProperty("offroadWayId", cand.candidate.way.id)
@@ -276,7 +278,7 @@ internal fun buildHudFeatures(
           val pinLoc = branch.departurePoint ?: branch.worldPoints.firstOrNull() ?: feat.anchor
           val pinPt = safePoint(pinLoc) ?: return@forEach
           val iconId = "pin_${branch.badgeId}_${colorInt}_$themeKey"
-          b.images += iconId to { createPinBitmap(context, branch.badgeId, colorInt, isMapDark) }
+          b.images += iconId to { createPinBitmap(context, branch.badgeId, colorInt, isMapDark, sizeClass) }
           val f = Feature.fromGeometry(pinPt)
           f.addStringProperty("iconId", iconId)
           f.addNumberProperty("featureIndex", feat.index)
@@ -290,7 +292,7 @@ internal fun buildHudFeatures(
           val overflowPt = GeoMath.offsetPoint(basePt, uiState.location?.headingDeg ?: 0.0, 14.0)
           safePoint(overflowPt)?.let { ovPt ->
             val iconId = "pin_ovf_${overflowCount}_${colorInt}_$themeKey"
-            b.images += iconId to { createPinBitmap(context, overflowLabel, colorInt, isMapDark) }
+            b.images += iconId to { createPinBitmap(context, overflowLabel, colorInt, isMapDark, sizeClass) }
             val of = Feature.fromGeometry(ovPt)
             of.addStringProperty("iconId", iconId)
             of.addNumberProperty("featureIndex", feat.index)
@@ -302,7 +304,7 @@ internal fun buildHudFeatures(
         val pinPt = safePoint(feat.anchor) ?: return@forEach
         val label = "${feat.index}"
         val iconId = "pin_${label}_${colorInt}_$themeKey"
-        b.images += iconId to { createPinBitmap(context, label, colorInt, isMapDark) }
+        b.images += iconId to { createPinBitmap(context, label, colorInt, isMapDark, sizeClass) }
         val f = Feature.fromGeometry(pinPt)
         f.addStringProperty("iconId", iconId)
         f.addNumberProperty("featureIndex", feat.index)
@@ -315,7 +317,7 @@ internal fun buildHudFeatures(
   // Ladder rows that come only from the timeline (pass-by side streets, slow roads) have no
   // RoadFeature, so they had no pin. Mark them with a small neutral side pin (same distance cap).
   if (!labelsMode && !(offRoad.isOffRoad && offRoad.selectedCandidate == null)) {
-    val neutralColor = if (isMapDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
+    val neutralColor = if (isMapDark) HudColors.Dark.onSurfaceTertiary.toArgb() else 0xFF64748B.toInt()
     uiState.timelineEntries.forEach { e ->
       if (e.featureIndex != null || e.isLandmark) return@forEach
       if (!e.isPassByStreet && !e.isSlowRoadStretch) return@forEach
@@ -332,7 +334,7 @@ internal fun buildHudFeatures(
           else -> "\u2022"
         }
       val iconId = "pin_tl_${label.hashCode()}_${neutralColor}_$themeKey"
-      b.images += iconId to { createPinBitmap(context, label, neutralColor, isMapDark) }
+      b.images += iconId to { createPinBitmap(context, label, neutralColor, isMapDark, sizeClass) }
       val f = Feature.fromGeometry(ePt)
       f.addStringProperty("iconId", iconId)
       b.pinFeatures += f
@@ -371,7 +373,7 @@ internal fun buildHudFeatures(
       val pinPt = safePoint(pin.point) ?: return@forEach
       val labelText = pin.mapLabelText(uiState.settings.nameOrder)
       val iconId = "saved_pin_${pin.id}_${labelText.hashCode()}_$themeKey"
-      b.images += iconId to { createSavedPinWithCapsuleBitmap(context, labelText, purpleInt, isMapDark) }
+      b.images += iconId to { createSavedPinWithCapsuleBitmap(context, labelText, purpleInt, isMapDark, sizeClass) }
       val pf = Feature.fromGeometry(pinPt)
       pf.addNumberProperty("savedPinId", pin.id)
       pf.addStringProperty("iconId", iconId)
@@ -390,7 +392,7 @@ internal fun buildHudFeatures(
       val lmPt = safePoint(lm.point) ?: return@forEach
       val title = lm.name.primaryText ?: return@forEach
       val iconId = "lm_${lm.id}_${title.hashCode()}_$themeKey"
-      b.images += iconId to { createLandmarkBadgeBitmap(context, title, isMapDark) }
+      b.images += iconId to { createLandmarkBadgeBitmap(context, title, isMapDark, sizeClass) }
       b.landmarkFeatures += Feature.fromGeometry(lmPt).apply {
         addStringProperty("iconId", iconId)
       }

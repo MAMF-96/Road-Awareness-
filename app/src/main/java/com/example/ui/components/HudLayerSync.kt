@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import com.example.ui.ChaseCameraPose
 import com.example.ui.ChaseCameraSmoother
 import com.example.ui.RoadHudUiState
+import com.example.ui.ds.HudColors
 import com.example.ui.theme.RoadColors
 import com.example.ui.theme.RoadSemanticColors
 import com.example.ui.theme.resolveIsMapDark
@@ -185,7 +186,8 @@ internal fun syncHudLayers(
   cache.syncCounter++
   pruneHudImages(style, cache)
   val hideBuildings = uiState.settings.performanceModeEnabled || uiState.isEffectiveLowQuality
-  val themeLayerKey = Triple(isMapDark, hideBuildings, uiState.isOverviewMode)
+  val sizeClass = hudSizeClassOf(context)
+  val themeLayerKey = listOf(isMapDark, hideBuildings, uiState.isOverviewMode, sizeClass)
   if (cache.lastThemeLayerKey != themeLayerKey) {
     cache.lastThemeLayerKey = themeLayerKey
     val lightVis = if (isMapDark) Property.NONE else Property.VISIBLE
@@ -198,11 +200,7 @@ internal fun syncHudLayers(
     style.getLayer(LYR_TRIP_CASING)?.setProperties(
       PropertyFactory.lineColor(if (isMapDark) android.graphics.Color.rgb(16, 20, 24) else android.graphics.Color.WHITE),
     )
-    style.getLayer(LYR_USER_HALO)?.setProperties(
-      PropertyFactory.circleRadius(if (isMapDark) 12f else 10.5f),
-      PropertyFactory.circleStrokeWidth(if (isMapDark) 0f else 1.0f),
-      PropertyFactory.circleStrokeColor(android.graphics.Color.argb(46, 11, 18, 32)),
-    )
+    applyHudMapTheme(style, isMapDark, sizeClass)
     val buildingVis = if (hideBuildings) Property.NONE else Property.VISIBLE
     style.layers.filterIsInstance<FillExtrusionLayer>().forEach { layer ->
       layer.setProperties(PropertyFactory.visibility(buildingVis))
@@ -227,7 +225,7 @@ internal fun syncHudLayers(
     if (hasValidUser) {
       if (chaseActive) {
         if (style.getImage(IMG_USER_CHEVRON) == null) {
-          style.addImage(IMG_USER_CHEVRON, createUserChevronBitmap(context))
+          style.addImage(IMG_USER_CHEVRON, createUserChevronBitmap(context, sizeClass))
         }
         style.getLayer(LYR_USER_CHEVRON)?.setProperties(PropertyFactory.visibility(Property.VISIBLE))
         style.getLayer(LYR_USER_HALO)?.setProperties(PropertyFactory.visibility(Property.NONE))
@@ -241,7 +239,7 @@ internal fun syncHudLayers(
         PropertyFactory.visibility(
           if (mockBadgeOn) {
             if (style.getImage(IMG_MOCK_LOCK) == null) {
-              style.addImage(IMG_MOCK_LOCK, createMockLockBadgeBitmap(context))
+              style.addImage(IMG_MOCK_LOCK, createMockLockBadgeBitmap(context, sizeClass))
             }
             Property.VISIBLE
           } else {
@@ -321,7 +319,7 @@ internal fun syncHudLayers(
   val pinFeatures = build.pinFeatures
   val pinKeyItems = build.pinKeyItems
 
-  val themeKey = if (isMapDark) "d" else "l"
+  val themeKey = hudThemeKey(isMapDark, sizeClass)
   // Street names on the map replace the numbered pins (Settings > Street display: not "Ladder").
   val labelsMode = uiState.settings.streetDisplayMode.showsMapLabels && !uiState.isOverviewMode
   val maxPinDistanceMeters = build.maxPinDistanceMeters
@@ -383,7 +381,7 @@ internal fun syncHudLayers(
             val start = length
             append("\u2009$ordinal\u2009")
             val plateBg = if (isMapDark) 0xFFE8EDF3.toInt() else 0xFF1F2B3A.toInt()
-            val plateFg = if (isMapDark) 0xFF0B1220.toInt() else android.graphics.Color.WHITE
+            val plateFg = if (isMapDark) HudColors.Light.onSurface.toArgb() else android.graphics.Color.WHITE
             setSpan(android.text.style.BackgroundColorSpan(plateBg), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             setSpan(android.text.style.ForegroundColorSpan(plateFg), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             append(" ")
@@ -409,19 +407,20 @@ internal fun syncHudLayers(
       // The badge card is dark on both map themes: its accent always uses the on-dark colours.
       val badgeAccent =
         when {
-          blocked -> RoadSemanticColors.Blocked
-          spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP -> RoadSemanticColors.SlowLane
-          rank == 0 -> RoadSemanticColors.Nearest
-          else -> RoadSemanticColors.Neutral
+          blocked -> HudColors.Dark.danger
+          spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP -> HudColors.Dark.warning
+          rank == 0 -> HudColors.Dark.accent
+          else -> HudColors.Dark.onSurfaceTertiary
         }.toArgb()
       val colorInt =
-        when {
-          blocked -> (if (isMapDark) RoadSemanticColors.Blocked else RoadSemanticColors.BlockedOnLight).toArgb()
-          spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP ->
-            (if (isMapDark) RoadSemanticColors.SlowLane else RoadSemanticColors.SlowLaneOnLight).toArgb()
-          rank == 0 -> (if (isMapDark) RoadSemanticColors.Nearest else RoadSemanticColors.NearestOnLight).toArgb()
-          else -> (if (isMapDark) RoadSemanticColors.Neutral else RoadSemanticColors.NeutralOnLight).toArgb()
-        }
+        with(HudColors.forDark(isMapDark)) {
+          when {
+            blocked -> danger
+            spec.relation == com.example.data.model.PassByRelation.VIA_FRONTAGE_OR_RAMP -> warning
+            rank == 0 -> accent
+            else -> onSurfaceTertiary
+          }
+        }.toArgb()
       val hang =
         when (side) {
           RelativeDirection.LEFT -> -1
@@ -434,7 +433,7 @@ internal fun syncHudLayers(
         val iconId = if (lift == 0) baseIconId else "${baseIconId}_l$lift"
         if (style.getImage(iconId) == null || (lift == 0 && baseIconId !in cache.streetBadgeCards)) {
           val card = RectF()
-          val bmp = createStreetNameBadgeBitmap(context, text, badgeAccent, isMapDark, emphasized, note = accessNote, hang = hang, accentStroke = accentStroke, liftPx = lift, cardOut = card)
+          val bmp = createStreetNameBadgeBitmap(context, text, badgeAccent, isMapDark, emphasized, note = accessNote, hang = hang, accentStroke = accentStroke, liftPx = lift, cardOut = card, sizeClass = sizeClass)
           if (bmp.width > 0 && bmp.height > 0) {
             style.addImage(iconId, bmp)
             cache.registeredStreetBadges += iconId
@@ -596,7 +595,7 @@ internal fun syncHudLayers(
           .joinToString("\n")
           .ifBlank { activeFound.name.ref ?: activeFound.placeType }
       val iconId = "found_pin_${activeFound.id}_${foundTitle.hashCode()}_$themeKey"
-      ensureHudImage(style, cache, iconId) { createSavedPinWithCapsuleBitmap(context, foundTitle, purpleInt, isMapDark) }
+      ensureHudImage(style, cache, iconId) { createSavedPinWithCapsuleBitmap(context, foundTitle, purpleInt, isMapDark, sizeClass) }
       val pf = Feature.fromGeometry(entryPt)
       pf.addStringProperty("iconId", iconId)
       style.getSourceAs<GeoJsonSource>(SRC_FOUND_PIN)?.setGeoJson(FeatureCollection.fromFeatures(listOf(pf)))
@@ -607,13 +606,13 @@ internal fun syncHudLayers(
 
   // 4c) Opened trip-history trail with start/end markers (cleared when the trip is closed)
   val viewedTrip = uiState.viewedTrip
-  val tripKey = viewedTrip?.let { listOf(it.id, it.points.size) }
+  val tripKey = viewedTrip?.let { listOf(it.id, it.points.size, isMapDark) }
   if (cache.lastTripKey != tripKey) {
     cache.lastTripKey = tripKey
     val tripPts = viewedTrip?.points?.let(::safeLinePoints)
     if (tripPts != null) {
       style.getSourceAs<GeoJsonSource>(SRC_TRIP)?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(tripPts)))
-      val start = Feature.fromGeometry(tripPts.first()).apply { addStringProperty("color", TRIP_START_COLOR) }
+      val start = Feature.fromGeometry(tripPts.first()).apply { addStringProperty("color", HudColors.forDark(isMapDark).success.toRgba()) }
       val end = Feature.fromGeometry(tripPts.last()).apply { addStringProperty("color", TRIP_LINE_COLOR) }
       style.getSourceAs<GeoJsonSource>(SRC_TRIP_ENDS)?.setGeoJson(FeatureCollection.fromFeatures(listOf(start, end)))
     } else {
