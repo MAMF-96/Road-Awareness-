@@ -34,20 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Route
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.TurnRight
-import androidx.compose.material.icons.filled.Warning
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -213,7 +200,7 @@ private fun SearchSheetContent(
             modifier = Modifier.size(48.dp).testTag("search_submit_button"),
           ) {
             Icon(
-              Icons.Default.Search,
+              HudIcons.Search,
               contentDescription = stringResource(R.string.action_search),
               modifier = Modifier.innerPressScale(searchInteraction),
             )
@@ -231,7 +218,7 @@ private fun SearchSheetContent(
           modifier = Modifier.size(48.dp).testTag("search_close_button"),
         ) {
           Icon(
-            imageVector = Icons.Default.Close,
+            imageVector = HudIcons.Close,
             contentDescription = stringResource(R.string.action_close),
             modifier = Modifier.innerPressScale(closeInteraction),
           )
@@ -260,7 +247,7 @@ private fun SearchSheetContent(
         },
         leadingIcon = {
           Icon(
-            imageVector = Icons.Default.Route,
+            imageVector = HudIcons.Route,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
           )
@@ -287,7 +274,7 @@ private fun SearchSheetContent(
         },
         leadingIcon = {
           Icon(
-            imageVector = Icons.Default.Place,
+            imageVector = HudIcons.Place,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
           )
@@ -311,7 +298,7 @@ private fun SearchSheetContent(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Icon(
-          imageVector = Icons.Default.Warning,
+          imageVector = HudIcons.Warning,
           contentDescription = null,
           tint = roadColors.unverifiedText,
           modifier = Modifier.size(16.dp),
@@ -346,7 +333,7 @@ private fun SearchSheetContent(
               },
               icon = {
                 Icon(
-                  imageVector = Icons.Default.History,
+                  imageVector = HudIcons.History,
                   contentDescription = null,
                   modifier = Modifier.size(15.dp),
                 )
@@ -461,7 +448,7 @@ private fun FoundRoadResultRow(
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Icon(
-        imageVector = if (match.isStreet) Icons.Default.Route else Icons.Default.Place,
+        imageVector = if (match.isStreet) HudIcons.Route else HudIcons.Place,
         contentDescription = match.placeType,
         tint = RoadColors.PinPurple,
         modifier = Modifier.size(28.dp),
@@ -530,13 +517,13 @@ private fun EntryLegalityBadge(status: EntryLegalityStatus) {
   val (label, icon, fg, bg) =
     when (status) {
       EntryLegalityStatus.OPEN ->
-        QuadrupleEntry(stringResource(R.string.entry_open), Icons.Default.CheckCircle, roadColors.openText, roadColors.openBg)
+        QuadrupleEntry(stringResource(R.string.entry_open), HudIcons.CheckCircle, roadColors.openText, roadColors.openBg)
       EntryLegalityStatus.INDIRECT ->
-        QuadrupleEntry(stringResource(R.string.entry_indirect), Icons.Default.TurnRight, roadColors.unverifiedText, roadColors.unverifiedBg)
+        QuadrupleEntry(stringResource(R.string.entry_indirect), HudIcons.TurnRight, roadColors.unverifiedText, roadColors.unverifiedBg)
       EntryLegalityStatus.BLOCKED ->
-        QuadrupleEntry(stringResource(R.string.entry_blocked), Icons.Default.Close, roadColors.blockedText, roadColors.blockedBg)
+        QuadrupleEntry(stringResource(R.string.entry_blocked), HudIcons.Close, roadColors.blockedText, roadColors.blockedBg)
       EntryLegalityStatus.UNVERIFIED ->
-        QuadrupleEntry(stringResource(R.string.entry_unverified), Icons.Default.HelpOutline, roadColors.unverifiedText, roadColors.unverifiedBg)
+        QuadrupleEntry(stringResource(R.string.entry_unverified), HudIcons.HelpOutline, roadColors.unverifiedText, roadColors.unverifiedBg)
     }
   Row(
     modifier =
@@ -593,7 +580,7 @@ private fun SearchResultRow(
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Icon(
-        imageVector = if (place.isStreet) Icons.Default.Route else Icons.Default.Place,
+        imageVector = if (place.isStreet) HudIcons.Route else HudIcons.Place,
         contentDescription = place.placeType,
         tint = RoadColors.PinPurple,
         modifier = Modifier.size(26.dp),
@@ -720,7 +707,7 @@ fun PinCalloutCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Icon(
-          imageVector = if (pin.isStreet) Icons.Default.Route else Icons.Default.Place,
+          imageVector = if (pin.isStreet) HudIcons.Route else HudIcons.Place,
           contentDescription = pin.placeType,
           tint = RoadColors.PinPurple,
           modifier = Modifier.padding(top = 2.dp).size(22.dp),
@@ -760,7 +747,7 @@ fun PinCalloutCard(
           modifier = Modifier.size(48.dp).testTag("pin_callout_close_button"),
         ) {
           Icon(
-            imageVector = Icons.Default.Close,
+            imageVector = HudIcons.Close,
             contentDescription = stringResource(R.string.action_close),
             modifier = Modifier.innerPressScale(closeInteraction).size(18.dp),
           )
@@ -798,7 +785,7 @@ fun PinCalloutCard(
             if (isLoadingRoute && isRouteActive) {
               CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
-              Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
+              Icon(HudIcons.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
             }
             Text(
               text =
@@ -826,7 +813,7 @@ fun PinCalloutCard(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(
-              imageVector = Icons.Default.Delete,
+              imageVector = HudIcons.Delete,
               contentDescription = null,
               tint = LocalRoadColors.current.blockedText,
               modifier = Modifier.size(16.dp),
@@ -879,7 +866,7 @@ fun FoundRoadCalloutCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Icon(
-          imageVector = if (found.isStreet) Icons.Default.Route else Icons.Default.Place,
+          imageVector = if (found.isStreet) HudIcons.Route else HudIcons.Place,
           contentDescription = found.placeType,
           tint = RoadColors.PinPurple,
           modifier = Modifier.padding(top = 2.dp).size(24.dp),
@@ -930,7 +917,7 @@ fun FoundRoadCalloutCard(
           modifier = Modifier.size(48.dp).testTag("found_callout_close_button"),
         ) {
           Icon(
-            imageVector = Icons.Default.Close,
+            imageVector = HudIcons.Close,
             contentDescription = stringResource(R.string.action_close),
             modifier = Modifier.innerPressScale(closeInteraction).size(18.dp),
           )
@@ -956,7 +943,7 @@ fun FoundRoadCalloutCard(
             modifier = Modifier.innerPressScale(overviewInteraction),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(17.dp))
+            Icon(HudIcons.Map, contentDescription = null, modifier = Modifier.size(17.dp))
             Text(
               text = stringResource(R.string.action_overview),
               fontSize = HudType.footnote.fontSize,
@@ -992,7 +979,7 @@ fun FoundRoadCalloutCard(
             if (isLoadingRoute && isRouteActive) {
               CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
-              Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
+              Icon(HudIcons.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
             }
             Text(
               text =
@@ -1144,7 +1131,7 @@ private fun PinsSheetContent(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Icon(
-              imageVector = Icons.Default.SwapVert,
+              imageVector = HudIcons.SwapVert,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
               modifier = Modifier.size(16.dp),
@@ -1169,7 +1156,7 @@ private fun PinsSheetContent(
             modifier = Modifier.size(48.dp).testTag("pins_close_button"),
           ) {
             Icon(
-              imageVector = Icons.Default.Close,
+              imageVector = HudIcons.Close,
               contentDescription = stringResource(R.string.action_close),
               modifier = Modifier.innerPressScale(closeInteraction),
             )
@@ -1223,7 +1210,7 @@ private fun PinsSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Icon(
-                  imageVector = if (pin.isStreet) Icons.Default.Route else Icons.Default.Place,
+                  imageVector = if (pin.isStreet) HudIcons.Route else HudIcons.Place,
                   contentDescription = pin.placeType,
                   tint = RoadColors.PinPurple,
                   modifier = Modifier.size(22.dp),
@@ -1272,7 +1259,7 @@ private fun PinsSheetContent(
                     if (isLoadingRoute && routeActive) {
                       CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                     } else {
-                      Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
+                      Icon(HudIcons.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                     Text(
                       text =
@@ -1293,7 +1280,7 @@ private fun PinsSheetContent(
                   modifier = Modifier.size(48.dp).testTag("pin_row_remove_${pin.id}"),
                 ) {
                   Icon(
-                    imageVector = Icons.Default.Delete,
+                    imageVector = HudIcons.Delete,
                     contentDescription = stringResource(R.string.action_remove),
                     tint = roadColors.blockedText,
                     modifier = Modifier.innerPressScale(removeInteraction),

@@ -27,12 +27,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -223,12 +218,12 @@ fun AreaExitsCard(
           modifier = Modifier.size(48.dp).testTag("area_sheet_toggle"),
         ) {
           Icon(
-            if (collapsed) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            if (collapsed) HudIcons.ExpandLess else HudIcons.ExpandMore,
             contentDescription = stringResource(if (collapsed) R.string.area_sheet_expand else R.string.area_sheet_collapse),
           )
         }
         IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("area_exits_close")) {
-          Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
+          Icon(HudIcons.Close, contentDescription = stringResource(R.string.action_close))
         }
       }
       val draw = state.drawPoints
@@ -275,7 +270,7 @@ fun AreaExitsCard(
             modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("area_search_field"),
           )
           IconButton(onClick = { search() }, modifier = Modifier.size(48.dp).testTag("area_search_go")) {
-            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.area_search_action))
+            Icon(HudIcons.Search, contentDescription = stringResource(R.string.area_search_action))
           }
         }
         if (showChooser && state.isSearching) {
@@ -432,7 +427,7 @@ fun AreaExitsCard(
               onClick = { shareSpot(context, spot.point, shareText) },
               modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_share"),
             ) {
-              Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+              Icon(HudIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp))
               Spacer(Modifier.size(8.dp))
               Text(stringResource(R.string.area_share))
             }

@@ -41,25 +41,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.automirrored.filled.MergeType
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Loop
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.TurnLeft
-import androidx.compose.material.icons.filled.TurnRight
-import androidx.compose.material.icons.filled.UTurnLeft
-import androidx.compose.material.icons.filled.Warning
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -279,7 +261,7 @@ fun WholeRoadSheet(
             .testTag("whole_road_close_button"),
       ) {
         Icon(
-          imageVector = Icons.Default.Close,
+          imageVector = HudIcons.Close,
           contentDescription = stringResource(R.string.action_close),
           tint = primaryTextColor,
           modifier = Modifier.size(26.dp),

@@ -32,13 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MergeType
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.TurnLeft
-import androidx.compose.material.icons.filled.TurnRight
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -149,7 +143,7 @@ internal fun CompactHudContent(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Icon(
-        imageVector = Icons.Default.Navigation,
+        imageVector = HudIcons.Navigation,
         contentDescription = stringResource(R.string.ladder_you_are_here),
         tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier.size(16.dp),
@@ -245,7 +239,7 @@ internal fun CompactHudContent(
           modifier = Modifier.size(hudTouch(40.dp)).testTag("hud_count_anchor_clear"),
         ) {
           Icon(
-            imageVector = Icons.Default.Close,
+            imageVector = HudIcons.Close,
             contentDescription = stringResource(R.string.count_from_clear),
             tint = MaterialTheme.colorScheme.primary,
           )
@@ -255,7 +249,7 @@ internal fun CompactHudContent(
 
     if (uiState.isLoadingAhead) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+        Icon(HudIcons.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
         Text(
           text = stringResource(R.string.hud_loading_ahead),
           fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
@@ -323,10 +317,10 @@ private fun HudNextCard(
   val accent = MaterialTheme.colorScheme.primary
   val icon =
     when {
-      row.isSlowRoadStretch -> Icons.Filled.MergeType
-      row.leftBranches.isNotEmpty() -> Icons.Default.TurnLeft
-      row.rightBranches.isNotEmpty() -> Icons.Default.TurnRight
-      else -> Icons.Default.Navigation
+      row.isSlowRoadStretch -> HudIcons.MergeType
+      row.leftBranches.isNotEmpty() -> HudIcons.TurnLeft
+      row.rightBranches.isNotEmpty() -> HudIcons.TurnRight
+      else -> HudIcons.Navigation
     }
   val nextLabel = stringResource(R.string.hud_next)
   val cardModifier =

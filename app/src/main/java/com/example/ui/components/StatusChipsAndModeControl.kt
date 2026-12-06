@@ -58,29 +58,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ExploreOff
-import androidx.compose.material.icons.filled.GpsNotFixed
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOff
-import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Warning
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -214,21 +192,21 @@ fun FloatingStatusChipsStrip(
   var action: () -> Unit = {}
   when {
     noPermission -> {
-      text = locationNeeded; icon = Icons.Default.LocationOff
+      text = locationNeeded; icon = HudIcons.LocationOff
       tone = BannerTone.Error; tag = "grant_location_chip"
       actionLabel = grantLabel; action = onGrantLocationClick
     }
     gpsSearching -> {
-      text = findingGps; icon = Icons.Default.GpsNotFixed
+      text = findingGps; icon = HudIcons.GpsNotFixed
       tone = BannerTone.Warning; tag = "bad_gps_chip"
     }
     roadFailed -> {
-      text = roadFailedText; icon = Icons.Default.Warning
+      text = roadFailedText; icon = HudIcons.Warning
       tone = BannerTone.Error; tag = "road_data_failed_chip"
       actionLabel = retryLabel; action = onRetryRoadData
     }
     isOffline -> {
-      icon = Icons.Default.CloudOff
+      icon = HudIcons.CloudOff
       tone = BannerTone.Warning; tag = "offline_chip"
       if (offlineBanner == OfflineBanner.FROM_DOWNLOADED_MAP) {
         text = offlineFromMapText
@@ -237,27 +215,27 @@ fun FloatingStatusChipsStrip(
       }
     }
     lowAccuracy -> {
-      text = accuracyLabel; icon = Icons.Default.GpsNotFixed
+      text = accuracyLabel; icon = HudIcons.GpsNotFixed
       tone = BannerTone.Warning; tag = "bad_gps_chip"
     }
     isUpdatingStale -> {
-      text = updatingText; icon = Icons.Default.Sync
+      text = updatingText; icon = HudIcons.Sync
       tone = BannerTone.Neutral; tag = "updating_data_chip"
     }
     isSlowData -> {
-      text = slowText; icon = Icons.Default.HourglassTop
+      text = slowText; icon = HudIcons.HourglassTop
       tone = BannerTone.Neutral; tag = "slow_data_chip"
     }
     isBasicData -> {
-      text = basicText; icon = Icons.Default.Info
+      text = basicText; icon = HudIcons.Info
       tone = BannerTone.Neutral; tag = "basic_data_chip"
     }
     uiState.offRoadState.isOffRoad -> {
-      text = offRoadText; icon = Icons.Default.ExploreOff
+      text = offRoadText; icon = HudIcons.ExploreOff
       tone = BannerTone.Warning; tag = "off_road_chip"
     }
     isUncertain -> {
-      text = uncertainText; icon = Icons.Default.Warning
+      text = uncertainText; icon = HudIcons.Warning
       tone = BannerTone.Warning; tag = "uncertain_chip"
     }
     else -> return
@@ -383,7 +361,7 @@ fun CompactModeSegmentedControl(
       ) {
         CompactSegmentBtn(
           selected = selectedMode == TravelMode.DRIVING,
-          icon = Icons.Default.DirectionsCar,
+          icon = HudIcons.DirectionsCar,
           label = stringResource(R.string.mode_driving),
           testTag = "mode_driving_button",
           onClick = { onSelect(TravelMode.DRIVING) },
@@ -391,7 +369,7 @@ fun CompactModeSegmentedControl(
         )
         CompactSegmentBtn(
           selected = selectedMode == TravelMode.WALKING,
-          icon = Icons.AutoMirrored.Filled.DirectionsWalk,
+          icon = HudIcons.DirectionsWalk,
           label = stringResource(R.string.mode_walking),
           testTag = "mode_walking_button",
           onClick = { onSelect(TravelMode.WALKING) },

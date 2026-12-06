@@ -39,21 +39,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Tune
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -289,7 +275,7 @@ internal fun InspectorReportFullScreenDialog(
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
               modifier = Modifier.height(48.dp).testTag("report_copy_button"),
             ) {
-              Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+              Icon(HudIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
               Text(
                 text = stringResource(R.string.inspector_copy_report),
                 fontSize = HudType.footnote.fontSize,
@@ -300,7 +286,7 @@ internal fun InspectorReportFullScreenDialog(
               onClick = onDismiss,
               modifier = Modifier.size(48.dp).testTag("report_close_button"),
             ) {
-              Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
+              Icon(HudIcons.Close, contentDescription = stringResource(R.string.action_close))
             }
           }
         }

@@ -50,28 +50,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ExploreOff
-import androidx.compose.material.icons.filled.GpsNotFixed
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Warning
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -766,11 +745,11 @@ internal fun NonBranchingDetailRow(
 
 internal fun branchRoadClassIcon(highway: String?) =
   when (highway?.lowercase()) {
-    "motorway", "trunk", "primary" -> Icons.Default.DirectionsCar
-    "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link" -> Icons.AutoMirrored.Filled.AltRoute
-    "secondary", "tertiary" -> Icons.Default.Directions
-    "service", "track" -> Icons.Default.SwapHoriz
-    else -> Icons.Default.Home
+    "motorway", "trunk", "primary" -> HudIcons.DirectionsCar
+    "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link" -> HudIcons.AltRoute
+    "secondary", "tertiary" -> HudIcons.Directions
+    "service", "track" -> HudIcons.SwapHoriz
+    else -> HudIcons.Home
   }
 
 private fun laneGlyph(a: LaneArrow): String =

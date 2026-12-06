@@ -53,28 +53,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ExploreOff
-import androidx.compose.material.icons.filled.GpsNotFixed
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Warning
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -784,7 +763,7 @@ internal fun RoadAheadTimelineSection(
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Icon(
-            imageVector = Icons.Default.Map,
+            imageVector = HudIcons.Map,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
           )
@@ -844,7 +823,7 @@ internal fun RoadAheadTimelineSection(
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
-                  imageVector = Icons.Default.Place,
+                  imageVector = HudIcons.Place,
                   contentDescription = null,
                   tint = badgeColor,
                   modifier = Modifier.size(14.dp),
@@ -981,14 +960,14 @@ internal fun FeatureAndOffRoadChipsRow(
     if (offRoad.isOffRoad && offRoad.selectedCandidate != null) {
       if (offRoad.needsDirectionChoice && offRoad.chosenForwardAlongWay != null) {
         SmallCardActionChip(
-          icon = Icons.Default.SwapHoriz,
+          icon = HudIcons.SwapHoriz,
           label = "",
           onClick = { onSelectOffRoadDirection(!offRoad.chosenForwardAlongWay) },
           modifier = Modifier.testTag("offroad_flip_direction_button"),
         )
       }
       SmallCardActionChip(
-        icon = Icons.Default.Close,
+        icon = HudIcons.Close,
         label = stringResource(R.string.action_clear),
         onClick = onClearOffRoadSelection,
         modifier = Modifier.testTag("offroad_clear_button"),
@@ -1373,7 +1352,7 @@ internal fun WholeRoadHeaderIconButton(
         .testTag("ladder_whole_road_button"),
   ) {
     Icon(
-      imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
+      imageVector = HudIcons.FormatListBulleted,
       contentDescription = stringResource(R.string.action_whole_road),
       tint = MaterialTheme.colorScheme.primary,
       modifier = Modifier.size(24.dp),
@@ -1432,21 +1411,21 @@ internal fun branchStatusVisuals(status: BranchStatus): PanelQuadruple<String, I
     BranchStatus.OPEN ->
       PanelQuadruple(
         stringResource(R.string.branch_open),
-        Icons.Default.CheckCircle,
+        HudIcons.CheckCircle,
         roadColors.openText,
         roadColors.openBg,
       )
     BranchStatus.UNVERIFIED ->
       PanelQuadruple(
         stringResource(R.string.branch_unverified),
-        Icons.Default.HelpOutline,
+        HudIcons.HelpOutline,
         roadColors.unverifiedText,
         roadColors.unverifiedBg,
       )
     BranchStatus.BLOCKED ->
       PanelQuadruple(
         stringResource(R.string.branch_blocked),
-        Icons.Default.Close,
+        HudIcons.Close,
         roadColors.blockedText,
         roadColors.blockedBg,
       )

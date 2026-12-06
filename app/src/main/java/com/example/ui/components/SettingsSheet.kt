@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -558,7 +556,7 @@ private fun SettingsSection(
     ) {
       HudText(title, Modifier.weight(1f), role = HudTextRole.SUBHEADLINE, color = c.onSurfaceSecondary, weight = FontWeight.SemiBold)
       Icon(
-        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+        imageVector = if (expanded) HudIcons.ExpandLess else HudIcons.ExpandMore,
         contentDescription = null,
         tint = c.onSurfaceSecondary,
       )

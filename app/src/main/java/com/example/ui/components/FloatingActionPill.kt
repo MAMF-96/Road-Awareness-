@@ -26,13 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import com.example.ui.ds.HudIcons
 import androidx.annotation.PluralsRes
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -109,7 +103,7 @@ fun FloatingActionPill(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       PillActionButton(
-        icon = Icons.Default.Search,
+        icon = HudIcons.Search,
         label = stringResource(R.string.action_search),
         showLabel = showLabels,
         active = false,
@@ -118,7 +112,7 @@ fun FloatingActionPill(
         onClick = onSearchClick,
       )
       PillActionButton(
-        icon = Icons.Default.MyLocation,
+        icon = HudIcons.MyLocation,
         label = stringResource(R.string.action_recenter),
         showLabel = showLabels,
         active = isFollowingUser,
@@ -130,7 +124,7 @@ fun FloatingActionPill(
         onLongClick = if (onZoomTrimChange != null) ({ showZoom = !showZoom }) else null,
       )
       PillActionButton(
-        icon = Icons.Default.Settings,
+        icon = HudIcons.Settings,
         label = stringResource(R.string.action_settings),
         showLabel = showLabels,
         active = false,
@@ -140,7 +134,7 @@ fun FloatingActionPill(
       )
       if (onAreaClick != null) {
         PillActionButton(
-          icon = Icons.Default.Explore,
+          icon = HudIcons.Explore,
           label = stringResource(R.string.area_analyze),
           showLabel = showLabels,
           active = false,
@@ -199,7 +193,7 @@ private const val ZOOM_TRIM_MAX = 3.0
 fun FloatingPinsButton(pinCount: Int, onClick: () -> Unit, modifier: Modifier = Modifier) =
   FloatingCountButton(
     count = pinCount,
-    icon = Icons.Default.Place,
+    icon = HudIcons.Place,
     pluralsRes = R.plurals.floating_pins_count_desc,
     color = RoadColors.PinPurple,
     tag = "floating_pins",
@@ -212,7 +206,7 @@ fun FloatingPinsButton(pinCount: Int, onClick: () -> Unit, modifier: Modifier = 
 fun FloatingTripsButton(tripCount: Int, onClick: () -> Unit, modifier: Modifier = Modifier) =
   FloatingCountButton(
     count = tripCount,
-    icon = Icons.Default.History,
+    icon = HudIcons.History,
     pluralsRes = R.plurals.floating_trips_count_desc,
     color = RoadColors.Primary,
     tag = "floating_trips",

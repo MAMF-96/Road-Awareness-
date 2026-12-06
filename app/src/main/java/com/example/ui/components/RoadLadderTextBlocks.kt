@@ -52,25 +52,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.automirrored.filled.MergeType
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Loop
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.TurnLeft
-import androidx.compose.material.icons.filled.TurnRight
-import androidx.compose.material.icons.filled.UTurnLeft
-import androidx.compose.material.icons.filled.Warning
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -595,18 +577,18 @@ private fun WordWrapNoEllipsisText(
 
 internal fun ladderTypeIcon(type: FeatureType): ImageVector =
   when (type) {
-    FeatureType.ROUNDABOUT, FeatureType.MINI_ROUNDABOUT -> Icons.Default.Loop
-    FeatureType.FORK -> Icons.AutoMirrored.Filled.CallSplit
-    FeatureType.MERGE, FeatureType.ENTRY, FeatureType.SLOW_ENTRY -> Icons.AutoMirrored.Filled.MergeType
+    FeatureType.ROUNDABOUT, FeatureType.MINI_ROUNDABOUT -> HudIcons.Loop
+    FeatureType.FORK -> HudIcons.CallSplit
+    FeatureType.MERGE, FeatureType.ENTRY, FeatureType.SLOW_ENTRY -> HudIcons.MergeType
     FeatureType.OFF_RAMP, FeatureType.ON_RAMP,
     FeatureType.INTERCHANGE, FeatureType.CLOVERLEAF,
-    FeatureType.DIAMOND, FeatureType.TRUMPET, FeatureType.DIRECTIONAL -> Icons.AutoMirrored.Filled.AltRoute
-    FeatureType.SHARP_CURVE, FeatureType.HAIRPIN, FeatureType.WINDING_ROAD -> Icons.Default.TurnLeft
-    FeatureType.U_TURN, FeatureType.MEDIAN_OPENING -> Icons.Default.UTurnLeft
-    FeatureType.DEAD_END, FeatureType.BARRIER, FeatureType.ROAD_WORKS, FeatureType.SPEED_BUMP -> Icons.Default.Warning
-    FeatureType.BRIDGE, FeatureType.OVERPASS_ABOVE, FeatureType.UNDERPASS_BELOW, FeatureType.TUNNEL -> Icons.Default.ArrowUpward
-    FeatureType.SERVICE_ROAD, FeatureType.FRONTAGE_ROAD -> Icons.Default.Home
-    else -> Icons.Default.Directions
+    FeatureType.DIAMOND, FeatureType.TRUMPET, FeatureType.DIRECTIONAL -> HudIcons.AltRoute
+    FeatureType.SHARP_CURVE, FeatureType.HAIRPIN, FeatureType.WINDING_ROAD -> HudIcons.TurnLeft
+    FeatureType.U_TURN, FeatureType.MEDIAN_OPENING -> HudIcons.UTurnLeft
+    FeatureType.DEAD_END, FeatureType.BARRIER, FeatureType.ROAD_WORKS, FeatureType.SPEED_BUMP -> HudIcons.Warning
+    FeatureType.BRIDGE, FeatureType.OVERPASS_ABOVE, FeatureType.UNDERPASS_BELOW, FeatureType.TUNNEL -> HudIcons.ArrowUpward
+    FeatureType.SERVICE_ROAD, FeatureType.FRONTAGE_ROAD -> HudIcons.Home
+    else -> HudIcons.Directions
   }
 
 /** Red "Blocked" chip (audit 12): never tiny coloured text; 16dp warning icon so state is not colour-only. */
@@ -618,7 +600,7 @@ internal fun BlockedChip(text: String, modifier: Modifier = Modifier) {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(HudSpace.xs),
   ) {
-    Icon(Icons.Default.Warning, contentDescription = null, tint = c, modifier = Modifier.size(16.dp))
+    Icon(HudIcons.Warning, contentDescription = null, tint = c, modifier = Modifier.size(16.dp))
     HudText(text = text, role = HudTextRole.FOOTNOTE, color = c, weight = FontWeight.Bold, maxLines = 1)
   }
 }

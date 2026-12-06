@@ -50,25 +50,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.automirrored.filled.MergeType
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Loop
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.TurnLeft
-import androidx.compose.material.icons.filled.TurnRight
-import androidx.compose.material.icons.filled.UTurnLeft
-import androidx.compose.material.icons.filled.Warning
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -166,7 +148,7 @@ internal fun CompactLadderRowItem(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+      Icon(HudIcons.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
       Text(
         text = stringResource(R.string.ladder_continues_loading),
         fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
@@ -191,7 +173,7 @@ internal fun CompactLadderRowItem(
         else stringResource(R.string.ladder_slow_road_right)
       listOf(
         Triple(
-          Icons.AutoMirrored.Filled.MergeType,
+          HudIcons.MergeType,
           androidx.compose.ui.text.AnnotatedString(stringResource(R.string.ladder_slow_road_ends_in, sideLabel, formatRoadDistance(row.distanceMeters, unitSystem))),
           null,
         ),
@@ -202,12 +184,12 @@ internal fun CompactLadderRowItem(
       buildList {
         row.leftBranches.forEach {
           val ord = sideOrdinalLabel(RelativeDirection.LEFT, it.name, row.distanceMeters)
-          add(Triple(Icons.Default.TurnLeft, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null))
+          add(Triple(HudIcons.TurnLeft, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null))
         }
-        row.aheadBranch?.let { add(Triple(Icons.Default.Navigation, androidx.compose.ui.text.AnnotatedString(inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null)) }
+        row.aheadBranch?.let { add(Triple(HudIcons.Navigation, androidx.compose.ui.text.AnnotatedString(inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null)) }
         row.rightBranches.forEach {
           val ord = sideOrdinalLabel(RelativeDirection.RIGHT, it.name, row.distanceMeters)
-          add(Triple(Icons.Default.TurnRight, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null))
+          add(Triple(HudIcons.TurnRight, sidePlated(ord, inlineBilingualName(it.name, nameOrder)), if (it.status == BranchStatus.BLOCKED) blockedReasonText(it) else null))
         }
       }
     }
@@ -365,7 +347,7 @@ internal fun LadderUpdatingBanner(modifier: Modifier = Modifier) {
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Icon(
-      imageVector = Icons.Default.Sync,
+      imageVector = HudIcons.Sync,
       contentDescription = stringResource(R.string.ladder_updating),
       tint = roadColors.unverifiedText,
       modifier = Modifier.size(13.dp),
@@ -397,7 +379,7 @@ internal fun LadderYouHereThinLine(
       horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
       Icon(
-        imageVector = if (pointingDown) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+        imageVector = if (pointingDown) HudIcons.ArrowDownward else HudIcons.ArrowUpward,
         contentDescription = stringResource(R.string.ladder_you_are_here),
         tint = accent,
         modifier = Modifier.size(13.dp),
@@ -448,7 +430,7 @@ internal fun RoadLadderRowItem(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Icon(
-          imageVector = Icons.Default.Sync,
+          imageVector = HudIcons.Sync,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.primary,
           modifier = Modifier.size(18.dp),
@@ -677,13 +659,13 @@ private fun DirectionCircleBadge(
   val icon =
     overrideIcon
       ?: when (direction) {
-        RelativeDirection.LEFT -> Icons.Default.TurnLeft
-        RelativeDirection.RIGHT -> Icons.Default.TurnRight
+        RelativeDirection.LEFT -> HudIcons.TurnLeft
+        RelativeDirection.RIGHT -> HudIcons.TurnRight
         RelativeDirection.AHEAD ->
           if (featureType == FeatureType.U_TURN || featureType == FeatureType.MEDIAN_OPENING) {
-            Icons.Default.UTurnLeft
+            HudIcons.UTurnLeft
           } else {
-            Icons.Default.ArrowUpward
+            HudIcons.ArrowUpward
           }
       }
   val desc =

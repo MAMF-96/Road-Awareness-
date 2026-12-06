@@ -42,9 +42,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Map
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -155,7 +153,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.outlined.Info
 
 @Composable
 internal fun FoundTargetOffScreenIndicator(
@@ -188,7 +185,7 @@ internal fun FoundTargetOffScreenIndicator(
       horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       Icon(
-        imageVector = Icons.Default.Map,
+        imageVector = HudIcons.Map,
         contentDescription = null,
         modifier = Modifier.size(16.dp),
       )
@@ -213,7 +210,7 @@ internal fun AttributionInfoIcon(onClick: () -> Unit) {
     modifier = Modifier.size(36.dp).testTag("map_attribution_button"),
   ) {
     Icon(
-      imageVector = Icons.Outlined.Info,
+      imageVector = HudIcons.InfoOutline,
       contentDescription = stringResource(R.string.map_attribution_info),
       tint = Color.White.copy(alpha = 0.85f),
       modifier = Modifier.size(20.dp),
@@ -265,7 +262,7 @@ private fun MapAttributionChip(
           horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
           Icon(
-            imageVector = Icons.Default.Info,
+            imageVector = HudIcons.Info,
             contentDescription = stringResource(R.string.attribution_content_desc),
             tint = RoadColors.DarkTextSecondary,
             modifier = Modifier.size(11.dp),

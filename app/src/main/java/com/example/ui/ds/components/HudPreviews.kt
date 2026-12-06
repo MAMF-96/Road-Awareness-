@@ -7,8 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import com.example.ui.ds.HudIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -38,7 +37,7 @@ private fun Gallery() {
   var sw by remember { mutableStateOf(true) }
   var slider by remember { mutableStateOf(0.4f) }
   Column(Modifier.padding(HudSpace.lg), verticalArrangement = Arrangement.spacedBy(HudSpace.md)) {
-    LargeTitle("Settings", trailing = { HudIconButton(Icons.Filled.Settings, "Settings", {}, tinted = true) })
+    LargeTitle("Settings", trailing = { HudIconButton(HudIcons.Settings, "Settings", {}, tinted = true) })
     HudCard { BilingualName(ar = "شارع الملك فهد", en = "King Fahd Road") }
     Row(horizontalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
       HudChip("Neutral")

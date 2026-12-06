@@ -17,8 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -107,7 +106,7 @@ fun ListRow(
       if (switchChecked != null) HudSwitch(switchChecked, null, enabled = on)
       if (chevron) {
         Icon(
-          Icons.AutoMirrored.Filled.KeyboardArrowRight,
+          HudIcons.KeyboardArrowRight,
           contentDescription = null,
           Modifier.size((LocalHudSizeClass.current.minTouchDp / 2).dp),
           tint = c.onSurfaceTertiary,

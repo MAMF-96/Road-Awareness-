@@ -14,9 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -139,7 +137,7 @@ private fun TripListContent(
           )
         }
         HudIconButton(
-          Icons.Default.Close,
+          HudIcons.Close,
           stringResource(R.string.action_close),
           onDismiss,
           Modifier.testTag("trip_history_close"),
@@ -234,10 +232,10 @@ fun TripDetailPanel(
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onDelete, modifier = Modifier.testTag("trip_detail_delete")) {
-          Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.trip_delete))
+          Icon(HudIcons.Delete, contentDescription = stringResource(R.string.trip_delete))
         }
         IconButton(onClick = onClose, modifier = Modifier.testTag("trip_detail_close")) {
-          Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
+          Icon(HudIcons.Close, contentDescription = stringResource(R.string.action_close))
         }
       }
       Text(

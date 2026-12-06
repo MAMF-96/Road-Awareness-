@@ -40,21 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Tune
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -275,7 +261,7 @@ fun GraphInspectorBottomSheet(
               horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               Icon(
-                imageVector = Icons.Default.ExpandLess,
+                imageVector = HudIcons.ExpandLess,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
@@ -319,7 +305,7 @@ fun GraphInspectorBottomSheet(
             modifier = Modifier.size(48.dp).testTag("close_inspector_button"),
           ) {
             Icon(
-              imageVector = Icons.Default.Close,
+              imageVector = HudIcons.Close,
               contentDescription = stringResource(R.string.action_close),
               modifier = Modifier.innerPressScale(closeInteraction).size(18.dp),
             )
@@ -597,7 +583,7 @@ fun GraphInspectorBottomSheet(
               modifier = Modifier.size(48.dp).testTag("inspector_details_button"),
             ) {
               Icon(
-                imageVector = Icons.Default.KeyboardArrowUp,
+                imageVector = HudIcons.KeyboardArrowUp,
                 contentDescription = stringResource(R.string.inspector_details_tab),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.innerPressScale(detailsBtnInteraction).size(20.dp),
@@ -617,7 +603,7 @@ fun GraphInspectorBottomSheet(
               modifier = Modifier.size(48.dp).testTag("inspector_copy_report_button"),
             ) {
               Icon(
-                imageVector = if (copiedRecently) Icons.Default.Check else Icons.Default.ContentCopy,
+                imageVector = if (copiedRecently) HudIcons.Check else HudIcons.ContentCopy,
                 contentDescription = stringResource(R.string.inspector_copy_report),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.innerPressScale(copyBtnInteraction).size(18.dp),
@@ -634,7 +620,7 @@ fun GraphInspectorBottomSheet(
               modifier = Modifier.size(48.dp).testTag("close_inspector_button"),
             ) {
               Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = HudIcons.Close,
                 contentDescription = stringResource(R.string.action_close),
                 modifier = Modifier.innerPressScale(closeHalfInteraction).size(18.dp),
               )
@@ -753,7 +739,7 @@ fun GraphInspectorBottomSheet(
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                   Icon(
-                    imageVector = if (copiedRecently) Icons.Default.Check else Icons.Default.ContentCopy,
+                    imageVector = if (copiedRecently) HudIcons.Check else HudIcons.ContentCopy,
                     contentDescription = stringResource(R.string.inspector_copy_report),
                     modifier = Modifier.size(14.dp),
                   )
@@ -777,8 +763,8 @@ fun GraphInspectorBottomSheet(
                 modifier = Modifier.size(48.dp).testTag("inspector_expand_toggle_button"),
               ) {
                 Icon(
-                  imageVector = Icons.Default.ExpandMore,
-                  contentDescription = null,
+                  imageVector = HudIcons.ExpandMore,
+                  contentDescription = stringResource(R.string.area_sheet_collapse),
                   modifier = Modifier.innerPressScale(collapseBtnInteraction).size(20.dp),
                 )
               }
@@ -793,7 +779,7 @@ fun GraphInspectorBottomSheet(
                 modifier = Modifier.size(48.dp).testTag("close_inspector_button"),
               ) {
                 Icon(
-                  imageVector = Icons.Default.Close,
+                  imageVector = HudIcons.Close,
                   contentDescription = stringResource(R.string.action_close),
                   modifier = Modifier.innerPressScale(closeFullInteraction).size(20.dp),
                 )
@@ -1390,7 +1376,7 @@ fun GraphInspectorBottomSheet(
                       verticalAlignment = Alignment.CenterVertically,
                     ) {
                       Icon(
-                        imageVector = if (uiState.isSimulatingDrive) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        imageVector = if (uiState.isSimulatingDrive) HudIcons.Pause else HudIcons.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                       )
@@ -1568,7 +1554,7 @@ fun GraphInspectorBottomSheet(
                         modifier = Modifier.innerPressScale(saveSpotInteraction),
                         verticalAlignment = Alignment.CenterVertically,
                       ) {
-                        Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(HudIcons.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
                         Text(
                           text = stringResource(R.string.inspector_save_spot),
                           fontSize = HudType.footnote.fontSize,
@@ -1643,7 +1629,7 @@ fun GraphInspectorBottomSheet(
                         modifier = Modifier.size(48.dp).testTag("test_spot_delete_${spot.id}"),
                       ) {
                         Icon(
-                          imageVector = Icons.Default.Delete,
+                          imageVector = HudIcons.Delete,
                           contentDescription = stringResource(R.string.action_clear),
                           tint = MaterialTheme.colorScheme.onSurfaceVariant,
                           modifier = Modifier.innerPressScale(deleteInteraction).size(18.dp),
@@ -1756,7 +1742,7 @@ fun GraphInspectorBottomSheet(
                             else MaterialTheme.colorScheme.onSurface,
                         )
                         Icon(
-                          imageVector = Icons.Default.ArrowDropDown,
+                          imageVector = HudIcons.ArrowDropDown,
                           contentDescription = null,
                           modifier = Modifier.size(16.dp),
                         )

@@ -5,8 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import com.example.ui.ds.HudIcons
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -307,7 +306,7 @@ private fun OfflineRegionRow(
       )
     }
     HudIconButton(
-      icon = Icons.Default.Delete,
+      icon = HudIcons.Delete,
       contentDescription = stringResource(R.string.offline_delete),
       onClick = onDeleteRequest,
       modifier = Modifier.testTag("offline_delete_${region.id}"),
