@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -185,7 +188,7 @@ private fun SearchSheetContent(
         onValueChange = onQueryChange,
         placeholder = { Text(stringResource(R.string.search_hint)) },
         singleLine = true,
-        shape = RoundedCornerShape(20.dp),
+        shape = HudShape.md,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onExecuteSearch() }),
         trailingIcon = {
@@ -287,9 +290,9 @@ private fun SearchSheetContent(
         modifier =
           Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(HudShape.sm)
             .background(roadColors.unverifiedBg)
-            .border(1.dp, roadColors.unverifiedText.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+            .border(1.dp, roadColors.unverifiedText.copy(alpha = HudAlpha.medium), HudShape.sm)
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag("search_moving_caution"),
         verticalAlignment = Alignment.CenterVertically,
@@ -303,7 +306,7 @@ private fun SearchSheetContent(
         )
         Text(
           text = stringResource(R.string.search_moving_caution),
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           fontWeight = FontWeight.SemiBold,
           color = roadColors.unverifiedText,
         )
@@ -315,7 +318,7 @@ private fun SearchSheetContent(
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
           text = stringResource(R.string.search_recent_title),
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -371,7 +374,7 @@ private fun SearchSheetContent(
       if (showRemoteHits && uiState.searchResultsOffline) {
         Text(
           text = stringResource(R.string.offline_results_caption),
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(top = 4.dp, bottom = 2.dp).testTag("offline_results_caption"),
         )
@@ -395,7 +398,7 @@ private fun SearchSheetContent(
                 onClick = { counting.onSetAnchor(label, ahead) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("count_from_here_${match.id}"),
               ) {
-                Text(stringResource(R.string.count_from_here), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.count_from_here), fontSize = HudType.badge.fontSize, fontWeight = FontWeight.SemiBold)
               }
             }
             HorizontalDivider(color = roadColors.divider)
@@ -432,8 +435,8 @@ private fun FoundRoadResultRow(
       onClick()
     },
     interactionSource = interactionSource,
-    color = if (isPressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent,
-    shape = RoundedCornerShape(12.dp),
+    color = if (isPressed) MaterialTheme.colorScheme.onSurface.copy(alpha = HudAlpha.faint) else Color.Transparent,
+    shape = HudShape.sm,
     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag(tag),
   ) {
     Row(
@@ -498,13 +501,13 @@ private fun FoundRelationBadge(
     }
   Text(
     text = label,
-    fontSize = 13.sp,
+    fontSize = HudType.footnote.fontSize,
     fontWeight = FontWeight.SemiBold,
     color = RoadColors.PinPurple,
     modifier =
       Modifier
         .clip(CircleShape)
-        .background(RoadColors.PinPurple.copy(alpha = 0.14f))
+        .background(RoadColors.PinPurple.copy(alpha = HudAlpha.subtle))
         .padding(horizontal = 8.dp, vertical = 2.dp),
   )
 }
@@ -528,13 +531,13 @@ private fun EntryLegalityBadge(status: EntryLegalityStatus) {
       Modifier
         .clip(CircleShape)
         .background(bg)
-        .border(1.dp, fg.copy(alpha = 0.30f), CircleShape)
+        .border(1.dp, fg.copy(alpha = HudAlpha.medium), CircleShape)
         .padding(horizontal = 7.dp, vertical = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(3.dp),
   ) {
     Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(11.dp))
-    Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Text(text = label, color = fg, fontSize = HudType.footnote.fontSize, fontWeight = FontWeight.Bold)
   }
 }
 
@@ -562,8 +565,8 @@ private fun SearchResultRow(
       onClick()
     },
     interactionSource = interactionSource,
-    color = if (isPressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent,
-    shape = RoundedCornerShape(12.dp),
+    color = if (isPressed) MaterialTheme.colorScheme.onSurface.copy(alpha = HudAlpha.faint) else Color.Transparent,
+    shape = HudShape.sm,
     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag(tag),
   ) {
     Row(
@@ -597,7 +600,7 @@ private fun SearchResultRow(
         ) {
           Text(
             text = place.placeType,
-            fontSize = 13.sp,
+            fontSize = HudType.footnote.fontSize,
             fontWeight = FontWeight.SemiBold,
             color = RoadColors.PinPurple,
             modifier =
@@ -609,7 +612,7 @@ private fun SearchResultRow(
           if (!place.secondaryName.isNullOrBlank() && place.secondaryName != place.nameAr && place.secondaryName != place.nameEn) {
             Text(
               text = place.secondaryName,
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
             )
@@ -638,7 +641,7 @@ private fun DistanceMetricColumn(
       DistanceKind.UNAVAILABLE -> {
         Text(
           text = stringResource(R.string.distance_label_unavailable),
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           fontWeight = FontWeight.SemiBold,
           color = LocalRoadColors.current.unverifiedText,
         )
@@ -650,7 +653,7 @@ private fun DistanceMetricColumn(
             ?: stringResource(R.string.distance_label_unavailable)
         Text(
           text = distVal,
-          fontSize = 16.sp,
+          fontSize = HudType.callout.fontSize,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.primary,
         )
@@ -661,7 +664,7 @@ private fun DistanceMetricColumn(
             } else {
               stringResource(R.string.distance_label_fastest)
             },
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
@@ -690,7 +693,7 @@ fun PinCalloutCard(
 
   GlassSurface(
     modifier = modifier.fillMaxWidth().testTag("pin_callout_card"),
-    shape = RoundedCornerShape(22.dp),
+    shape = HudShape.md,
     highOpacity = true,
   ) {
     Column(
@@ -729,7 +732,7 @@ fun PinCalloutCard(
             }
           Text(
             text = "${pin.placeType} · $distLabel",
-            fontSize = 13.sp,
+            fontSize = HudType.footnote.fontSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
           )
@@ -761,7 +764,7 @@ fun PinCalloutCard(
             onToggleRoute()
           },
           interactionSource = routeInteraction,
-          shape = RoundedCornerShape(18.dp),
+          shape = HudShape.md,
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
           colors =
             ButtonDefaults.buttonColors(
@@ -787,7 +790,7 @@ fun PinCalloutCard(
               text =
                 if (isRouteActive) stringResource(R.string.action_clear_route)
                 else stringResource(R.string.action_route),
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               fontWeight = FontWeight.SemiBold,
               modifier = Modifier.padding(start = 5.dp),
             )
@@ -800,7 +803,7 @@ fun PinCalloutCard(
             onRemove()
           },
           interactionSource = removeInteraction,
-          shape = RoundedCornerShape(18.dp),
+          shape = HudShape.md,
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
           modifier = Modifier.heightIn(min = 48.dp).testTag("pin_callout_remove_button"),
         ) {
@@ -816,7 +819,7 @@ fun PinCalloutCard(
             )
             Text(
               text = stringResource(R.string.action_remove),
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               fontWeight = FontWeight.SemiBold,
               color = LocalRoadColors.current.blockedText,
               modifier = Modifier.padding(start = 5.dp),
@@ -849,7 +852,7 @@ fun FoundRoadCalloutCard(
 
   GlassSurface(
     modifier = modifier.fillMaxWidth().testTag("found_road_callout"),
-    shape = RoundedCornerShape(22.dp),
+    shape = HudShape.md,
     highOpacity = true,
   ) {
     Column(
@@ -899,7 +902,7 @@ fun FoundRoadCalloutCard(
             }
           Text(
             text = "${found.placeType} · $distLabel",
-            fontSize = 13.sp,
+            fontSize = HudType.footnote.fontSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
           )
@@ -931,7 +934,7 @@ fun FoundRoadCalloutCard(
             onOverview()
           },
           interactionSource = overviewInteraction,
-          shape = RoundedCornerShape(18.dp),
+          shape = HudShape.md,
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
           modifier = Modifier.heightIn(min = 48.dp).testTag("found_callout_overview_button"),
         ) {
@@ -942,7 +945,7 @@ fun FoundRoadCalloutCard(
             Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(17.dp))
             Text(
               text = stringResource(R.string.action_overview),
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               fontWeight = FontWeight.SemiBold,
               modifier = Modifier.padding(start = 5.dp),
             )
@@ -955,7 +958,7 @@ fun FoundRoadCalloutCard(
             onToggleRoute()
           },
           interactionSource = routeInteraction,
-          shape = RoundedCornerShape(18.dp),
+          shape = HudShape.md,
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
           colors =
             ButtonDefaults.buttonColors(
@@ -981,7 +984,7 @@ fun FoundRoadCalloutCard(
               text =
                 if (isRouteActive) stringResource(R.string.action_clear_route)
                 else stringResource(R.string.action_route),
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               fontWeight = FontWeight.SemiBold,
               modifier = Modifier.padding(start = 5.dp),
             )
@@ -1131,7 +1134,7 @@ private fun PinsSheetContent(
               text =
                 if (sortOrder == PinSortOrder.NEAREST) stringResource(R.string.pins_sort_nearest)
                 else stringResource(R.string.pins_sort_newest),
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface,
             )
@@ -1174,7 +1177,7 @@ private fun PinsSheetContent(
           val rowInteraction = rememberPressHapticInteractionSource()
           val routeInteraction = rememberPressHapticInteractionSource()
           val removeInteraction = rememberPressHapticInteractionSource()
-          val shape = RoundedCornerShape(16.dp)
+          val shape = HudShape.sm
 
           Surface(
             onClick = {
@@ -1218,7 +1221,7 @@ private fun PinsSheetContent(
                   )
                   Text(
                     text = pin.placeType,
-                    fontSize = 13.sp,
+                    fontSize = HudType.footnote.fontSize,
                     fontWeight = FontWeight.SemiBold,
                     color = RoadColors.PinPurple,
                   )
@@ -1256,7 +1259,7 @@ private fun PinsSheetContent(
                       text =
                         if (routeActive) stringResource(R.string.action_clear_route)
                         else stringResource(R.string.action_route),
-                      fontSize = 13.sp,
+                      fontSize = HudType.footnote.fontSize,
                       fontWeight = FontWeight.SemiBold,
                       modifier = Modifier.padding(start = 4.dp),
                     )
@@ -1340,7 +1343,7 @@ private fun SearchQuickAnswer(
   val passed = match.relation == FoundRoadRelation.BEHIND
   Text(
     text = text,
-    fontSize = 18.sp,
+    fontSize = HudType.secondaryName.fontSize,
     lineHeight = 22.sp,
     fontWeight = FontWeight.Bold,
     color = if (passed) LocalRoadColors.current.blockedText else MaterialTheme.colorScheme.primary,

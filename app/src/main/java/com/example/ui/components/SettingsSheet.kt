@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudType
 import com.example.util.DevMode
 import android.app.Activity
 import android.content.Context
@@ -220,7 +222,7 @@ fun SettingsBottomSheet(
       ) {
         Text(
           text = stringResource(R.string.settings_theme),
-          fontSize = 16.sp,
+          fontSize = HudType.callout.fontSize,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -250,7 +252,7 @@ fun SettingsBottomSheet(
 
         Text(
           text = stringResource(R.string.settings_street_display),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
         )
@@ -288,7 +290,7 @@ fun SettingsBottomSheet(
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           text = stringResource(R.string.settings_units),
-          fontSize = 16.sp,
+          fontSize = HudType.callout.fontSize,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -319,7 +321,7 @@ fun SettingsBottomSheet(
 
         Text(
           text = stringResource(R.string.settings_landscape_panel_side),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
         )
@@ -343,7 +345,7 @@ fun SettingsBottomSheet(
 
         Text(
           text = stringResource(R.string.settings_ladder_text_size),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
         )
@@ -373,7 +375,7 @@ fun SettingsBottomSheet(
 
         Text(
           text = stringResource(R.string.settings_name_order),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
         )
@@ -419,12 +421,12 @@ fun SettingsBottomSheet(
           Column(modifier = Modifier.weight(1f)) {
             Text(
               text = stringResource(R.string.settings_tts_title),
-              fontSize = 17.sp,
+              fontSize = HudType.body.fontSize,
               fontWeight = FontWeight.SemiBold,
             )
             Text(
               text = stringResource(R.string.settings_tts_subtitle),
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
@@ -447,7 +449,7 @@ fun SettingsBottomSheet(
       ) {
         Text(
           text = stringResource(R.string.ladder_order_label),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
         )
@@ -471,7 +473,7 @@ fun SettingsBottomSheet(
 
         Text(
           text = stringResource(R.string.settings_show_schematic),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
         )
@@ -594,7 +596,7 @@ fun SettingsBottomSheet(
         ) {
           Text(
             text = formatCacheStatsText(uiState),
-            fontSize = 13.sp,
+            fontSize = HudType.footnote.fontSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("settings_cache_stats"),
           )
@@ -636,7 +638,7 @@ fun SettingsBottomSheet(
 
         Text(
           text = stringResource(R.string.settings_camera_distance),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           fontWeight = FontWeight.Medium,
           color =
             if (uiState.settings.chaseCameraEnabled) MaterialTheme.colorScheme.onSurface
@@ -705,7 +707,7 @@ fun SettingsBottomSheet(
 
         Text(
           text = stringResource(R.string.settings_quality_label),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
         )
@@ -743,7 +745,7 @@ fun SettingsBottomSheet(
         if (com.example.util.DeviceClass.isLowEnd(LocalContext.current)) {
           Text(
             text = stringResource(R.string.settings_low_memory_detected),
-            fontSize = 13.sp,
+            fontSize = HudType.footnote.fontSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
@@ -758,7 +760,7 @@ fun SettingsBottomSheet(
           ) {
             Text(
               text = stringResource(R.string.settings_developer_title),
-              fontSize = 16.sp,
+              fontSize = HudType.callout.fontSize,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.primary,
             )
@@ -806,7 +808,7 @@ fun SettingsBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
               Text(
                 text = stringResource(R.string.settings_dev_orientation),
-                fontSize = 14.sp,
+                fontSize = HudType.badge.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
               )
@@ -864,7 +866,7 @@ fun SettingsBottomSheet(
           androidx.compose.foundation.text.selection.SelectionContainer {
             Text(
               text = stringResource(R.string.inspector_last_exit) + "\n" + exitSummary,
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.fillMaxWidth().testTag("settings_last_exit"),
             )
@@ -905,7 +907,7 @@ private fun SettingsSection(
     ) {
       Text(
         text = title,
-        fontSize = 16.sp,
+        fontSize = HudType.callout.fontSize,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -943,14 +945,14 @@ internal fun SettingsSwitchRow(
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = title,
-        fontSize = 16.sp,
+        fontSize = HudType.callout.fontSize,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
       )
       if (!subtitle.isNullOrBlank()) {
         Text(
           text = subtitle,
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
@@ -982,7 +984,7 @@ internal fun CompactDebugSwitchRow(
   ) {
     Text(
       text = label,
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       fontWeight = FontWeight.Medium,
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.weight(1f).padding(end = 8.dp),
@@ -1013,7 +1015,7 @@ internal fun ThemeOptionChip(
     when {
       !enabled && selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
       !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-      selected && pressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+      selected && pressed -> MaterialTheme.colorScheme.primary.copy(alpha = HudAlpha.opaque)
       selected -> MaterialTheme.colorScheme.primary
       pressed -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
       else -> MaterialTheme.colorScheme.surfaceVariant
@@ -1047,7 +1049,7 @@ internal fun ThemeOptionChip(
       text = label,
       color = fg,
       fontWeight = FontWeight.SemiBold,
-      fontSize = 14.sp,
+      fontSize = HudType.badge.fontSize,
       textAlign = androidx.compose.ui.text.style.TextAlign.Center,
       modifier = Modifier.innerPressScale(interactionSource),
     )
@@ -1086,7 +1088,7 @@ private fun DeveloperUnlockBuildInfo(text: String) {
   val offMsg = stringResource(R.string.dev_mode_off)
   Text(
     text = text,
-    fontSize = 13.sp,
+    fontSize = HudType.footnote.fontSize,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier =
       Modifier
@@ -1115,7 +1117,7 @@ private fun DeveloperUnlockBuildInfo(text: String) {
     var wrong by remember { mutableStateOf(false) }
     AlertDialog(
       onDismissRequest = { showPasswordDialog = false },
-      title = { Text(stringResource(R.string.dev_mode_password_title), fontSize = 18.sp) },
+      title = { Text(stringResource(R.string.dev_mode_password_title), fontSize = HudType.secondaryName.fontSize) },
       text = {
         OutlinedTextField(
           value = password,
@@ -1125,10 +1127,10 @@ private fun DeveloperUnlockBuildInfo(text: String) {
           },
           singleLine = true,
           isError = wrong,
-          label = { Text(stringResource(R.string.dev_mode_password_label), fontSize = 13.sp) },
+          label = { Text(stringResource(R.string.dev_mode_password_label), fontSize = HudType.footnote.fontSize) },
           supportingText =
             if (wrong) {
-              { Text(stringResource(R.string.dev_mode_password_wrong), fontSize = 13.sp) }
+              { Text(stringResource(R.string.dev_mode_password_wrong), fontSize = HudType.footnote.fontSize) }
             } else {
               null
             },
