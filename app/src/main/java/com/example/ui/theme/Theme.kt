@@ -117,7 +117,7 @@ private val DarkScheme =
 
 private val RoadShapes =
   Shapes(
-    // 16dp `small` is legacy (no ds token); medium/large/extraLarge alias HudShape. Realign slots in phase 2.
+    // 16dp `small` is legacy (no ds token); medium/large/extraLarge alias HudShape.
     small = RoundedCornerShape(16.dp),
     medium = HudShape.md,
     large = HudShape.lg,
@@ -132,8 +132,8 @@ fun RoadAwarenessTheme(
 ) {
   val isMapDark = resolveIsMapDark(themePreference)
   @Suppress("UNUSED_VARIABLE")
-  val ignoredPanelStyle = panelStyle
-  val useDark = true
+  val ignoredPanelStyle = panelStyle // stored value is forced ALWAYS_DARK and has no UI; panels follow the map (see panelsDark)
+  val useDark = panelsDark(isMapDark)
 
   val extended = roadExtendedColors(isDark = useDark, isMapDark = isMapDark)
 

@@ -91,7 +91,7 @@ data class HudColors(
   val surface: Color,
 ) {
   companion object {
-    /** Day/night: pick by the map's darkness (isMapDark). Theme.useDark switching is phase 2. */
+    /** Day/night: pick by the map's darkness (isMapDark); Theme.useDark follows it via panelsDark. */
     fun forDark(isDark: Boolean): HudColors = if (isDark) Dark else Light
 
     val Dark =
