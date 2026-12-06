@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -142,6 +143,7 @@ data class HudMenuItem(
   val icon: ImageVector? = null,
   val destructive: Boolean = false,
   val enabled: Boolean = true,
+  val testTag: String? = null,
 )
 
 /** Call inside the anchor's Box. Opens below the anchor, flips above when there is no room, clamps to the window. */
@@ -163,6 +165,7 @@ fun ContextMenu(
           val tone = if (item.destructive) c.danger else c.onSurface
           Row(
             Modifier.fillMaxWidth().hudTarget()
+              .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier)
               .clickable(enabled = item.enabled, role = Role.Button) { haptics.tap(); onDismiss(); item.onClick() }
               .padding(horizontal = HudSpace.lg),
             verticalAlignment = Alignment.CenterVertically,
@@ -200,6 +203,8 @@ fun HudSlider(
   valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
   steps: Int = 0,
   enabled: Boolean = true,
+  sliderModifier: Modifier = Modifier,
+  valueModifier: Modifier = Modifier,
 ) {
   val c = hudColors()
   val sc = LocalHudSizeClass.current
@@ -209,7 +214,7 @@ fun HudSlider(
     Slider(
       value = value,
       onValueChange = { onValueChange(it) },
-      modifier = Modifier.weight(1f).heightIn(min = sc.minTouch),
+      modifier = Modifier.weight(1f).heightIn(min = sc.minTouch).then(sliderModifier),
       enabled = on,
       valueRange = valueRange,
       steps = steps,
@@ -223,7 +228,7 @@ fun HudSlider(
         disabledInactiveTrackColor = c.onSurfaceTertiary.copy(alpha = HudAlpha.subtle),
       ),
     )
-    HudText(valueLabel, Modifier.widthIn(min = (sc.minTouchDp).dp), role = HudTextRole.CALLOUT, color = c.onSurfaceSecondary, maxLines = 1, textAlign = TextAlign.End)
+    HudText(valueLabel, Modifier.widthIn(min = (sc.minTouchDp).dp).then(valueModifier), role = HudTextRole.CALLOUT, color = c.onSurfaceSecondary, maxLines = 1, textAlign = TextAlign.End)
   }
 }
 

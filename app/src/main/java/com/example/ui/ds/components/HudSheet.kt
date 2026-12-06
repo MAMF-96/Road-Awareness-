@@ -55,6 +55,8 @@ fun HudSheet(
   onDismiss: (() -> Unit)? = null,
   lockedWhileDriving: Boolean = false,
   material: HudMaterialKind = HudMaterialKind.AUTO,
+  /** Applied to the sheet surface itself (testTag, onGloballyPositioned); [modifier] sits on the full-size container. */
+  sheetModifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val window = LocalHudWindow.current
@@ -74,7 +76,7 @@ fun HudSheet(
     CompositionLocalProvider(LocalHudInputsLocked provides lockedWhileDriving) {
       if (side) {
         HudSurface(
-          Modifier.align(Alignment.CenterEnd).width(sidePanelWidthDp(window).dp).fillMaxHeight().padding(HudSpace.sm),
+          Modifier.align(Alignment.CenterEnd).width(sidePanelWidthDp(window).dp).fillMaxHeight().padding(HudSpace.sm).then(sheetModifier),
           HudShape.lg,
           material,
         ) {
@@ -91,7 +93,7 @@ fun HudSheet(
           label = "sheetFraction",
         )
         val top = HudShape.lg.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize)
-        HudSurface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(maxHeight * frac), top, material) {
+        HudSurface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(maxHeight * frac).then(sheetModifier), top, material) {
           Column(Modifier.fillMaxSize()) {
             Box(
               Modifier.fillMaxWidth().height(sc.minTouch).draggable(
