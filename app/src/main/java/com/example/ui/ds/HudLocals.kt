@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Defaults = a typical phone, so unprovided trees (previews, tests) behave as PHONE. */
 val LocalHudWindow = staticCompositionLocalOf { HudWindow(widthDp = 400, heightDp = 800) }
@@ -21,12 +22,17 @@ fun ProvideHudWindow(window: HudWindow, content: @Composable () -> Unit) {
   )
 }
 
-/** Min touch target for the size class: 48 / 56 / 64 dp. */
+/** Min touch target for the size class: 48 / 64 / 76 dp. */
 val HudSizeClass.minTouch: Dp get() = minTouchDp.dp
 
-/** Scales a HUD-role style (size and line height) for the current size class. Not applied anywhere yet. */
+/** Min gap between adjacent targets: 8 / 8 / 16 dp. */
+val HudSizeClass.minSpacing: Dp get() = minSpacingDp.dp
+
+/** Scales a HUD-role style (size and line height) for the current size class, honouring its per-role minimum. Not applied anywhere yet. */
 @Composable
-fun TextStyle.hudScaled(): TextStyle {
-  val s = LocalHudSizeClass.current.textScale
-  return copy(fontSize = fontSize * s, lineHeight = lineHeight * s)
+fun TextStyle.hudScaled(role: HudRole): TextStyle {
+  val sc = LocalHudSizeClass.current
+  val size = sc.scaledSp(fontSize.value, role)
+  val k = size / fontSize.value
+  return copy(fontSize = size.sp, lineHeight = lineHeight * k)
 }

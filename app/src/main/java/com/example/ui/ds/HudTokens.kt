@@ -74,8 +74,13 @@ data class HudColors(
   val info: Color,
   val glassCard: Color,
   val glassInner: Color,
+  /** Opaque surface text sits on; used for contrast checks and the car-mode solid surface. */
+  val surface: Color,
 ) {
   companion object {
+    /** Day/night: pick by the map's darkness (isMapDark). Theme.useDark switching is phase 2. */
+    fun forDark(isDark: Boolean): HudColors = if (isDark) Dark else Light
+
     val Dark =
       HudColors(
         accent = RoadSemanticColors.Nearest,
@@ -90,6 +95,7 @@ data class HudColors(
         info = RoadSemanticColors.Nearest,
         glassCard = GlassTokens.DarkCardFillBottom,
         glassInner = GlassTokens.DarkInnerFillBottom,
+        surface = GlassTokens.DarkSolidSurface,
       )
 
     val Light =
@@ -106,6 +112,7 @@ data class HudColors(
         info = RoadSemanticColors.NearestOnLight,
         glassCard = GlassTokens.LightCardFillBottom,
         glassInner = GlassTokens.LightInnerFillBottom,
+        surface = GlassTokens.LightSolidSurface,
       )
   }
 }
