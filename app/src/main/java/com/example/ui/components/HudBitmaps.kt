@@ -375,36 +375,37 @@ internal fun createStreetNameBadgeBitmap(
 ): Bitmap {
   val density = context.resources.displayMetrics.density
   val scaledDensity = density * context.resources.configuration.fontScale
-  val maxWidthPx = (140f * density).toInt()
+  val maxWidthPx = (220f * density).toInt()
   val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     color = android.graphics.Color.WHITE
-    // Compact map callout: map stays visible under stacked badges.
-    textSize = (if (emphasized) 13f else 12f) * scaledDensity
+    // Car use: street names >= 16sp (project brief).
+    textSize = (if (emphasized) 17f else 16f) * scaledDensity
     typeface = RoadFonts.bold(context)
   }
   val base = label.ifBlank { "\u2022" }
-  // Access note becomes a small accent-colored dot before the label (single line, nothing to ellipsize it away).
+  // Access note (e.g. "No entry", "Via slow lane") on its own line, in the accent color.
   val text: CharSequence =
     if (note.isNullOrBlank()) {
       base
     } else {
-      android.text.SpannableStringBuilder("\u25CF ").apply {
-        setSpan(android.text.style.ForegroundColorSpan(accentArgb), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        append(base)
+      android.text.SpannableStringBuilder(base).apply {
+        append("\n")
+        val start = length
+        append(note)
+        setSpan(android.text.style.ForegroundColorSpan(accentArgb), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(android.text.style.AbsoluteSizeSpan((14f * scaledDensity).toInt()), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       }
     }
   val layout =
     StaticLayout.Builder.obtain(text, 0, text.length, textPaint, maxWidthPx)
       .setAlignment(Layout.Alignment.ALIGN_CENTER)
-      .setMaxLines(1)
-      .setEllipsize(android.text.TextUtils.TruncateAt.END)
-      .setIncludePad(false)
+      .setIncludePad(true) // no ellipsis: long names wrap (project brief)
       .build()
   var lineW = 0f
   for (i in 0 until layout.lineCount) lineW = maxOf(lineW, layout.getLineWidth(i))
-  val hPad = 5f * density
-  val vPad = 3f * density
-  val tail = 6f * density
+  val hPad = 8f * density
+  val vPad = 6f * density
+  val tail = 7f * density
   val cardW = (lineW + hPad * 2f).toInt().coerceIn((26f * density).toInt().coerceAtLeast(1), 1024)
   // The icon anchor is the bitmap's bottom-centre (= the junction). A hanging badge is drawn on
   // one half of a wider transparent bitmap, so the stem stays at the junction under the card's
