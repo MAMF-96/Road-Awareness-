@@ -1,5 +1,14 @@
 package com.example.ui.components
 
+import com.example.ui.ds.hudColors
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.hudTouch
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
+import com.example.ui.ds.hudLine
+import com.example.ui.ds.hudSp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -153,14 +162,14 @@ internal fun CompactLadderRowItem(
   val roadColors = LocalRoadColors.current
   if (row.isLoadingContinues) {
     Row(
-      modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 6.dp).testTag("ladder_loading_row"),
+      modifier = Modifier.fillMaxWidth().heightIn(min = hudTouch(36.dp)).padding(horizontal = 6.dp).testTag("ladder_loading_row"),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
       Text(
         text = stringResource(R.string.ladder_continues_loading),
-        fontSize = 14.sp,
+        fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
       )
@@ -172,8 +181,8 @@ internal fun CompactLadderRowItem(
   val counting = LocalSideCounting.current
   val (branch, dir) = rowPrimaryBranch(row)
   val anchorLabel = if (branch != null) inlineBilingualName(branch.name, nameOrder) else ladderRowTitle(row, nameOrder)
-  val textColor = Color.White
-  val distColor = if (isNearest) accent else Color.White
+  val textColor = hudColors().onSurface
+  val distColor = if (isNearest) accent else textColor
   // Every street of the junction is listed (left, ahead, right) -- never "+N", never ellipsis.
   val subLines: List<Triple<ImageVector, androidx.compose.ui.text.AnnotatedString, String?>> =
     if (row.isSlowRoadStretch) {
@@ -207,8 +216,8 @@ internal fun CompactLadderRowItem(
     modifier =
       Modifier
         .fillMaxWidth()
-        .heightIn(min = 40.dp)
-        .then(if (isNearest) Modifier.background(accent.copy(alpha = 0.14f), RoundedCornerShape(8.dp)) else Modifier)
+        .heightIn(min = hudTouch(40.dp))
+        .then(if (isNearest) Modifier.background(accent.copy(alpha = HudAlpha.subtle), HudShape.xs) else Modifier)
         .combinedClickable(
           enabled = true,
           onClick = { if (row.featureIndex != null) onClick() },
@@ -222,8 +231,8 @@ internal fun CompactLadderRowItem(
   ) {
     Text(
       text = formatRoadDistance(row.distanceMeters, unitSystem),
-      fontSize = 18.sp,
-      lineHeight = 20.sp,
+      fontSize = hudSp(HudType.secondaryName.fontSize, HudRole.SECONDARY),
+      lineHeight = hudLine(HudType.secondaryName.fontSize, 20.sp, HudRole.SECONDARY),
       fontWeight = FontWeight.Bold,
       color = distColor,
       maxLines = 1,
@@ -242,8 +251,8 @@ internal fun CompactLadderRowItem(
           )
           Text(
             text = text,
-            fontSize = nameSp.sp,
-            lineHeight = (nameSp + 3f).sp,
+            fontSize = hudSp(nameSp.sp, HudRole.PRIMARY),
+            lineHeight = hudLine(nameSp.sp, (nameSp + 3f).sp, HudRole.PRIMARY),
             fontWeight = if (isNearest) FontWeight.Bold else FontWeight.SemiBold,
             color = textColor,
             softWrap = true,
@@ -259,8 +268,8 @@ internal fun CompactLadderRowItem(
       ladderRowNote(row, unitSystem)?.let { note ->
         Text(
           text = note,
-          fontSize = 13.sp,
-          lineHeight = 16.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+          lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
           fontWeight = FontWeight.SemiBold,
           color = roadColors.unverifiedText,
           modifier = Modifier.padding(start = 28.dp).testTag("ladder_row_note_${row.id}"),
@@ -286,15 +295,15 @@ internal fun PassedStreetRow(
     modifier =
       Modifier
         .fillMaxWidth()
-        .heightIn(min = 56.dp)
+        .heightIn(min = hudTouch(56.dp))
         .alpha(0.5f)
         .padding(horizontal = 16.dp, vertical = 6.dp)
         .testTag("ladder_passed_${row.id}"),
   ) {
-    Text(text = "$sideLabel  $name", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = primaryColor, maxLines = 2, overflow = TextOverflow.Clip)
+    Text(text = "$sideLabel  $name", fontSize = hudSp(HudType.callout.fontSize, HudRole.SECONDARY), fontWeight = FontWeight.SemiBold, color = primaryColor, maxLines = 2, overflow = TextOverflow.Clip)
     Text(
       text = stringResource(R.string.passed_ago, formatRoadDistance(row.passedMetersAgo ?: 0.0, unitSystem)),
-      fontSize = 14.sp,
+      fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
       color = secondaryColor,
     )
   }
@@ -315,7 +324,7 @@ internal fun DistanceTickDivider(
     Text(
       text = formatRoadDistance(tickMeters, unitSystem),
       color = textColor,
-      fontSize = 14.sp,
+      fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
       fontWeight = FontWeight.SemiBold,
       maxLines = 1,
     )
@@ -328,13 +337,13 @@ internal fun LadderDividedRoadBanner(modifier: Modifier = Modifier) {
   val isDark = LocalGlassConfig.current.isDark
   Surface(
     shape = CircleShape,
-    color = if (isDark) Color(0xFF1E293B) else MaterialTheme.colorScheme.secondaryContainer,
+    color = if (isDark) RoadColors.DarkCardElevated else MaterialTheme.colorScheme.secondaryContainer,
     modifier = modifier.testTag("ladder_divided_road_banner"),
   ) {
     Text(
       text = stringResource(R.string.ladder_divided_road_note),
-      color = if (isDark) Color(0xFFE2E8F0) else MaterialTheme.colorScheme.onSecondaryContainer,
-      fontSize = 14.sp,
+      color = if (isDark) HudColors.Dark.onSurface else MaterialTheme.colorScheme.onSecondaryContainer,
+      fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
       fontWeight = FontWeight.SemiBold,
       maxLines = 1,
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -364,7 +373,7 @@ internal fun LadderUpdatingBanner(modifier: Modifier = Modifier) {
     Text(
       text = stringResource(R.string.ladder_updating),
       color = roadColors.unverifiedText,
-      fontSize = 13.sp,
+      fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
       fontWeight = FontWeight.SemiBold,
       maxLines = 1,
     )
@@ -382,7 +391,7 @@ internal fun LadderYouHereThinLine(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.5.dp, color = accent.copy(alpha = 0.55f))
+    HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.5.dp, color = accent.copy(alpha = HudAlpha.strong))
     Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -396,13 +405,13 @@ internal fun LadderYouHereThinLine(
       Text(
         text = stringResource(R.string.ladder_you_are_here),
         color = accent,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
+        fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+        lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
       )
     }
-    HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.5.dp, color = accent.copy(alpha = 0.55f))
+    HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.5.dp, color = accent.copy(alpha = HudAlpha.strong))
   }
 }
 
@@ -428,10 +437,10 @@ internal fun RoadLadderRowItem(
 
   if (row.isLoadingContinues) {
     GlassSurface(
-      shape = RoundedCornerShape(12.dp),
+      shape = HudShape.sm,
       isLighterInner = true,
       withShadow = false,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("ladder_loading_row"),
+      modifier = Modifier.fillMaxWidth().heightIn(min = hudTouch(56.dp)).testTag("ladder_loading_row"),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -447,7 +456,7 @@ internal fun RoadLadderRowItem(
         Spacer(modifier = Modifier.width(6.dp))
         Text(
           text = stringResource(R.string.ladder_continues_loading),
-          fontSize = 15.sp,
+          fontSize = hudSp(HudType.subheadline.fontSize, HudRole.SECONDARY),
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
           maxLines = 2,
@@ -463,8 +472,8 @@ internal fun RoadLadderRowItem(
     else MaterialTheme.colorScheme.primary
   val borderMod =
     when {
-      isNearest -> Modifier.border(2.dp, pinColor, RoundedCornerShape(12.dp))
-      row.isSelected -> Modifier.border(1.5.dp, pinColor.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+      isNearest -> Modifier.border(2.dp, pinColor, HudShape.sm)
+      row.isSelected -> Modifier.border(1.5.dp, pinColor.copy(alpha = HudAlpha.opaque), HudShape.sm)
       else -> Modifier
     }
 
@@ -479,14 +488,14 @@ internal fun RoadLadderRowItem(
       pinColor.copy(alpha = (baseLight + extra).coerceAtMost(0.16f))
     }
 
-  val minHeightDp = metrics.minRowHeightDp.dp
+  val minHeightDp = hudTouch(metrics.minRowHeightDp.dp)
   val rowModifier =
     if (row.featureIndex != null) {
       Modifier
         .fillMaxWidth()
         .heightIn(min = minHeightDp)
         .then(borderMod)
-        .clip(RoundedCornerShape(12.dp))
+        .clip(HudShape.sm)
         .clickable(onClick = onClick)
         .testTag("ladder_row_${row.id}")
     } else {
@@ -497,8 +506,9 @@ internal fun RoadLadderRowItem(
         .testTag("ladder_row_${row.id}")
     }
 
-  val primaryTextColor = if (isDark) Color.White else Color(0xFF0F172A)
-  val secondaryTextColor = if (isDark) Color(0xFFD5DCE6) else Color(0xFF334155)
+  val hc = HudColors.forDark(isDark)
+  val primaryTextColor = hc.onSurface
+  val secondaryTextColor = hc.onSurfaceSecondary
   val distFull = formatRoadDistance(row.distanceMeters, unitSystem)
   val distParts = distFull.trim().split(' ')
   val distValue = distParts.firstOrNull() ?: distFull
@@ -522,7 +532,7 @@ internal fun RoadLadderRowItem(
     }
 
   GlassSurface(
-    shape = RoundedCornerShape(12.dp),
+    shape = HudShape.sm,
     isLighterInner = true,
     withShadow = false,
     tintOverlay = overlayColor,
@@ -556,11 +566,11 @@ internal fun RoadLadderRowItem(
                 append(distValue)
                 if (distUnit.isNotBlank()) {
                   append(" ")
-                  withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = secondaryTextColor)) { append(distUnit) }
+                  withStyle(SpanStyle(fontSize = HudType.badge.fontSize, fontWeight = FontWeight.SemiBold, color = secondaryTextColor)) { append(distUnit) }
                 }
               },
-            fontSize = metrics.distanceSp.sp,
-            lineHeight = (metrics.distanceSp + 2f).sp,
+            fontSize = hudSp(metrics.distanceSp.sp, HudRole.DISTANCE),
+            lineHeight = hudLine(metrics.distanceSp.sp, (metrics.distanceSp + 2f).sp, HudRole.DISTANCE),
             fontWeight = FontWeight.Bold,
             color = if (isNearest || row.isSelected) pinColor else primaryTextColor,
             softWrap = false,
@@ -568,8 +578,8 @@ internal fun RoadLadderRowItem(
           if (moveTypeUnderDistance && showJunctionType) {
             Text(
               text = typeTitle,
-              fontSize = 13.sp,
-              lineHeight = 16.sp,
+              fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+              lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
               fontWeight = FontWeight.Medium,
               color = secondaryTextColor,
               style = TextStyle(lineBreak = LineBreak.Simple),
@@ -688,7 +698,7 @@ private fun DirectionCircleBadge(
         .size(circleSize)
         .clip(CircleShape)
         .background(bg)
-        .border(1.5.dp, statusTint.copy(alpha = 0.85f), CircleShape),
+        .border(1.5.dp, statusTint.copy(alpha = HudAlpha.opaque), CircleShape),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
