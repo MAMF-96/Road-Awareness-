@@ -4,26 +4,40 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:scaleX="0.2109375" android:scaleY="0.2109375">
+    <group
+        android:translateX="4.32"
+        android:translateY="4.32"
+        android:scaleX="0.194063"
+        android:scaleY="0.194063">
         <path
-            android:pathData="M100,256 Q256,32 412,256 Q256,480 100,256Z"
+            android:pathData="M92,256 Q256,104 420,256 Q256,408 92,256Z"
             android:strokeColor="#FF000000"
             android:strokeLineJoin="round"
-            android:strokeWidth="22" />
-        <group>
-            <clip-path android:pathData="M100,256 Q256,32 412,256 Q256,480 100,256Z" />
+            android:strokeWidth="20" />
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:scaleX="1.12"
+            android:scaleY="1.12">
             <path
-                android:fillColor="#FF000000"
-                android:fillType="evenOdd"
-                android:pathData="M196,420 L246,176 L266,176 L316,420Z M250,338 h12 v34 h-12z M250,288 h12 v26 h-12z M250,252 h12 v14 h-12z" />
-            <path
-                android:pathData="M266,316 C300,296 330,262 346,214"
+                android:pathData="M174,256 a82,82 0 1,0 164,0 a82,82 0 1,0 -164,0z"
                 android:strokeColor="#FF000000"
-                android:strokeLineCap="round"
-                android:strokeWidth="22" />
-            <path
-                android:fillColor="#FF000000"
-                android:pathData="M326,206 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0z" />
+                android:strokeWidth="14" />
+            <group>
+                <clip-path android:pathData="M182,256 a74,74 0 1,0 148,0 a74,74 0 1,0 -148,0z" />
+                <path
+                    android:fillColor="#FF000000"
+                    android:fillType="evenOdd"
+                    android:pathData="M200,344 L248,212 L264,212 L312,344Z M252,298 h8 v32 h-8z M252,266 h8 v16 h-8z M252,248 h8 v8 h-8z" />
+                <path
+                    android:pathData="M256,230 C242,250 222,262 194,276 M256,230 C270,250 290,262 318,276"
+                    android:strokeColor="#FF000000"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="14" />
+                <path
+                    android:fillColor="#FF000000"
+                    android:pathData="M242,214 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0z" />
+            </group>
         </group>
     </group>
 </vector>

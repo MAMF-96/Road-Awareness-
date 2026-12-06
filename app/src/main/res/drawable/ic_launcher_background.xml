@@ -10,10 +10,10 @@
             <gradient
                 android:type="radial"
                 android:centerX="54"
-                android:centerY="39"
-                android:gradientRadius="86">
-                <item android:offset="0" android:color="#FF2A2E96" />
-                <item android:offset="0.6" android:color="#FF101A5E" />
+                android:centerY="41"
+                android:gradientRadius="81">
+                <item android:offset="0" android:color="#FF2B2F8F" />
+                <item android:offset="0.6" android:color="#FF101A5C" />
                 <item android:offset="1" android:color="#FF060C2E" />
             </gradient>
         </aapt:attr>
