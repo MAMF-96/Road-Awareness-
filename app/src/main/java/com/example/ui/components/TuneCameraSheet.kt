@@ -176,7 +176,7 @@ fun TuneCameraSheet(
 
   val curTilt = (settings.chaseTiltOverrideDeg ?: defaultTilt).toFloat().coerceIn(40f, 75f)
   val curPosPct = ((settings.chaseVehiclePosFraction ?: (defaultPosPct / 100.0)) * 100.0).toFloat().coerceIn(65f, 90f)
-  val curZoomTrim = settings.chaseZoomTrim.toFloat().coerceIn(-2.0f, 1.0f)
+  val curZoomTrim = settings.chaseZoomTrim.toFloat().coerceIn(-3.0f, 3.0f)
   val curLean = settings.chaseCurveLeanPercent.toFloat().coerceIn(0f, 100f)
 
   GlassSurface(
@@ -250,7 +250,7 @@ fun TuneCameraSheet(
           label = stringResource(R.string.tune_camera_distance),
           valueText = String.format(Locale.US, "%+.1f", curZoomTrim),
           value = curZoomTrim,
-          valueRange = -2.0f..1.0f,
+          valueRange = -3.0f..3.0f,
           onValueChange = { v ->
             val stepped = ((v * 10f).roundToInt() / 10.0)
             onUpdateTuning(stepped, null, null, null)

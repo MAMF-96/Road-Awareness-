@@ -266,7 +266,7 @@ class SettingsRepository internal constructor(
         qualitySetting =
           runCatching { QualitySetting.valueOf(prefs[keyQualitySetting] ?: QualitySetting.AUTO.name) }
             .getOrDefault(QualitySetting.AUTO),
-        chaseZoomTrim = (prefs[keyChaseZoomTrim] ?: 0.0).coerceIn(-2.0, 1.0),
+        chaseZoomTrim = (prefs[keyChaseZoomTrim] ?: 0.0).coerceIn(-3.0, 3.0),
         chaseTiltOverrideDeg = rawTiltOverride,
         chaseVehiclePosFraction = rawVehiclePos,
         chaseCurveLeanPercent = (prefs[keyChaseCurveLeanPercent] ?: 100).coerceIn(0, 100),
@@ -494,7 +494,7 @@ class SettingsRepository internal constructor(
     curveLeanPercent: Int,
   ) {
     store.edit { prefs ->
-      prefs[keyChaseZoomTrim] = zoomTrim.coerceIn(-2.0, 1.0)
+      prefs[keyChaseZoomTrim] = zoomTrim.coerceIn(-3.0, 3.0)
       if (tiltOverrideDeg == null) prefs.remove(keyChaseTiltOverride)
       else prefs[keyChaseTiltOverride] = tiltOverrideDeg.coerceIn(40.0, 75.0)
       if (vehiclePosFraction == null) prefs.remove(keyChaseVehiclePosFraction)

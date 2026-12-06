@@ -188,8 +188,8 @@ private fun FollowZoomCard(trim: Double, onChange: (Double) -> Unit) {
 }
 
 // Same bounds as RoadAwarenessViewModel.updateChaseCameraTuning / SettingsDataStore (-2.0..1.0).
-private const val ZOOM_TRIM_MIN = -2.0
-private const val ZOOM_TRIM_MAX = 1.0
+private const val ZOOM_TRIM_MIN = -3.0
+private const val ZOOM_TRIM_MAX = 3.0
 
 /** Floating Pins button with count badge at map's edge (visible only when pinCount > 0). */
 @Composable

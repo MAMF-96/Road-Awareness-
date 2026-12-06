@@ -1218,7 +1218,7 @@ class RoadAwarenessViewModel(application: Application) : AndroidViewModel(applic
     clearVehiclePos: Boolean = false,
   ) {
     val cur = _uiState.value.settings
-    val nextZoomTrim = (zoomTrim ?: cur.chaseZoomTrim).coerceIn(-2.0, 1.0)
+    val nextZoomTrim = (zoomTrim ?: cur.chaseZoomTrim).coerceIn(-3.0, 3.0)
     val nextTilt =
       when {
         clearTiltOverride -> null
