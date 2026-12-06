@@ -545,6 +545,8 @@ class SearchPinsAndHeaderTest {
     var routeActiveId: Long? = null
     var sortOrder = PinSortOrder.NEAREST
     var removedId: Long? = null
+    // The modal HudSheet scrim sits above siblings, so open it only after the callout is exercised.
+    val showSheet = androidx.compose.runtime.mutableStateOf(false)
 
     composeRule.setContent {
       RoadAwarenessTheme {
@@ -556,7 +558,7 @@ class SearchPinsAndHeaderTest {
           onRemove = { removedId = pins[0].id },
           onDismiss = {},
         )
-        PinsBottomSheet(
+        if (showSheet.value) PinsBottomSheet(
           pins = pins,
           sortOrder = sortOrder,
           activeRoutePinId = routeActiveId,
@@ -576,6 +578,8 @@ class SearchPinsAndHeaderTest {
     assertEquals(1L, routeActiveId)
     composeRule.onNodeWithTag("pin_callout_remove_button").performClick()
     assertEquals(1L, removedId)
+    composeRule.runOnIdle { showSheet.value = true }
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("pins_bottom_sheet").assertIsDisplayed()
     composeRule.onNodeWithTag("pins_sort_toggle").performClick()
     assertEquals(PinSortOrder.NEWEST, sortOrder)

@@ -3,6 +3,9 @@ package com.example.ui.components
 import com.example.ui.ds.HudAlpha
 import com.example.ui.ds.HudShape
 import com.example.ui.ds.HudType
+import com.example.ui.ds.components.HudSheet
+import com.example.ui.ds.components.SheetDetent
+import com.example.ui.ds.components.rememberHudHaptics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +20,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -43,7 +48,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TurnRight
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,16 +59,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,11 +140,14 @@ fun SearchBottomSheet(
       )
     }
   } else {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-      onDismissRequest = onDismiss,
-      sheetState = sheetState,
-      containerColor = if (isDark) BottomSheetDefaults.ContainerColor else GlassTokens.LightSolidSurface,
+    // Modal ds sheet. imePadding on the container keeps the sheet above the keyboard (ModalBottomSheet did this in its own window).
+    var detent by rememberSaveable { mutableStateOf(SheetDetent.LARGE) }
+    HudSheet(
+      detent = detent,
+      onDetentChange = { detent = it },
+      modifier = Modifier.imePadding(),
+      modal = true,
+      onDismiss = onDismiss,
     ) {
       SearchSheetContent(
         uiState = uiState,
@@ -151,7 +159,9 @@ fun SearchBottomSheet(
         onSelectRecentQuery = onSelectRecentQuery,
         onDismiss = onDismiss,
         unitSystem = uiState.effectiveUnitSystem,
-        showCloseButton = false,
+        showCloseButton = true,
+        horizontalPadding = 0.dp,
+        modifier = Modifier.navigationBarsPadding(),
       )
     }
   }
@@ -169,13 +179,15 @@ private fun SearchSheetContent(
   onDismiss: () -> Unit,
   unitSystem: UnitSystem = UnitSystem.METRIC,
   showCloseButton: Boolean,
+  horizontalPadding: Dp = 16.dp,
+  modifier: Modifier = Modifier,
 ) {
   val roadColors = LocalRoadColors.current
   val searchInteraction = rememberPressHapticInteractionSource()
   val closeInteraction = rememberPressHapticInteractionSource()
 
   Column(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Row(
@@ -558,10 +570,12 @@ private fun SearchResultRow(
   val tag = "search_result_${place.placeId}"
   val interactionSource = rememberPressHapticInteractionSource()
   val isPressed by interactionSource.collectIsPressedAsState()
+  val haptics = rememberHudHaptics()
 
   Surface(
     onClick = {
       TouchTelemetry.recordControlHandled(tag)
+      haptics.confirm()
       onClick()
     },
     interactionSource = interactionSource,
@@ -1044,11 +1058,12 @@ fun PinsBottomSheet(
       )
     }
   } else {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-      onDismissRequest = onDismiss,
-      sheetState = sheetState,
-      containerColor = if (isDark) BottomSheetDefaults.ContainerColor else GlassTokens.LightSolidSurface,
+    var detent by rememberSaveable { mutableStateOf(SheetDetent.LARGE) }
+    HudSheet(
+      detent = detent,
+      onDetentChange = { detent = it },
+      modal = true,
+      onDismiss = onDismiss,
     ) {
       PinsSheetContent(
         pins = pins,
@@ -1062,7 +1077,9 @@ fun PinsBottomSheet(
         onClearAll = onClearAll,
         onDismiss = onDismiss,
         unitSystem = unitSystem,
-        showCloseButton = false,
+        showCloseButton = true,
+        horizontalPadding = 0.dp,
+        modifier = Modifier.navigationBarsPadding(),
       )
     }
   }
@@ -1082,6 +1099,8 @@ private fun PinsSheetContent(
   onDismiss: () -> Unit,
   unitSystem: UnitSystem = UnitSystem.METRIC,
   showCloseButton: Boolean,
+  horizontalPadding: Dp = 16.dp,
+  modifier: Modifier = Modifier,
 ) {
   val roadColors = LocalRoadColors.current
   val sortInteraction = rememberPressHapticInteractionSource()
@@ -1089,7 +1108,7 @@ private fun PinsSheetContent(
   val clearAllInteraction = rememberPressHapticInteractionSource()
 
   Column(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("pins_bottom_sheet"),
+    modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp).testTag("pins_bottom_sheet"),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     Row(
