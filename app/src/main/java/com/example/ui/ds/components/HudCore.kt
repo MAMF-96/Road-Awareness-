@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -320,7 +321,7 @@ fun HudIconButton(
 
 // ---------------------------------------------------------------- segmented
 
-/** iOS segmented control. [selectedIndex] is clamped into range. */
+/** iOS segmented control. [selectedIndex] is clamped into range. [optionTags] (optional) gives each segment a testTag. */
 @Composable
 fun Segmented(
   options: List<String>,
@@ -328,6 +329,7 @@ fun Segmented(
   onSelect: (Int) -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
+  optionTags: List<String>? = null,
 ) {
   if (options.isEmpty()) return
   val c = hudColors()
@@ -344,6 +346,7 @@ fun Segmented(
       Box(
         Modifier
           .weight(1f)
+          .then(optionTags?.getOrNull(i)?.let { Modifier.testTag(it) } ?: Modifier)
           .hudTarget()
           .clip(inner)
           .background(if (selected) c.accent.copy(alpha = HudAlpha.subtle) else Color.Transparent, inner)
