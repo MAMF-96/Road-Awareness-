@@ -37,7 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -133,6 +132,9 @@ import com.example.data.model.UnitPreference
 import com.example.domain.GeoMath
 import com.example.ui.InspectorSheetDetent
 import com.example.ui.RoadHudUiState
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LocalRoadColors
@@ -180,7 +182,7 @@ internal fun OrientationDiagnosticsCard(
   val landscapeMismatch = requestedIsLandscape && config.orientation != Configuration.ORIENTATION_LANDSCAPE
 
   GlassSurface(
-    shape = RoundedCornerShape(12.dp),
+    shape = HudShape.sm,
     isLighterInner = true,
     withShadow = false,
     modifier = Modifier.fillMaxWidth().testTag("inspector_orientation_section"),
@@ -191,14 +193,14 @@ internal fun OrientationDiagnosticsCard(
     ) {
       Text(
         text = stringResource(R.string.inspector_orientation_title),
-        fontSize = 13.sp,
+        fontSize = HudType.footnote.fontSize,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
       )
       Text(
         text = "cfg=$configOrientationLabel · win=${wDp}x${hDp}dp · $sizeClassLabel",
         fontFamily = FontFamily.Monospace,
-        fontSize = 13.sp,
+        fontSize = HudType.footnote.fontSize,
         color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
@@ -206,13 +208,13 @@ internal fun OrientationDiagnosticsCard(
           "requested=${orientationConstantName(reqOrientation)}($reqOrientation) · " +
             "manifest=${orientationConstantName(manifestScreenOrientation)}($manifestScreenOrientation)",
         fontFamily = FontFamily.Monospace,
-        fontSize = 13.sp,
+        fontSize = HudType.footnote.fontSize,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (landscapeMismatch) {
         Text(
           text = stringResource(R.string.inspector_orientation_warning),
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           fontWeight = FontWeight.SemiBold,
           color = roadColors.unverifiedText,
           modifier = Modifier.testTag("inspector_orientation_warning"),
@@ -285,18 +287,18 @@ internal fun InspectorReportFullScreenDialog(
             OutlinedButton(
               onClick = onCopy,
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-              modifier = Modifier.height(36.dp).testTag("report_copy_button"),
+              modifier = Modifier.height(48.dp).testTag("report_copy_button"),
             ) {
               Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
               Text(
                 text = stringResource(R.string.inspector_copy_report),
-                fontSize = 13.sp,
+                fontSize = HudType.footnote.fontSize,
                 modifier = Modifier.padding(start = 4.dp),
               )
             }
             IconButton(
               onClick = onDismiss,
-              modifier = Modifier.size(36.dp).testTag("report_close_button"),
+              modifier = Modifier.size(48.dp).testTag("report_close_button"),
             ) {
               Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
             }
@@ -305,12 +307,12 @@ internal fun InspectorReportFullScreenDialog(
 
         Surface(
           color = LocalRoadColors.current.unverifiedBg,
-          shape = RoundedCornerShape(12.dp),
+          shape = HudShape.sm,
           modifier = Modifier.fillMaxWidth().testTag("report_clipboard_note"),
         ) {
           Text(
             text = stringResource(R.string.inspector_report_clipboard_note),
-            fontSize = 13.sp,
+            fontSize = HudType.footnote.fontSize,
             fontWeight = FontWeight.Medium,
             color = LocalRoadColors.current.unverifiedText,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -329,7 +331,7 @@ internal fun InspectorReportFullScreenDialog(
           Text(
             text = reportText,
             fontFamily = FontFamily.Monospace,
-            fontSize = 13.sp,
+            fontSize = HudType.footnote.fontSize,
             lineHeight = 16.sp,
             softWrap = true,
             color = MaterialTheme.colorScheme.onSurface,
@@ -355,7 +357,7 @@ internal fun DebugOverrideBadge() {
     Text(
       text = stringResource(R.string.inspector_debug_override),
       color = roadColors.unverifiedText,
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       fontWeight = FontWeight.Bold,
       maxLines = 1,
     )
@@ -370,7 +372,7 @@ internal fun DebugTouchTelemetryLine() {
   Text(
     text = "Last touch: $action · ${latencyMs}ms · id=$controlId",
     fontFamily = FontFamily.Monospace,
-    fontSize = 13.sp,
+    fontSize = HudType.footnote.fontSize,
     fontWeight = FontWeight.Medium,
     color = MaterialTheme.colorScheme.primary,
     modifier = Modifier.fillMaxWidth().testTag("inspector_touch_telemetry"),
@@ -384,7 +386,7 @@ internal fun InspectorTapTestSection() {
   val sliderInteraction = rememberPressHapticInteractionSource()
 
   GlassSurface(
-    shape = RoundedCornerShape(12.dp),
+    shape = HudShape.sm,
     isLighterInner = true,
     withShadow = false,
     modifier = Modifier.fillMaxWidth().testTag("inspector_tap_test_section"),
@@ -400,14 +402,14 @@ internal fun InspectorTapTestSection() {
       ) {
         Text(
           text = "Tap test",
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.primary,
         )
         Text(
           text = "slider=${tapTestSlider.roundToInt()}",
           fontFamily = FontFamily.Monospace,
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.testTag("tap_test_slider_value"),
         )
@@ -433,7 +435,7 @@ internal fun InspectorTapTestSection() {
               colors =
                 ButtonDefaults.buttonColors(
                   containerColor =
-                    if (pressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.84f)
+                    if (pressed) MaterialTheme.colorScheme.primary.copy(alpha = HudAlpha.opaque)
                     else MaterialTheme.colorScheme.primaryContainer,
                   contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
@@ -442,7 +444,7 @@ internal fun InspectorTapTestSection() {
             ) {
               Text(
                 text = "#$btnNum (${tapCounts[index]})",
-                fontSize = 13.sp,
+                fontSize = HudType.footnote.fontSize,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 modifier = Modifier.innerPressScale(interactionSource),
@@ -479,11 +481,11 @@ internal fun InspectorMiniChip(
   val pressed by interactionSource.collectIsPressedAsState()
   val bg =
     when {
-      !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-      active && pressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
+      !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = HudAlpha.medium)
+      active && pressed -> MaterialTheme.colorScheme.primary.copy(alpha = HudAlpha.opaque)
       active -> MaterialTheme.colorScheme.primary
-      pressed -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.80f)
-      else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+      pressed -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = HudAlpha.opaque)
+      else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = HudAlpha.strong)
     }
   val fg =
     when {
@@ -512,7 +514,7 @@ internal fun InspectorMiniChip(
     Text(
       text = label,
       color = fg,
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       fontWeight = FontWeight.SemiBold,
       maxLines = 1,
       modifier = Modifier.innerPressScale(interactionSource),
