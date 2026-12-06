@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -81,13 +83,13 @@ internal fun OfflineRegionsSection(
   ) {
     Text(
       text = stringResource(R.string.offline_areas_title),
-      fontSize = 16.sp,
+      fontSize = HudType.callout.fontSize,
       fontWeight = FontWeight.Medium,
       color = MaterialTheme.colorScheme.onSurface,
     )
     Text(
       text = stringResource(R.string.offline_areas_sub),
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
@@ -109,10 +111,10 @@ internal fun OfflineRegionsSection(
     OutlinedTextField(
       value = name,
       onValueChange = { name = it },
-      placeholder = { Text(text = stringResource(R.string.offline_name_hint), fontSize = 16.sp) },
+      placeholder = { Text(text = stringResource(R.string.offline_name_hint), fontSize = HudType.callout.fontSize) },
       singleLine = true,
       enabled = active == null,
-      shape = RoundedCornerShape(16.dp),
+      shape = HudShape.sm,
       modifier = Modifier.fillMaxWidth().testTag("offline_name_input"),
     )
 
@@ -124,7 +126,7 @@ internal fun OfflineRegionsSection(
       }
     Text(
       text = infoText,
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       color = if (tooLarge) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.testTag("offline_estimate"),
     )
@@ -137,7 +139,7 @@ internal fun OfflineRegionsSection(
       enabled = center != null && active == null && !tooLarge,
       modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("offline_download_button"),
     ) {
-      Text(text = stringResource(R.string.offline_download_here), fontSize = 15.sp)
+      Text(text = stringResource(R.string.offline_download_here), fontSize = HudType.subheadline.fontSize)
     }
 
     val errorRes =
@@ -149,7 +151,7 @@ internal fun OfflineRegionsSection(
     if (errorRes != null && active == null) {
       Text(
         text = stringResource(errorRes),
-        fontSize = 13.sp,
+        fontSize = HudType.footnote.fontSize,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.testTag("offline_error"),
       )
@@ -162,7 +164,7 @@ internal fun OfflineRegionsSection(
     if (state.regions.isEmpty()) {
       Text(
         text = stringResource(R.string.offline_empty),
-        fontSize = 14.sp,
+        fontSize = HudType.badge.fontSize,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     } else {
@@ -182,7 +184,7 @@ internal fun OfflineRegionsSection(
 
     Text(
       text = stringResource(R.string.offline_attribution),
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
@@ -191,7 +193,7 @@ internal fun OfflineRegionsSection(
   if (deleteId != null) {
     AlertDialog(
       onDismissRequest = { pendingDeleteId = null },
-      text = { Text(text = stringResource(R.string.offline_delete_confirm), fontSize = 16.sp) },
+      text = { Text(text = stringResource(R.string.offline_delete_confirm), fontSize = HudType.callout.fontSize) },
       confirmButton = {
         TextButton(
           onClick = {
@@ -232,13 +234,13 @@ private fun OfflineProgressBlock(progress: OfflineDownloadProgress, onCancel: ()
     )
     Text(
       text = stringResource(R.string.offline_progress_roads, progress.graphDone, progress.graphTotal),
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       color = MaterialTheme.colorScheme.onSurface,
     )
     if (progress.mapTotal > 0L) {
       Text(
         text = stringResource(R.string.offline_progress_map, (mapFraction * 100f).toInt().coerceIn(0, 100)),
-        fontSize = 13.sp,
+        fontSize = HudType.footnote.fontSize,
         color = MaterialTheme.colorScheme.onSurface,
       )
     }
@@ -293,20 +295,20 @@ private fun OfflineRegionRow(
       // Names: >= 16sp, wrap (never ellipsized).
       Text(
         text = displayName,
-        fontSize = 16.sp,
+        fontSize = HudType.callout.fontSize,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
         softWrap = true,
       )
       Text(
         text = stringResource(R.string.offline_region_meta, mbLabel(region.totalBytes), dateText, region.tileCount),
-        fontSize = 13.sp,
+        fontSize = HudType.footnote.fontSize,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (statusText != null) {
         Text(
           text = statusText,
-          fontSize = 13.sp,
+          fontSize = HudType.footnote.fontSize,
           fontWeight = FontWeight.Medium,
           color =
             if (region.status == OfflineRegionStatus.FAILED) MaterialTheme.colorScheme.error

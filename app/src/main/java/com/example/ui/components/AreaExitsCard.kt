@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
@@ -75,7 +78,7 @@ import com.example.ui.AreaSheetDetent
 import com.example.ui.theme.GlassSurface
 import java.util.Locale
 
-val AreaAmber = Color(0xFFFFB300)
+val AreaAmber = HudColors.Dark.warning // amber fill on both day and night maps (text-safe day variant is HudColors.Light.warning)
 
 /** Road name for the user's name order, falling back to ref / [unnamed]. */
 fun areaRoadName(tags: OsmTags, nameOrder: NameOrder, unnamed: String): String {
@@ -168,7 +171,7 @@ fun AreaExitsCard(
     }
   var dragPx by remember { mutableFloatStateOf(0f) }
   GlassSurface(
-    shape = RoundedCornerShape(24.dp),
+    shape = HudShape.md,
     highOpacity = true,
     modifier = modifier.fillMaxWidth().then(if (collapsed) Modifier else Modifier.heightIn(max = maxHeight)).testTag("area_exits_card"),
   ) {
@@ -194,7 +197,7 @@ fun AreaExitsCard(
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = stringResource(R.string.area_title),
-            fontSize = 18.sp,
+            fontSize = HudType.secondaryName.fontSize,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
           )
@@ -208,7 +211,7 @@ fun AreaExitsCard(
           if (summary != null) {
             Text(
               summary,
-              fontSize = 14.sp,
+              fontSize = HudType.badge.fontSize,
               maxLines = 1,
               color = if (collapsed && errorRes != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.testTag("area_summary"),
@@ -236,7 +239,7 @@ fun AreaExitsCard(
       } else if (draw != null) {
         Text(
           stringResource(R.string.area_draw_hint, draw.size),
-          fontSize = 14.sp,
+          fontSize = HudType.badge.fontSize,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
@@ -266,7 +269,7 @@ fun AreaExitsCard(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            placeholder = { Text(stringResource(R.string.area_search_hint), fontSize = 14.sp) },
+            placeholder = { Text(stringResource(R.string.area_search_hint), fontSize = HudType.badge.fontSize) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { search() }),
             modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("area_search_field"),
@@ -276,9 +279,9 @@ fun AreaExitsCard(
           }
         }
         if (showChooser && state.isSearching) {
-          Text(stringResource(R.string.area_loading), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(stringResource(R.string.area_loading), fontSize = HudType.footnote.fontSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (showChooser && state.searchFailed) {
-          Text(stringResource(R.string.area_search_failed), fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+          Text(stringResource(R.string.area_search_failed), fontSize = HudType.footnote.fontSize, color = MaterialTheme.colorScheme.error)
         }
         if (showChooser && state.searchResults.isNotEmpty()) {
           Column(modifier = Modifier.fillMaxWidth().heightIn(max = 144.dp).verticalScroll(rememberScrollState())) {
@@ -292,11 +295,11 @@ fun AreaExitsCard(
                     .padding(vertical = 6.dp)
                     .testTag("area_place_${place.placeId}"),
               ) {
-                Text(place.primaryName, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text(place.primaryName, fontSize = HudType.subheadline.fontSize, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                 // The type keeps a hotel from being mistaken for a district.
                 Text(
                   stringResource(if (place.isArea) R.string.area_result_area else R.string.area_result_point, place.placeType),
-                  fontSize = 13.sp,
+                  fontSize = HudType.footnote.fontSize,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
@@ -312,14 +315,14 @@ fun AreaExitsCard(
             FilterChip(
               selected = r == state.radiusMeters && state.polygon == null,
               onClick = { onRadius(r) },
-              label = { Text(formatRoadDistance(r.toDouble(), unitSystem), fontSize = 14.sp) },
+              label = { Text(formatRoadDistance(r.toDouble(), unitSystem), fontSize = HudType.badge.fontSize) },
               modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_radius_$r"),
             )
           }
           FilterChip(
             selected = false,
             onClick = onDrawStart,
-            label = { Text(stringResource(R.string.area_draw), fontSize = 14.sp) },
+            label = { Text(stringResource(R.string.area_draw), fontSize = HudType.badge.fontSize) },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_start"),
           )
         }
@@ -333,12 +336,12 @@ fun AreaExitsCard(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-            Text(stringResource(R.string.area_loading), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(R.string.area_loading), fontSize = HudType.subheadline.fontSize, color = MaterialTheme.colorScheme.onSurface)
           }
         errorRes != null ->
           Text(
             text = stringResource(errorRes),
-            fontSize = 15.sp,
+            fontSize = HudType.subheadline.fontSize,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(vertical = 8.dp).testTag("area_exits_error"),
           )
@@ -348,7 +351,7 @@ fun AreaExitsCard(
             if (expanded) items(analysis.mainRoads) { road ->
               Text(
                 text = "${areaRoadName(road.tags, nameOrder, unnamed)} · ${stringResource(axisRes(road.axis))}",
-                fontSize = 15.sp,
+                fontSize = HudType.subheadline.fontSize,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(vertical = 3.dp),
               )
@@ -357,7 +360,7 @@ fun AreaExitsCard(
             item {
               Text(
                 stringResource(R.string.area_exits_hint),
-                fontSize = 13.sp,
+                fontSize = HudType.footnote.fontSize,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
@@ -365,7 +368,7 @@ fun AreaExitsCard(
               val dim = state.selectedExitId != null && state.selectedExitId != exit.id
               Text(
                 text = exitLine(exit, nameOrder, unnamed),
-                fontSize = 16.sp,
+                fontSize = HudType.callout.fontSize,
                 fontWeight = if (state.selectedExitId == exit.id) FontWeight.Bold else FontWeight.Normal,
                 color = if (state.selectedExitId == exit.id) AreaAmber else MaterialTheme.colorScheme.onSurface,
                 modifier =
@@ -389,7 +392,7 @@ fun AreaExitsCard(
                     formatRoadDistance(spot.driveMeters, unitSystem),
                     formatRoadDistance(spot.walkMeters, unitSystem),
                   ),
-                fontSize = 16.sp,
+                fontSize = HudType.callout.fontSize,
                 fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier =
@@ -416,11 +419,11 @@ fun AreaExitsCard(
                 formatRoadDistance(spot.walkMeters, unitSystem),
               )
             val shareText = stringResource(R.string.area_share_text, "%LINK%")
-            Text(line, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("area_leave_line"))
+            Text(line, fontSize = HudType.subheadline.fontSize, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("area_leave_line"))
             val facing = Compass8.of(spot.headingDeg)
             Text(
               "${compassArrow(facing)} ${stringResource(R.string.area_park_facing, stringResource(compassNameRes(facing)))}",
-              fontSize = 15.sp,
+              fontSize = HudType.subheadline.fontSize,
               fontWeight = FontWeight.Medium,
               color = MaterialTheme.colorScheme.onSurface,
               modifier = Modifier.testTag("area_park_facing"),
@@ -444,7 +447,7 @@ fun AreaExitsCard(
 private fun SectionTitle(@StringRes res: Int) {
   Text(
     text = stringResource(res),
-    fontSize = 14.sp,
+    fontSize = HudType.badge.fontSize,
     fontWeight = FontWeight.Medium,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
