@@ -1,5 +1,14 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudLimits
+import com.example.ui.ds.hudTouch
+import com.example.ui.ds.HudColors
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
+import com.example.ui.ds.hudLine
+import com.example.ui.ds.hudSp
 import com.example.util.DevMode
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -168,7 +177,7 @@ internal fun LandscapeSidePanelContent(
     ) {
       // (a) Road name block + compact "Whole road" list icon button (~64dp)
       Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = hudTouch(56.dp)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
@@ -430,11 +439,11 @@ internal fun LandscapeSidePanelContent(
           onToggleExpand(!isExpanded)
         },
         interactionSource = chevronInteraction,
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         colors =
           ButtonDefaults.textButtonColors(
             containerColor =
-              if (chevronPressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+              if (chevronPressed) MaterialTheme.colorScheme.onSurface.copy(alpha = HudAlpha.faint)
               else Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
           ),
@@ -472,7 +481,7 @@ internal fun LandscapeEmptyOrErrorRow(
           else -> stringResource(R.string.roads_searching)
         }
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth().testTag("panel_failure_notice"),
@@ -484,7 +493,7 @@ internal fun LandscapeEmptyOrErrorRow(
         ) {
           Text(
             text = failureMsg,
-            fontSize = 13.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -497,11 +506,11 @@ internal fun LandscapeEmptyOrErrorRow(
                 onRetryRoadData()
               },
               contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-              modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 36.dp).testTag("panel_retry_button"),
+              modifier = Modifier.defaultMinSize(minWidth = hudTouch(48.dp), minHeight = hudTouch(36.dp)).testTag("panel_retry_button"),
             ) {
               Text(
                 text = stringResource(R.string.action_retry),
-                fontSize = 13.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
               )
             }
@@ -517,14 +526,14 @@ internal fun LandscapeEmptyOrErrorRow(
     }
     uiState.pipelineDiagnostics.stages.any { it.isEmptyArea } -> {
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth().testTag("panel_empty_area_notice"),
       ) {
         Text(
           text = stringResource(R.string.no_map_data_here),
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -533,7 +542,7 @@ internal fun LandscapeEmptyOrErrorRow(
     }
     uiState.hasConfirmedEmptyAhead -> {
       GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         isLighterInner = true,
         withShadow = false,
         modifier = Modifier.fillMaxWidth().testTag("panel_no_features_notice"),
@@ -544,7 +553,7 @@ internal fun LandscapeEmptyOrErrorRow(
               R.string.no_features_ahead,
               formatRoadDistance(uiState.lookaheadMeters, uiState.effectiveUnitSystem),
             ),
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -567,7 +576,7 @@ internal fun MoreBranchesChip(
   val interactionSource = rememberPressHapticInteractionSource()
   val pressed by interactionSource.collectIsPressedAsState()
   val isDark = LocalGlassConfig.current.isDark
-  val chipMinH = 48.dp
+  val chipMinH = hudTouch(48.dp)
   Button(
     onClick = {
       TouchTelemetry.recordControlHandled("more_branches_chip")
@@ -584,7 +593,7 @@ internal fun MoreBranchesChip(
     contentPadding = PaddingValues(0.dp),
     modifier =
       Modifier
-        .defaultMinSize(minWidth = 48.dp, minHeight = chipMinH)
+        .defaultMinSize(minWidth = hudTouch(48.dp), minHeight = chipMinH)
         .heightIn(max = chipMinH)
         .then(if (attachTestTag) Modifier.testTag("more_branches_chip") else Modifier),
   ) {
@@ -594,7 +603,7 @@ internal fun MoreBranchesChip(
       withShadow = false,
       tintOverlay =
         if (pressed) {
-          if (isDark) Color.White.copy(alpha = 0.16f) else Color(0x180A64D8)
+          HudColors.forDark(isDark).fillSelected
         } else {
           Color.Transparent
         },
@@ -604,7 +613,7 @@ internal fun MoreBranchesChip(
         text = stringResource(R.string.more_branches_format, overflow),
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
+        fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
         modifier = Modifier.padding(horizontal = 10.dp, vertical = if (compact) 1.dp else 6.dp),
       )
     }
@@ -716,7 +725,7 @@ internal fun FeatureSelectorDots(
           else Color.Transparent,
         modifier =
           Modifier
-            .size(48.dp)
+            .size(hudTouch(48.dp))
             .testTag("feature_chip_${feat.index}"),
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -768,8 +777,8 @@ internal fun LandscapeSideCompactBranchRow(
 
   val borderMod =
     when {
-      isFoundHighlight -> Modifier.border(2.dp, RoadColors.PinPurple, RoundedCornerShape(14.dp))
-      isSelectedForSimulation -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+      isFoundHighlight -> Modifier.border(2.dp, RoadColors.PinPurple, HudShape.sm)
+      isSelectedForSimulation -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, HudShape.sm)
       else -> Modifier
     }
 
@@ -777,7 +786,7 @@ internal fun LandscapeSideCompactBranchRow(
 
   val rowContent: @Composable (Modifier, Color) -> Unit = { innerMod, pressedTint ->
     GlassSurface(
-      shape = RoundedCornerShape(14.dp),
+      shape = HudShape.sm,
       isLighterInner = true,
       withShadow = false,
       tintOverlay = pressedTint,
@@ -799,7 +808,7 @@ internal fun LandscapeSideCompactBranchRow(
                 .background(badgeColor)
                 .padding(horizontal = 5.dp, vertical = 1.dp),
           ) {
-            Text(text = branch.badgeId, color = Color.White, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+            Text(text = branch.badgeId, color = Color.White, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY), fontWeight = FontWeight.Bold)
           }
           Icon(
             imageVector = classIcon,
@@ -809,8 +818,8 @@ internal fun LandscapeSideCompactBranchRow(
           )
           Text(
             text = dirLabel,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+            lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -819,8 +828,8 @@ internal fun LandscapeSideCompactBranchRow(
             val compactName = branch.name.primaryText ?: branch.name.ref ?: stringResource(R.string.unnamed_branch)
             Text(
               text = compactName,
-              fontSize = 13.sp,
-              lineHeight = 16.sp,
+              fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), maxLines = HudLimits.maxLinesPerItem, overflow = TextOverflow.Ellipsis,
+              lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface,
             )
@@ -843,8 +852,8 @@ internal fun LandscapeSideCompactBranchRow(
               Text(
                 text = stringResource(R.string.found_match_badge),
                 color = Color.White,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+                lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
               )
@@ -852,8 +861,8 @@ internal fun LandscapeSideCompactBranchRow(
           }
           Text(
             text = formatRoadDistance(branch.distanceMeters, unitSystem),
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
+            fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+            lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -876,7 +885,7 @@ internal fun LandscapeSideCompactBranchRow(
                   .background(badgeColor)
                   .padding(horizontal = 5.dp, vertical = 0.5.dp),
             ) {
-              Text(text = branch.badgeId, color = Color.White, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+              Text(text = branch.badgeId, color = Color.White, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY), fontWeight = FontWeight.Bold)
             }
             Icon(
               imageVector = classIcon,
@@ -886,8 +895,8 @@ internal fun LandscapeSideCompactBranchRow(
             )
             Text(
               text = dirLabel,
-              fontSize = 13.sp,
-              lineHeight = 16.sp,
+              fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+              lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
@@ -896,16 +905,16 @@ internal fun LandscapeSideCompactBranchRow(
               val compactName = branch.name.primaryText ?: branch.name.ref ?: stringResource(R.string.unnamed_branch)
               Text(
                 text = compactName,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), maxLines = HudLimits.maxLinesPerItem, overflow = TextOverflow.Ellipsis,
+                lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
               )
             }
             Text(
               text = formatRoadDistance(branch.distanceMeters, unitSystem),
-              fontSize = 13.sp,
-              lineHeight = 16.sp,
+              fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+              lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
@@ -921,13 +930,13 @@ internal fun LandscapeSideCompactBranchRow(
                 Modifier
                   .clip(CircleShape)
                   .background(statusBg)
-                  .border(1.dp, statusFg.copy(alpha = 0.30f), CircleShape)
+                  .border(1.dp, statusFg.copy(alpha = HudAlpha.medium), CircleShape)
                   .padding(horizontal = 6.dp, vertical = 1.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
               Icon(imageVector = statusIcon, contentDescription = statusWord, tint = statusFg, modifier = Modifier.size(10.dp))
-              Text(text = statusWord, color = statusFg, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              Text(text = statusWord, color = statusFg, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY), fontWeight = FontWeight.Bold, maxLines = 1)
             }
             if (branch.status == BranchStatus.BLOCKED) {
               Text(
@@ -935,8 +944,8 @@ internal fun LandscapeSideCompactBranchRow(
                   if (isRoadWorksBranch) stringResource(R.string.branch_blocked_road_works)
                   else stringResource(R.string.branch_blocked_reason),
                 color = LocalRoadColors.current.blockedText,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+                lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
               )
@@ -953,8 +962,8 @@ internal fun LandscapeSideCompactBranchRow(
                 Text(
                   text = stringResource(R.string.found_match_badge),
                   color = Color.White,
-                  fontSize = 13.sp,
-                  lineHeight = 16.sp,
+                  fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+                  lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
                   fontWeight = FontWeight.SemiBold,
                 )
               }
@@ -971,8 +980,8 @@ internal fun LandscapeSideCompactBranchRow(
                 Text(
                   text = stringResource(R.string.sim_branch_selected),
                   color = MaterialTheme.colorScheme.onPrimaryContainer,
-                  fontSize = 13.sp,
-                  lineHeight = 16.sp,
+                  fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+                  lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
                   fontWeight = FontWeight.SemiBold,
                 )
               }
@@ -988,7 +997,7 @@ internal fun LandscapeSideCompactBranchRow(
     val pressed by interactionSource.collectIsPressedAsState()
     val tint =
       if (pressed) {
-        if (isDark) Color.White.copy(alpha = 0.14f) else Color(0x140A64D8)
+        HudColors.forDark(isDark).fillSelected
       } else Color.Transparent
     val minTouchSize = if (compact) Dp.Unspecified else 48.dp
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides minTouchSize) {
@@ -998,7 +1007,7 @@ internal fun LandscapeSideCompactBranchRow(
           onClickForSimulation()
         },
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(14.dp),
+        shape = HudShape.sm,
         color = Color.Transparent,
         modifier = Modifier.fillMaxWidth().then(tagMod),
       ) {
@@ -1030,7 +1039,7 @@ internal fun SidePanelUpcomingFeaturesSection(
     HorizontalDivider(color = roadColors.divider)
     Text(
       text = stringResource(R.string.upcoming_features_title),
-      fontSize = 14.sp,
+      fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
       fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.padding(top = 2.dp),
@@ -1045,17 +1054,17 @@ internal fun SidePanelUpcomingFeaturesSection(
           onSelect(feat.index)
         },
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(12.dp),
+        shape = HudShape.sm,
         color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = hudTouch(48.dp)),
       ) {
         GlassSurface(
-          shape = RoundedCornerShape(12.dp),
+          shape = HudShape.sm,
           isLighterInner = true,
           withShadow = false,
           tintOverlay =
             if (pressed) {
-              if (isDark) Color.White.copy(alpha = 0.14f) else Color(0x140A64D8)
+              HudColors.forDark(isDark).fillSelected
             } else Color.Transparent,
           modifier = Modifier.fillMaxWidth().innerPressScale(interactionSource),
         ) {
@@ -1077,13 +1086,13 @@ internal fun SidePanelUpcomingFeaturesSection(
                   text = "${feat.index}",
                   color = Color.White,
                   fontWeight = FontWeight.SemiBold,
-                  fontSize = 13.sp,
+                  fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )
               }
               Text(
                 text = featureDisplayTitle(feat),
-                fontSize = 13.sp,
+                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -1091,7 +1100,7 @@ internal fun SidePanelUpcomingFeaturesSection(
             }
             Text(
               text = formatRoadDistance(feat.distanceMeters, unitSystem),
-              fontSize = 13.sp,
+              fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.primary,
             )

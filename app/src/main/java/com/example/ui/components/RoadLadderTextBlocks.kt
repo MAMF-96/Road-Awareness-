@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import com.example.ui.ds.hudColors
+import com.example.ui.ds.HudSign
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
+import com.example.ui.ds.hudLine
+import com.example.ui.ds.hudSp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -142,14 +149,14 @@ internal fun RoundaboutExitsBlock(
     val title = overview.name?.let { inlineBilingualName(it, nameOrder) }
     Text(
       text = if (title != null) stringResource(R.string.roundabout_named, title) else stringResource(R.string.feature_roundabout),
-      fontSize = nameSp.sp,
+      fontSize = hudSp(nameSp.sp, HudRole.PRIMARY),
       fontWeight = FontWeight.Bold,
       color = MaterialTheme.colorScheme.onSurface,
     )
     for (e in overview.exits) {
       Text(
         text = stringResource(R.string.roundabout_exit_line, e.ordinal, inlineBilingualName(e.name, nameOrder)),
-        fontSize = (nameSp - 2f).sp,
+        fontSize = hudSp((nameSp - 2f).sp, HudRole.SECONDARY),
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.alpha(if (e.ordinal <= passedExits) 0.45f else 1f),
       )
@@ -207,8 +214,8 @@ internal fun sidePlated(ordinal: String?, rest: String): androidx.compose.ui.tex
     if (ordinal != null) {
       withStyle(
         androidx.compose.ui.text.SpanStyle(
-          background = Color(0xFFE8EDF3),
-          color = Color(0xFF0B1220),
+          background = HudSign.plateBg,
+          color = HudSign.plateFg,
           fontWeight = FontWeight.SemiBold,
         ),
       ) { append("\u2009$ordinal\u2009") }
@@ -330,15 +337,15 @@ internal fun VerticalBranchNameBlock(
       if (metaPrefix.isNotEmpty()) {
         Text(
           text = metaPrefix,
-          fontSize = 13.sp,
-          lineHeight = 16.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+          lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
           fontWeight = FontWeight.Medium,
           color = secondaryColor,
           style = TextStyle(lineBreak = LineBreak.Simple),
         )
         Text(
           text = "·",
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           color = secondaryColor,
         )
       }
@@ -347,8 +354,8 @@ internal fun VerticalBranchNameBlock(
       } else {
         Text(
           text = statusWord,
-          fontSize = 13.sp,
-          lineHeight = 16.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+          lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
           fontWeight = FontWeight.SemiBold,
           color = statusTint,
         )
@@ -433,20 +440,20 @@ internal fun CenterEventNameBlock(
       if (showTypeLabel) {
         Text(
           text = typeTitle,
-          fontSize = 13.sp,
-          lineHeight = 16.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+          lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
           fontWeight = FontWeight.Medium,
           color = secondaryColor,
         )
-        Text(text = "·", fontSize = 13.sp, color = secondaryColor)
+        Text(text = "·", fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), color = secondaryColor)
       }
       if (isBlockedFeature) {
         BlockedChip(text = statusText)
       } else {
         Text(
           text = statusText,
-          fontSize = 13.sp,
-          lineHeight = 16.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+          lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
           fontWeight = FontWeight.SemiBold,
           color = statusColor,
         )
@@ -469,8 +476,8 @@ private fun ExtraRowContextText(
       Text(
         text = stringResource(R.string.ladder_road_continues_as, contDisplay),
         fontFamily = if (BilingualName.containsArabic(contDisplay)) NotoArabicFontFamily else RobotoFontFamily,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
+        fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+        lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
         fontWeight = FontWeight.SemiBold,
         color = primaryColor,
         style = TextStyle(lineBreak = LineBreak.Simple),
@@ -487,8 +494,8 @@ private fun ExtraRowContextText(
     Text(
       text = combined,
       fontFamily = if (BilingualName.containsArabic(combined)) NotoArabicFontFamily else RobotoFontFamily,
-      fontSize = 13.sp,
-      lineHeight = 16.sp,
+      fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+      lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
       fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.primary,
       style = TextStyle(lineBreak = LineBreak.Simple),
@@ -601,17 +608,17 @@ internal fun ladderTypeIcon(type: FeatureType): ImageVector =
 /** Red "Blocked" chip (audit 12): never tiny coloured text. */
 @Composable
 internal fun BlockedChip(text: String, modifier: Modifier = Modifier) {
-  val c = if (LocalGlassConfig.current.isDark) RoadSemanticColors.Blocked else RoadSemanticColors.BlockedOnLight
+  val c = hudColors().danger
   Text(
     text = text,
-    fontSize = 13.sp,
-    lineHeight = 16.sp,
+    fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+    lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
     fontWeight = FontWeight.Bold,
     color = c,
     softWrap = false,
     modifier =
       modifier
-        .clip(RoundedCornerShape(8.dp))
+        .clip(HudShape.xs)
         .background(c.copy(alpha = 0.16f))
         .padding(horizontal = 8.dp, vertical = 2.dp),
   )

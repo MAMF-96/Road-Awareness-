@@ -29,6 +29,19 @@ object HudShape {
   val pill = RoundedCornerShape(percent = 50)
 }
 
+/** Opaque-ish sign red/white for speed-limit signs (a road sign, not a UI role): white text on it needs >= 4.5:1, which danger (#FF7A76) fails. */
+object HudSign {
+  val red = Color(0xFFD32F2F)
+  /** Street plate: mirrors the map plate in HudLayerSync (map-dark plate colours). */
+  val plateBg = Color(0xFFE8EDF3)
+  val plateFg = Color(0xFF0B1220)
+}
+
+object HudElevation {
+  /** Ambient/spot shadow ink for light-mode thumbs and chips. */
+  val shadow = Color(0x33000000)
+}
+
 /** Six-value alpha set for `.copy(alpha = )`. */
 object HudAlpha {
   const val faint = 0.08f
@@ -78,7 +91,7 @@ data class HudColors(
   val surface: Color,
 ) {
   companion object {
-    /** Day/night: pick by the map's darkness (isMapDark). Theme.useDark switching is phase 2. */
+    /** Day/night: pick by the map's darkness (isMapDark); Theme.useDark follows it via panelsDark. */
     fun forDark(isDark: Boolean): HudColors = if (isDark) Dark else Light
 
     val Dark =

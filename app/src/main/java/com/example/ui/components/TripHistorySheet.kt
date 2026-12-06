@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -126,7 +128,7 @@ private fun TripListContent(
       )
       if (trips.isNotEmpty()) {
         OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("trip_history_clear")) {
-          Text(stringResource(R.string.trip_history_clear), fontSize = 14.sp)
+          Text(stringResource(R.string.trip_history_clear), fontSize = HudType.badge.fontSize)
         }
       }
       IconButton(onClick = onDismiss, modifier = Modifier.testTag("trip_history_close")) {
@@ -138,15 +140,15 @@ private fun TripListContent(
         value = query,
         onValueChange = { query = it },
         singleLine = true,
-        label = { Text(stringResource(R.string.trip_history_search), fontSize = 14.sp) },
-        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp),
+        label = { Text(stringResource(R.string.trip_history_search), fontSize = HudType.badge.fontSize) },
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = HudType.callout.fontSize),
         modifier = Modifier.fillMaxWidth().testTag("trip_history_search"),
       )
     }
     if (shown.isEmpty()) {
       Text(
         text = stringResource(if (trips.isEmpty()) R.string.trip_history_empty else R.string.trip_history_no_match),
-        fontSize = 16.sp,
+        fontSize = HudType.callout.fontSize,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(vertical = 24.dp).testTag("trip_history_empty"),
       )
@@ -165,18 +167,18 @@ private fun TripListContent(
           ) {
             Text(
               text = dateFmt.format(Date(trip.startedAtMs)),
-              fontSize = 13.sp,
+              fontSize = HudType.footnote.fontSize,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
               text = tripFromTo(trip, arFirst, unnamed),
-              fontSize = 16.sp,
+              fontSize = HudType.callout.fontSize,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
               text = "${formatTripDuration(trip.durationMs)} · ${formatRoadDistance(trip.distanceMeters, unitSystem)}",
-              fontSize = 14.sp,
+              fontSize = HudType.badge.fontSize,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
@@ -188,7 +190,7 @@ private fun TripListContent(
   if (confirmClear) {
     AlertDialog(
       onDismissRequest = { confirmClear = false },
-      text = { Text(stringResource(R.string.trip_history_clear_confirm), fontSize = 16.sp) },
+      text = { Text(stringResource(R.string.trip_history_clear_confirm), fontSize = HudType.callout.fontSize) },
       confirmButton = {
         TextButton(
           onClick = {
@@ -221,7 +223,7 @@ fun TripDetailPanel(
   val arFirst = isArabicFirst()
   val unnamed = stringResource(R.string.trip_unnamed_road)
   GlassSurface(
-    shape = RoundedCornerShape(24.dp),
+    shape = HudShape.md,
     highOpacity = true,
     modifier = modifier.fillMaxWidth().heightIn(max = maxHeight).testTag("trip_detail_panel"),
   ) {
@@ -231,7 +233,7 @@ fun TripDetailPanel(
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp).testTag("trip_detail_back")) {
-          Text(stringResource(R.string.trip_back), fontSize = 15.sp)
+          Text(stringResource(R.string.trip_back), fontSize = HudType.subheadline.fontSize)
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onDelete, modifier = Modifier.testTag("trip_detail_delete")) {
@@ -243,7 +245,7 @@ fun TripDetailPanel(
       }
       Text(
         text = tripFromTo(trip, arFirst, unnamed),
-        fontSize = 17.sp,
+        fontSize = HudType.body.fontSize,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
       )
@@ -251,18 +253,18 @@ fun TripDetailPanel(
         text =
           "${dateFmt.format(Date(trip.startedAtMs))} · ${formatTripDuration(trip.durationMs)} · " +
             formatRoadDistance(trip.distanceMeters, unitSystem),
-        fontSize = 14.sp,
+        fontSize = HudType.badge.fontSize,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       HorizontalDivider(color = LocalRoadColors.current.divider)
       Text(
         text = stringResource(R.string.trip_streets_title),
-        fontSize = 14.sp,
+        fontSize = HudType.badge.fontSize,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (trip.segments.isEmpty()) {
-        Text(stringResource(R.string.trip_no_streets), fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.trip_no_streets), fontSize = HudType.callout.fontSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
         LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
           items(trip.segments) { seg ->
@@ -273,18 +275,18 @@ fun TripDetailPanel(
             ) {
               Text(
                 text = "${timeFmt.format(Date(seg.enteredAtMs))}–${timeFmt.format(Date(seg.leftAtMs))}",
-                fontSize = 13.sp,
+                fontSize = HudType.footnote.fontSize,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
               Text(
                 text = segmentName(seg, arFirst) ?: unnamed,
-                fontSize = 16.sp,
+                fontSize = HudType.callout.fontSize,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
               )
               Text(
                 text = formatRoadDistance(seg.distanceMeters, unitSystem),
-                fontSize = 14.sp,
+                fontSize = HudType.badge.fontSize,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }

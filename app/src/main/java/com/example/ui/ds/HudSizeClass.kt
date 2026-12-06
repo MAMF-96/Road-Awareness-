@@ -44,6 +44,9 @@ enum class HudSizeClass(
 
   /** Scaled size, never below this class's minimum for [role]. PHONE returns [baseSp] unchanged unless below its floor. */
   fun scaledSp(baseSp: Float, role: HudRole): Float = max(baseSp * textScale, minSp(role).toFloat())
+
+  /** HUD call-site size: PHONE keeps the legacy [baseSp] exactly (no floor lift); TABLET / CAR_WIDE scale via [scaledSp]. */
+  fun glanceSp(baseSp: Float, role: HudRole): Float = if (this == PHONE) baseSp else scaledSp(baseSp, role)
 }
 
 /** Window size in dp. Thresholds mirror what CompactHud used inline before the design system. */

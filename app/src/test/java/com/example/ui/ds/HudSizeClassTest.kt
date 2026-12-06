@@ -83,4 +83,15 @@ class HudSizeClassTest {
     assertEquals(21.0, contrastRatio(0xFF000000.toInt(), 0xFFFFFFFF.toInt()), 0.01)
     assertEquals(1.0, contrastRatio(0xFF777777.toInt(), 0xFF777777.toInt()), 0.001)
   }
+
+  @Test fun glanceSpPhoneKeepsLegacyBase() {
+    assertEquals(13f, HudSizeClass.PHONE.glanceSp(13f, HudRole.SECONDARY), 0f)
+    assertEquals(20f, HudSizeClass.PHONE.glanceSp(20f, HudRole.PRIMARY), 0f)
+  }
+
+  @Test fun glanceSpGrowsOnTabletAndCar() {
+    assertEquals(16f, HudSizeClass.TABLET.glanceSp(13f, HudRole.SECONDARY), 0f)
+    assertEquals(20f, HudSizeClass.CAR_WIDE.glanceSp(13f, HudRole.SECONDARY), 0f)
+    assertEquals(40f, HudSizeClass.CAR_WIDE.glanceSp(28f, HudRole.DISTANCE), 0f)
+  }
 }

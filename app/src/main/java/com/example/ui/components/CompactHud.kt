@@ -1,5 +1,15 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudSign
+import com.example.ui.ds.LocalHudSizeClass
+import com.example.ui.ds.hudColors
+import com.example.ui.ds.hudLine
+import com.example.ui.ds.hudTouch
+import com.example.ui.ds.HudRole
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
+import com.example.ui.ds.hudSp
 import androidx.compose.foundation.background
 import com.example.ui.ds.LocalHudWindow
 import kotlin.math.roundToInt
@@ -146,10 +156,10 @@ internal fun CompactHudContent(
       HeaderRoadNameSlot(
         uiState = uiState,
         displayRoadCandidate = displayRoadCandidate,
-        maxArabicFontSize = 18.sp,
-        minArabicFontSize = 16.sp,
-        maxEnglishFontSize = 17.sp,
-        minEnglishFontSize = 16.sp,
+        maxArabicFontSize = hudSp(18.sp, HudRole.PRIMARY),
+        minArabicFontSize = hudSp(16.sp, HudRole.PRIMARY),
+        maxEnglishFontSize = hudSp(17.sp, HudRole.PRIMARY),
+        minEnglishFontSize = hudSp(16.sp, HudRole.PRIMARY),
         onOpenInspectorSpots = onOpenInspectorSpots,
         inline = true,
         modifier = Modifier.weight(1f),
@@ -165,7 +175,7 @@ internal fun CompactHudContent(
       if (onModeSelected != null) {
         CompactModeSegmentedControl(
           selectedMode = uiState.travelMode,
-          compactHeight = if (wide) 56.dp else 36.dp,
+          compactHeight = hudTouch(36.dp),
           onSelect = onModeSelected,
         )
       }
@@ -224,14 +234,14 @@ internal fun CompactHudContent(
       ) {
         Text(
           text = stringResource(R.string.count_from_label, label),
-          fontSize = 14.sp,
+          fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
           fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
           modifier = Modifier.weight(1f),
         )
         androidx.compose.material3.IconButton(
           onClick = counting.onClearAnchor,
-          modifier = Modifier.size(40.dp).testTag("hud_count_anchor_clear"),
+          modifier = Modifier.size(hudTouch(40.dp)).testTag("hud_count_anchor_clear"),
         ) {
           Icon(
             imageVector = Icons.Default.Close,
@@ -247,7 +257,7 @@ internal fun CompactHudContent(
         Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
         Text(
           text = stringResource(R.string.hud_loading_ahead),
-          fontSize = 13.sp,
+          fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
           color = MaterialTheme.colorScheme.primary,
           modifier = Modifier.testTag("hud_loading_ahead"),
         )
@@ -293,7 +303,7 @@ internal fun CompactHudContent(
       )
     }
 
-    HudPullHandle(onOpen = onOpenWholeRoad, minHeight = if (wide) 56.dp else 48.dp)
+    HudPullHandle(onOpen = onOpenWholeRoad, minHeight = hudTouch(48.dp))
   }
 }
 
@@ -321,9 +331,9 @@ private fun HudNextCard(
   val cardModifier =
     Modifier
       .fillMaxWidth()
-      .heightIn(min = 48.dp)
-      .clip(RoundedCornerShape(12.dp))
-      .background(Color.White.copy(alpha = 0.08f))
+      .heightIn(min = hudTouch(48.dp))
+      .clip(HudShape.sm)
+      .background(hudColors().onSurface.copy(alpha = HudAlpha.faint))
       .clickable(onClick = onClick)
       .padding(horizontal = 8.dp, vertical = 6.dp)
       .semantics { contentDescription = "$nextLabel $unitText $nameText" }
@@ -331,8 +341,8 @@ private fun HudNextCard(
   val distance: @Composable () -> Unit = {
     Text(
       text = unitText,
-      fontSize = if (big) 28.sp else 24.sp,
-      lineHeight = if (big) 32.sp else 26.sp,
+      fontSize = hudSp(if (big) 28.sp else 24.sp, HudRole.DISTANCE),
+      lineHeight = hudLine(if (big) 28.sp else 24.sp, if (big) 32.sp else 26.sp, HudRole.DISTANCE),
       fontWeight = FontWeight.ExtraBold,
       color = accent,
       maxLines = 1,
@@ -341,7 +351,7 @@ private fun HudNextCard(
     )
   }
   val arrow: @Composable () -> Unit = {
-    Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+    Icon(imageVector = icon, contentDescription = null, tint = hudColors().onSurface, modifier = Modifier.size(26.dp))
   }
   val name: @Composable (Modifier) -> Unit = { mod ->
     ShrinkToFitName(text = nameText, startSp = if (big) 20 else 18, modifier = mod.testTag("hud_next_name"))
@@ -352,15 +362,15 @@ private fun HudNextCard(
     if (blocked) {
       Text(
         text = blockedReasonText(branch),
-        fontSize = 14.sp,
+        fontSize = hudSp(HudType.badge.fontSize, HudRole.SECONDARY),
         fontWeight = FontWeight.Bold,
-        color = Color(0xFFFF7A76),
+        color = hudColors().danger,
         maxLines = 1,
         softWrap = false,
         modifier =
           Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFFFF7A76).copy(alpha = 0.16f))
+            .clip(HudShape.xs)
+            .background(hudColors().danger.copy(alpha = 0.16f))
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .testTag("hud_entry_chip"),
       )
@@ -371,15 +381,15 @@ private fun HudNextCard(
     if (leftCount + rightCount > 0) {
       Text(
         text = stringResource(R.string.hud_lr_counts, leftCount, rightCount),
-        fontSize = 13.sp,
+        fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
         fontWeight = FontWeight.SemiBold,
-        color = Color.White.copy(alpha = 0.85f),
+        color = hudColors().onSurface.copy(alpha = HudAlpha.opaque),
         maxLines = 1,
         softWrap = false,
         modifier =
           Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(alpha = 0.10f))
+            .clip(HudShape.xs)
+            .background(hudColors().onSurface.copy(alpha = HudAlpha.faint))
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .semantics { contentDescription = lrCd }
             .testTag("hud_lr_chip"),
@@ -426,13 +436,16 @@ private fun HudNextCard(
 @Composable
 private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, startSp: Int = 18, modifier: Modifier = Modifier) {
   val measurer = rememberTextMeasurer()
+  val sizeClass = LocalHudSizeClass.current
+  val start = sizeClass.glanceSp(startSp.toFloat(), HudRole.PRIMARY).toInt()
+  val floorSp = sizeClass.glanceSp(16f, HudRole.PRIMARY).toInt()
   val nameLines = text.text.count { it == '\n' } + 1 // stacked names: each line must fit on its own
   BoxWithConstraints(modifier = modifier) {
     val maxWidthPx = constraints.maxWidth
     val size =
-      remember(text, maxWidthPx) {
-        var sp = startSp
-        while (sp > 16) {
+      remember(text, maxWidthPx, start, floorSp) {
+        var sp = start
+        while (sp > floorSp) {
           val r =
             measurer.measure(
               text = text,
@@ -451,7 +464,7 @@ private fun ShrinkToFitName(text: androidx.compose.ui.text.AnnotatedString, star
       fontSize = size.sp,
       lineHeight = (size + 4).sp,
       fontWeight = FontWeight.Bold,
-      color = Color.White,
+      color = hudColors().onSurface,
       maxLines = nameLines * 2,
       softWrap = true,
       overflow = TextOverflow.Clip,
@@ -496,8 +509,8 @@ private fun HudPullHandle(onOpen: () -> Unit, minHeight: Dp = 48.dp) {
       modifier =
         Modifier
           .size(width = 36.dp, height = 4.dp)
-          .clip(RoundedCornerShape(2.dp))
-          .background(Color.White.copy(alpha = 0.45f)),
+          .clip(HudShape.pill)
+          .background(hudColors().onSurfaceTertiary),
     )
   }
 }
@@ -508,7 +521,7 @@ private fun SpeedLimitBadge(limitKmh: Int, speedKmh: Double, imperial: Boolean) 
   val over = speedKmh > limitKmh + SPEED_LIMIT_TOLERANCE_KMH
   val shown = if (imperial) (limitKmh / 1.609344).roundToInt() else limitKmh
   val label = stringResource(if (over) R.string.speed_limit_over_cd else R.string.speed_limit_cd, shown)
-  val red = Color(0xFFD32F2F)
+  val red = HudSign.red
   Box(
     modifier =
       Modifier
@@ -525,7 +538,7 @@ private fun SpeedLimitBadge(limitKmh: Int, speedKmh: Double, imperial: Boolean) 
   ) {
     Text(
       text = shown.toString(),
-      fontSize = 15.sp,
+      fontSize = hudSp(HudType.subheadline.fontSize, HudRole.SECONDARY),
       fontWeight = FontWeight.ExtraBold,
       color = if (over) Color.White else Color.Black,
       maxLines = 1,

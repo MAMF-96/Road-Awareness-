@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudType
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -180,7 +182,7 @@ fun TuneCameraSheet(
   val curLean = settings.chaseCurveLeanPercent.toFloat().coerceIn(0f, 100f)
 
   GlassSurface(
-    shape = RoundedCornerShape(24.dp),
+    shape = HudShape.md,
     highOpacity = true,
     modifier =
       modifier
@@ -202,7 +204,7 @@ fun TuneCameraSheet(
       ) {
         Text(
           text = stringResource(R.string.tune_camera_title),
-          fontSize = 15.sp,
+          fontSize = HudType.subheadline.fontSize,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.onSurface,
           modifier = Modifier.weight(1f),
@@ -218,7 +220,7 @@ fun TuneCameraSheet(
         ) {
           Text(
             text = stringResource(R.string.action_reset),
-            fontSize = 13.sp,
+            fontSize = HudType.footnote.fontSize,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.innerPressScale(resetInteraction),
           )
@@ -309,7 +311,7 @@ internal fun TuneSliderRow(
   ) {
     Text(
       text = label,
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.width(104.dp),
@@ -327,7 +329,7 @@ internal fun TuneSliderRow(
     Text(
       text = valueText,
       fontFamily = FontFamily.Monospace,
-      fontSize = 13.sp,
+      fontSize = HudType.footnote.fontSize,
       fontWeight = FontWeight.Bold,
       color = MaterialTheme.colorScheme.primary,
       modifier = Modifier.width(44.dp),
