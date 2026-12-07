@@ -123,6 +123,7 @@ import com.example.ui.RoadHudUiState
 import com.example.ui.ds.HudAlpha
 import com.example.ui.ds.HudShape
 import com.example.ui.ds.HudType
+import com.example.ui.ds.hudTouch
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LocalRoadColors
@@ -329,7 +330,7 @@ fun GraphInspectorBottomSheet(
             modifier =
               Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(hudTouch(48.dp))
                 .clickable(
                   interactionSource = handleInteraction,
                   indication = null,
@@ -659,7 +660,7 @@ fun GraphInspectorBottomSheet(
             modifier =
               Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(hudTouch(48.dp))
                 .clickable(
                   interactionSource = fullHandleInteraction,
                   indication = null,

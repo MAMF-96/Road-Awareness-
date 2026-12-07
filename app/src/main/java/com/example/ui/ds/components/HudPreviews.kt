@@ -38,7 +38,7 @@ private fun Gallery() {
   var slider by remember { mutableStateOf(0.4f) }
   Column(Modifier.padding(HudSpace.lg), verticalArrangement = Arrangement.spacedBy(HudSpace.md)) {
     LargeTitle("Settings", trailing = { HudIconButton(HudIcons.Settings, "Settings", {}, tinted = true) })
-    HudCard { BilingualName(ar = "شارع الملك فهد", en = "King Fahd Road") }
+    HudCard { HudBilingualName(ar = "شارع الملك فهد", en = "King Fahd Road") }
     Row(horizontalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
       HudChip("Neutral")
       HudChip("Selected", status = HudStatus.SELECTED)

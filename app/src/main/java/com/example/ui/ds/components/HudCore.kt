@@ -169,7 +169,7 @@ enum class BilingualLayout { STACKED, INLINE }
 
 /** Arabic + English name. Blank side is skipped; each side picks its own paragraph direction. */
 @Composable
-fun BilingualName(
+fun HudBilingualName(
   ar: String,
   en: String,
   modifier: Modifier = Modifier,
