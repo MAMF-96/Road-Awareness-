@@ -3,16 +3,24 @@ package com.example.ui.components
 import com.example.ui.ds.HudColors
 import com.example.ui.ds.HudShape
 import com.example.ui.ds.HudType
+import com.example.ui.ds.HudSpace
+import com.example.ui.ds.hudTouch
+import com.example.ui.ds.components.HudSurface
+import com.example.ui.ds.components.hudColors
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -70,7 +78,6 @@ import com.example.domain.RoadAxis
 import com.example.ui.AreaExitsError
 import com.example.ui.AreaExitsUiState
 import com.example.ui.AreaSheetDetent
-import com.example.ui.theme.GlassSurface
 import java.util.Locale
 
 val AreaAmber = HudColors.Dark.warning // amber fill on both day and night maps (text-safe day variant is HudColors.Light.warning)
@@ -165,17 +172,16 @@ fun AreaExitsCard(
       }
     }
   var dragPx by remember { mutableFloatStateOf(0f) }
-  GlassSurface(
-    shape = HudShape.md,
-    highOpacity = true,
+  HudSurface(
+    shape = HudShape.lg,
     modifier = modifier.fillMaxWidth().then(if (collapsed) Modifier else Modifier.heightIn(max = maxHeight)).testTag("area_exits_card"),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (collapsed) 14.dp else 8.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
+      // Same grabber pill as HudSheet; the whole header (pill + title row) drags between detents.
+      Column(
         modifier =
           Modifier
             .fillMaxWidth()
@@ -188,7 +194,10 @@ fun AreaExitsCard(
               },
             )
             .testTag("area_sheet_handle"),
+        horizontalAlignment = Alignment.CenterHorizontally,
       ) {
+        Box(Modifier.padding(bottom = HudSpace.xs).width(hudTouch(48.dp)).height(HudSpace.xs).background(hudColors().onSurfaceTertiary, HudShape.pill))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = stringResource(R.string.area_title),
@@ -215,15 +224,16 @@ fun AreaExitsCard(
         }
         IconButton(
           onClick = { detent = if (collapsed) AreaSheetDetent.HALF else AreaSheetDetent.COLLAPSED },
-          modifier = Modifier.size(48.dp).testTag("area_sheet_toggle"),
+          modifier = Modifier.size(hudTouch(48.dp)).testTag("area_sheet_toggle"),
         ) {
           Icon(
             if (collapsed) HudIcons.ExpandLess else HudIcons.ExpandMore,
             contentDescription = stringResource(if (collapsed) R.string.area_sheet_expand else R.string.area_sheet_collapse),
           )
         }
-        IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("area_exits_close")) {
+        IconButton(onClick = onClose, modifier = Modifier.size(hudTouch(48.dp)).testTag("area_exits_close")) {
           Icon(HudIcons.Close, contentDescription = stringResource(R.string.action_close))
+        }
         }
       }
       val draw = state.drawPoints
@@ -245,17 +255,17 @@ fun AreaExitsCard(
           OutlinedButton(
             onClick = onDrawUndo,
             enabled = draw.isNotEmpty(),
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_undo"),
+            modifier = Modifier.defaultMinSize(minHeight = hudTouch(48.dp)).testTag("area_draw_undo"),
           ) { Text(stringResource(R.string.area_draw_undo)) }
           OutlinedButton(
             onClick = onDrawClear,
             enabled = draw.isNotEmpty(),
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_clear"),
+            modifier = Modifier.defaultMinSize(minHeight = hudTouch(48.dp)).testTag("area_draw_clear"),
           ) { Text(stringResource(R.string.area_draw_clear)) }
           Button(
             onClick = onDrawAnalyze,
             enabled = draw.size >= 3,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_analyze"),
+            modifier = Modifier.defaultMinSize(minHeight = hudTouch(48.dp)).testTag("area_draw_analyze"),
           ) { Text(stringResource(R.string.area_draw_analyze)) }
         }
       } else {
@@ -267,9 +277,9 @@ fun AreaExitsCard(
             placeholder = { Text(stringResource(R.string.area_search_hint), fontSize = HudType.badge.fontSize) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { search() }),
-            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("area_search_field"),
+            modifier = Modifier.weight(1f).defaultMinSize(minHeight = hudTouch(48.dp)).testTag("area_search_field"),
           )
-          IconButton(onClick = { search() }, modifier = Modifier.size(48.dp).testTag("area_search_go")) {
+          IconButton(onClick = { search() }, modifier = Modifier.size(hudTouch(48.dp)).testTag("area_search_go")) {
             Icon(HudIcons.Search, contentDescription = stringResource(R.string.area_search_action))
           }
         }
@@ -285,7 +295,7 @@ fun AreaExitsCard(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minHeight = hudTouch(48.dp))
                     .clickable { onPickPlace(place) }
                     .padding(vertical = 6.dp)
                     .testTag("area_place_${place.placeId}"),
@@ -311,14 +321,14 @@ fun AreaExitsCard(
               selected = r == state.radiusMeters && state.polygon == null,
               onClick = { onRadius(r) },
               label = { Text(formatRoadDistance(r.toDouble(), unitSystem), fontSize = HudType.badge.fontSize) },
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_radius_$r"),
+              modifier = Modifier.defaultMinSize(minHeight = hudTouch(48.dp)).testTag("area_radius_$r"),
             )
           }
           FilterChip(
             selected = false,
             onClick = onDrawStart,
             label = { Text(stringResource(R.string.area_draw), fontSize = HudType.badge.fontSize) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_draw_start"),
+            modifier = Modifier.defaultMinSize(minHeight = hudTouch(48.dp)).testTag("area_draw_start"),
           )
         }
       }
@@ -326,7 +336,7 @@ fun AreaExitsCard(
         collapsed -> Unit
         state.isLoading ->
           Row(
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = hudTouch(48.dp)).padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
@@ -369,7 +379,7 @@ fun AreaExitsCard(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minHeight = hudTouch(48.dp))
                     .alpha(if (dim) 0.45f else 1f)
                     .clickable { onSelectExit(exit.id) }
                     .padding(vertical = 12.dp)
@@ -393,7 +403,7 @@ fun AreaExitsCard(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minHeight = hudTouch(48.dp))
                     .clickable { onSelectSpot(if (sel) null else spot.rank) }
                     .padding(vertical = 12.dp)
                     .testTag("area_spot_${spot.rank}"),
@@ -425,7 +435,7 @@ fun AreaExitsCard(
             )
             Button(
               onClick = { shareSpot(context, spot.point, shareText) },
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_share"),
+              modifier = Modifier.defaultMinSize(minHeight = hudTouch(48.dp)).testTag("area_share"),
             ) {
               Icon(HudIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp))
               Spacer(Modifier.size(8.dp))

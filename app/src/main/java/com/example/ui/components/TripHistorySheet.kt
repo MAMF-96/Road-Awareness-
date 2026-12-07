@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import com.example.ui.ds.HudShape
 import com.example.ui.ds.HudType
+import com.example.ui.ds.hudTouch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -227,14 +229,14 @@ fun TripDetailPanel(
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp).testTag("trip_detail_back")) {
+        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = hudTouch(48.dp)).testTag("trip_detail_back")) {
           Text(stringResource(R.string.trip_back), fontSize = HudType.subheadline.fontSize)
         }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onDelete, modifier = Modifier.testTag("trip_detail_delete")) {
+        IconButton(onClick = onDelete, modifier = Modifier.size(hudTouch(48.dp)).testTag("trip_detail_delete")) {
           Icon(HudIcons.Delete, contentDescription = stringResource(R.string.trip_delete))
         }
-        IconButton(onClick = onClose, modifier = Modifier.testTag("trip_detail_close")) {
+        IconButton(onClick = onClose, modifier = Modifier.size(hudTouch(48.dp)).testTag("trip_detail_close")) {
           Icon(HudIcons.Close, contentDescription = stringResource(R.string.action_close))
         }
       }
