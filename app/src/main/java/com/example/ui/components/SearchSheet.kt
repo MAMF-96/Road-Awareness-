@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,12 +24,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +71,6 @@ import com.example.ui.ds.components.HudButtonStyle
 import com.example.ui.ds.components.HudCard
 import com.example.ui.ds.components.HudChip
 import com.example.ui.ds.components.HudIconButton
-import com.example.ui.ds.components.HudSheet
 import com.example.ui.ds.components.HudStatus
 import com.example.ui.ds.components.HudSurface
 import com.example.ui.ds.components.HudText
@@ -78,7 +78,6 @@ import com.example.ui.ds.components.HudTextRole
 import com.example.ui.ds.components.LargeTitle
 import com.example.ui.ds.components.ListSection
 import com.example.ui.ds.components.Segmented
-import com.example.ui.ds.components.SheetDetent
 import com.example.ui.ds.components.hudColors
 import com.example.ui.ds.components.hudTarget
 import com.example.ui.ds.components.rememberHudHaptics
@@ -212,6 +211,7 @@ private fun PlaceIcon(isStreet: Boolean, description: String, size: Dp) {
 // ---------------------------------------------------------------- search sheet
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun SearchBottomSheet(
   uiState: RoadHudUiState,
   onQueryChange: (String) -> Unit,
@@ -249,14 +249,11 @@ fun SearchBottomSheet(
       )
     }
   } else {
-    // Modal ds sheet. imePadding on the container keeps the sheet above the keyboard (ModalBottomSheet did this in its own window).
-    var detent by rememberSaveable { mutableStateOf(SheetDetent.LARGE) }
-    HudSheet(
-      detent = detent,
-      onDetentChange = { detent = it },
-      modifier = Modifier.imePadding(),
-      modal = true,
-      onDismiss = onDismiss,
+    // Same container as Settings: full-screen modal window, opaque ds surface, handles the keyboard.
+    ModalBottomSheet(
+      onDismissRequest = onDismiss,
+      sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+      containerColor = hudColors().surface,
     ) {
       SearchSheetContent(
         uiState = uiState,
@@ -783,6 +780,7 @@ fun FoundRoadCalloutCard(
  * Saved Pins list bottom sheet (AR/EN name, type, matrix road distance, Route toggle, Remove, Sort, Clear all).
  */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun PinsBottomSheet(
   pins: List<SavedPin>,
   sortOrder: PinSortOrder,
@@ -825,12 +823,10 @@ fun PinsBottomSheet(
       )
     }
   } else {
-    var detent by rememberSaveable { mutableStateOf(SheetDetent.LARGE) }
-    HudSheet(
-      detent = detent,
-      onDetentChange = { detent = it },
-      modal = true,
-      onDismiss = onDismiss,
+    ModalBottomSheet(
+      onDismissRequest = onDismiss,
+      sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+      containerColor = hudColors().surface,
     ) {
       PinsSheetContent(
         pins = pins,
