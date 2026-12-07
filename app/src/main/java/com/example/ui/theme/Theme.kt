@@ -132,7 +132,7 @@ fun RoadAwarenessTheme(
 ) {
   val isMapDark = resolveIsMapDark(themePreference)
   @Suppress("UNUSED_VARIABLE")
-  val ignoredPanelStyle = panelStyle // stored value is forced ALWAYS_DARK and has no UI; panels follow the map (see panelsDark)
+  val ignoredPanelStyle = panelStyle // stored value is forced ALWAYS_DARK and has no UI; panels are always dark (see panelsDark)
   val useDark = panelsDark(isMapDark)
 
   val extended = roadExtendedColors(isDark = useDark, isMapDark = isMapDark)

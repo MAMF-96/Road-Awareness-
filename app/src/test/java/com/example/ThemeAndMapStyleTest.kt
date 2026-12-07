@@ -51,7 +51,7 @@ class ThemeAndMapStyleTest {
   @get:Rule val composeRule = createComposeRule()
 
   @Test
-  fun theme_panelsFollowMap_lightMapGivesLightPanels_darkMapGivesDark() {
+  fun theme_panelsAlwaysDark_evenOnLightMap() {
     var panelStyle by mutableStateOf(PanelStyle.ALWAYS_DARK)
     var mapTheme by mutableStateOf(ThemePreference.LIGHT)
     var observedUiDark = true
@@ -67,14 +67,14 @@ class ThemeAndMapStyleTest {
     }
 
     composeRule.waitForIdle()
-    assertFalse("LIGHT map gives light panels", observedUiDark)
+    assertTrue("LIGHT map still gives dark panels", observedUiDark)
     assertFalse("Map theme LIGHT must resolve isMapDark = false", observedMapDark)
-    assertEquals(RoadColors.LightCardSurface, observedSurfaceColor)
+    assertEquals(RoadColors.DarkCardSurface, observedSurfaceColor)
 
     panelStyle = PanelStyle.FOLLOW_MAP
     composeRule.waitForIdle()
-    assertFalse("Stored panel style does not override the map", observedUiDark)
-    assertEquals(RoadColors.LightCardSurface, observedSurfaceColor)
+    assertTrue("Stored panel style does not change panels", observedUiDark)
+    assertEquals(RoadColors.DarkCardSurface, observedSurfaceColor)
 
     mapTheme = ThemePreference.DARK
     composeRule.waitForIdle()
@@ -167,7 +167,7 @@ class ThemeAndMapStyleTest {
     }
 
     composeRule.waitForIdle()
-    assertFalse(sheetUiDark)
+    assertTrue(sheetUiDark)
     composeRule.onNodeWithText("Map style").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("theme_auto_chip").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("theme_light_chip").performScrollTo().assertIsDisplayed()
@@ -249,7 +249,7 @@ class ThemeAndMapStyleTest {
     }
 
     composeRule.waitForIdle()
-    assertFalse(observedUiDark)
+    assertTrue(observedUiDark)
     assertFalse(observedMapDark)
     composeRule.onNodeWithTag("status_bar_scrim").assertIsDisplayed()
     composeRule.onNodeWithTag("nav_bar_scrim").assertIsDisplayed()
