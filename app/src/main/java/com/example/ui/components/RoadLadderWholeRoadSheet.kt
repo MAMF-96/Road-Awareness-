@@ -63,6 +63,8 @@ import com.example.ui.ds.HudSpace
 import com.example.ui.ds.components.HudMaterialKind
 import com.example.ui.ds.components.HudSheet
 import com.example.ui.ds.components.SheetDetent
+import com.example.ui.ds.components.sheetOnSide
+import com.example.ui.ds.LocalHudWindow
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -139,14 +141,13 @@ fun WholeRoadSheet(
   onToggleCountSlowLane: (Boolean) -> Unit = {},
   /** Passed streets to show dimmed (empty when the setting is off). */
   passedStreets: List<RoadLadderRow> = emptyList(),
-  /** Landscape: side sheet of this width on the HUD panel side (map stays visible); null = top sheet. */
-  landscapeSheetWidthDp: Dp? = null,
-  landscapeOnLeft: Boolean = true,
-  /** Speed lockout: portrait sheet is capped to the glance detent while driving. */
+  /** Speed lockout: the sheet is capped to the glance detent while driving. */
   lockedWhileDriving: Boolean = false,
+  dockLeft: Boolean? = null,
 ) {
   BackHandler(onBack = onDismiss)
-  val sideWidth = landscapeSheetWidthDp.takeIf { isLandscape }
+  // Side-docked (tablet / car landscape) gets the compact layout; HudSheet picks the same placement.
+  val sideDocked = sheetOnSide(LocalHudWindow.current)
 
   val isDark = LocalGlassConfig.current.isDark
   val rowsAsc =
@@ -235,7 +236,7 @@ fun WholeRoadSheet(
         Text(
           text = stringResource(R.string.whole_road_title),
           color = primaryTextColor,
-          fontSize = if (sideWidth != null) 20.sp else 22.sp,
+          fontSize = if (sideDocked) 20.sp else 22.sp,
           fontWeight = FontWeight.Bold,
         )
         Text(
@@ -249,7 +250,7 @@ fun WholeRoadSheet(
               .testTag("whole_road_counts"),
         )
       }
-      if (sideWidth != null) { minorChip(40.dp); slowChip(40.dp) }
+      if (sideDocked) { minorChip(40.dp); slowChip(40.dp) }
       IconButton(
         onClick = {
           TouchTelemetry.recordControlHandled("whole_road_close_button")
@@ -257,7 +258,7 @@ fun WholeRoadSheet(
         },
         modifier =
           Modifier
-            .defaultMinSize(minWidth = if (sideWidth != null) 44.dp else 56.dp, minHeight = if (sideWidth != null) 44.dp else 56.dp)
+            .defaultMinSize(minWidth = if (sideDocked) 44.dp else 56.dp, minHeight = if (sideDocked) 44.dp else 56.dp)
             .testTag("whole_road_close_button"),
       ) {
         Icon(
@@ -269,7 +270,7 @@ fun WholeRoadSheet(
       }
     }
 
-    if (sideWidth == null) {
+    if (!sideDocked) {
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -299,7 +300,7 @@ fun WholeRoadSheet(
     } else {
       LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("whole_road_list"),
-        verticalArrangement = Arrangement.spacedBy(if (sideWidth != null) 2.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (sideDocked) 2.dp else 8.dp),
       ) {
         itemsIndexed(rowsAsc, key = { _, row -> "wr_${row.id}" }) { index, row ->
           if (row.passedMetersAgo != null) {
@@ -325,7 +326,7 @@ fun WholeRoadSheet(
             }
             Unit
           }
-          if (sideWidth != null) {
+          if (sideDocked) {
             CompactLadderRowItem(
               row = row,
               isNearest = row.id == nearestRowId,
@@ -351,8 +352,8 @@ fun WholeRoadSheet(
       }
     }
   }
-  if (!isLandscape) {
-    // Portrait: docked ds sheet at the bottom (HUD stays visible); auto-collapse and BackHandler above still apply.
+  run {
+    // Docked ds sheet (bottom, or side on tablet/car landscape; HUD stays visible); auto-collapse and BackHandler above still apply.
     var detent by rememberSaveable { mutableStateOf(SheetDetent.MEDIUM) }
     HudSheet(
       detent = detent,
@@ -363,6 +364,7 @@ fun WholeRoadSheet(
       modifier = modifier,
       onDismiss = onDismiss,
       lockedWhileDriving = lockedWhileDriving,
+      dockLeft = dockLeft,
       material = HudMaterialKind.SOLID,
       sheetModifier = Modifier.testTag("whole_road_sheet"),
     ) {
@@ -383,49 +385,5 @@ fun WholeRoadSheet(
         content = body,
       )
     }
-  } else {
-  BoxWithConstraints(
-    modifier =
-      modifier
-        .fillMaxSize()
-        .background(if (sideWidth != null) Color.Transparent else Color.Black.copy(alpha = 0.40f))
-        .clickable(onClick = onDismiss),
-    contentAlignment =
-      when {
-        sideWidth == null -> Alignment.TopCenter
-        landscapeOnLeft -> AbsoluteAlignment.TopLeft
-        else -> AbsoluteAlignment.TopRight
-      },
-  ) {
-    val sheetMaxH = maxHeight * 0.60f
-    Surface(
-      shape = if (sideWidth != null) RoundedCornerShape(16.dp) else RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
-      color = surfaceColor,
-      tonalElevation = 8.dp,
-      modifier =
-        Modifier
-          .windowInsetsPadding(WindowInsets.safeDrawing)
-          .then(
-            if (sideWidth != null) Modifier.padding(8.dp).width(sideWidth).fillMaxHeight()
-            else Modifier.padding(horizontal = 8.dp).widthIn(max = 840.dp).fillMaxWidth().heightIn(max = sheetMaxH),
-          )
-          .pointerInput(Unit) {
-            awaitPointerEventScope {
-              while (true) {
-                awaitPointerEvent(PointerEventPass.Initial)
-                lastInteractionMs = System.currentTimeMillis()
-              }
-            }
-          }
-          .clickable(enabled = false, onClick = {})
-          .testTag("whole_road_sheet"),
-    ) {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        content = body,
-      )
-    }
-  }
   }
 }

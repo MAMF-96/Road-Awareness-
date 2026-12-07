@@ -139,6 +139,8 @@ import com.example.ui.components.rememberPressHapticInteractionSource
 import com.example.ui.ds.HudWindow
 import com.example.ui.ds.ProvideHudWindow
 import com.example.ui.ds.components.HudAlert
+import com.example.ui.ds.components.sheetOnSide
+import com.example.ui.ds.components.sidePanelWidthDp
 import com.example.ui.theme.GlassRenderConfig
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalGlassConfig
@@ -787,6 +789,8 @@ fun RoadAwarenessScreenContent(
       val totalWidth = maxWidth
       val winWidthDp = maxWidth.value.roundToInt()
       val winHeightDp = maxHeight.value.roundToInt()
+      // LocalHudWindow is not readable here (provided by this very lambda), so build the same window for sheet geometry.
+      val hudWin = HudWindow(widthDp = winWidthDp, heightDp = maxHeight.value.toInt())
       val totalHeightPx = with(density) { maxHeight.toPx() }
       val isLandscape = maxWidth > maxHeight
       val shortestSide = minOf(maxWidth, maxHeight)
@@ -851,11 +855,7 @@ fun RoadAwarenessScreenContent(
       // 0.28 left ~215 dp on a phone: the NEXT street name broke mid-word ("Unname / d street").
       val panelWidthFraction = if (uiState.settings.streetDisplayMode.showsLadderPanel) 0.38f else 0.34f
       val landscapePanelWidthDp = (totalWidth * panelWidthFraction).coerceIn(260.dp, if (totalWidth >= 960.dp) 600.dp else 520.dp)
-      // Landscape Whole road = side sheet on the panel side: >= 360 dp, <= 45% of the width (360 wins on phones).
-      val wholeRoadSheetWidthDp = maxOf(landscapePanelWidthDp, 360.dp).coerceAtMost(maxOf(totalWidth * 0.45f, 360.dp))
-      val wholeRoadSideOpen = isLandscape && uiState.isWholeRoadOpen
-      // Camera keeps the car in the map area left free by the sheet (it covers the HUD panel).
-      val landscapePanelWidthPx = with(density) { (if (wholeRoadSideOpen) maxOf(landscapePanelWidthDp, wholeRoadSheetWidthDp) else landscapePanelWidthDp).toPx() }
+      val landscapePanelWidthPx = with(density) { landscapePanelWidthDp.toPx() }
       val panelLeftPosDp = safeLeftDp + 8.dp
       val panelRightPosDp = (totalWidth - safeRightDp - 8.dp - landscapePanelWidthDp).coerceAtLeast(safeLeftDp)
       val animatedPanelXDp = panelLeftPosDp + (panelRightPosDp - panelLeftPosDp) * swapProgress
@@ -894,8 +894,14 @@ fun RoadAwarenessScreenContent(
           }
         val panelReservedLeftPx = (safeLeftSidePx + gap8Px + landscapePanelWidthPx + gap8Px) * (1f - swapProgress)
         val panelReservedRightPx = (safeRightSidePx + gap8Px + landscapePanelWidthPx + gap8Px) * swapProgress
-        cameraLeftPadPx = maxOf(safeLeftSidePx, panelReservedLeftPx)
-        cameraRightPadPx = maxOf(safeRightSidePx, panelReservedRightPx)
+        // A side-docked Tune/WholeRoad sheet sits opposite the HUD panel: keep the car out from under it.
+        val sheetSideOpen = (uiState.isTuneCameraOpen || uiState.isWholeRoadOpen) && sheetOnSide(hudWin)
+        val sheetReservedPx =
+          if (sheetSideOpen) with(density) { sidePanelWidthDp(hudWin).dp.toPx() } + gap8Px * 2 else 0f
+        val sheetReservedLeftPx = if (!panelOnLeft) safeLeftSidePx + sheetReservedPx else 0f
+        val sheetReservedRightPx = if (panelOnLeft) safeRightSidePx + sheetReservedPx else 0f
+        cameraLeftPadPx = maxOf(safeLeftSidePx, panelReservedLeftPx, sheetReservedLeftPx)
+        cameraRightPadPx = maxOf(safeRightSidePx, panelReservedRightPx, sheetReservedRightPx)
       } else {
         val cardAndStripBottom = maxOf(cardBottomPx, stripBottomPx)
         val topBasePx =
@@ -1257,23 +1263,6 @@ fun RoadAwarenessScreenContent(
                         .padding(start = 8.dp, end = 8.dp, bottom = safeBottomDp + 8.dp),
                   )
 
-                  if (uiState.isTuneCameraOpen) {
-                    val pillClearDp = with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
-                    val tuneBotDp = maxOf(pillClearDp + 8.dp, safeBottomDp + 72.dp)
-                    TuneCameraSheet(
-                      uiState = uiState,
-                      maxScreenHeight = totalHeight,
-                      onUpdateTuning = onUpdateChaseCameraTuning,
-                      onReset = onResetChaseCameraTuning,
-                      onClose = onCloseTuneCamera,
-                      modifier =
-                        Modifier
-                          .align(Alignment.BottomCenter)
-                          .padding(start = 8.dp, end = 8.dp, bottom = tuneBotDp)
-                          .widthIn(max = 560.dp),
-                    )
-                  }
-
                   ScreenToastHost(
                     hostState = snackbarHostState,
                     modifier =
@@ -1559,25 +1548,22 @@ fun RoadAwarenessScreenContent(
         )
       }
 
-      if (!isLandscape) {
-        if (uiState.isTuneCameraOpen) {
-          val pillHeightFromBottomDp = with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
-          val tuneBottomClearanceDp = maxOf(pillHeightFromBottomDp + 8.dp, safePadding.calculateBottomPadding() + 72.dp)
-          TuneCameraSheet(
-            uiState = uiState,
-            maxScreenHeight = totalHeight,
-            onUpdateTuning = onUpdateChaseCameraTuning,
-            onReset = onResetChaseCameraTuning,
-            onClose = onCloseTuneCamera,
-            modifier =
-              Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(start = 8.dp, end = 8.dp, bottom = tuneBottomClearanceDp)
-                .widthIn(max = 600.dp),
-          )
-        }
+      if (uiState.isTuneCameraOpen) {
+        val sideDocked = sheetOnSide(hudWin)
+        val pillHeightFromBottomDp = with(density) { (totalHeightPx - pillTopPx).coerceAtLeast(0f).toDp() }
+        val tuneBottomClearanceDp = maxOf(pillHeightFromBottomDp + 8.dp, safePadding.calculateBottomPadding() + 72.dp)
+        TuneCameraSheet(
+          uiState = uiState,
+          onUpdateTuning = onUpdateChaseCameraTuning,
+          onReset = onResetChaseCameraTuning,
+          onClose = onCloseTuneCamera,
+          dockLeft = if (isLandscape) !panelOnLeft else null,
+          // Bottom placement keeps the sheet above the pill; the side dock fills the full height.
+          modifier = if (sideDocked) Modifier else Modifier.padding(bottom = tuneBottomClearanceDp),
+        )
+      }
 
+      if (!isLandscape) {
         ScreenSearchAndPinsSheets(
           uiState = uiState,
           isLandscape = false,
@@ -1690,9 +1676,8 @@ fun RoadAwarenessScreenContent(
           onToggleCountSlowLane = onToggleCountSlowLane,
           passedStreets = if (uiState.settings.showPassedStreets) uiState.passedStreets else emptyList(),
           onDismiss = { onOpenWholeRoad(false) },
-          landscapeSheetWidthDp = wholeRoadSheetWidthDp,
-          landscapeOnLeft = panelOnLeft,
           lockedWhileDriving = uiState.showSearchSpeedCaution,
+          dockLeft = if (isLandscape) !panelOnLeft else null,
         )
       }
 

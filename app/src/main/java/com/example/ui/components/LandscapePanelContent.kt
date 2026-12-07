@@ -786,25 +786,7 @@ internal fun LandscapeSideCompactBranchRow(
             tint = statusFg,
             modifier = Modifier.size(12.dp),
           )
-          if (isFoundHighlight) {
-            Box(
-              modifier =
-                Modifier
-                  .clip(CircleShape)
-                  .background(RoadColors.PinPurple)
-                  .padding(horizontal = 5.dp, vertical = 1.dp)
-                  .then(if (attachTestTag) Modifier.testTag("found_match_badge") else Modifier),
-            ) {
-              Text(
-                text = stringResource(R.string.found_match_badge),
-                color = Color.White,
-                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
-                lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-              )
-            }
-          }
+          if (isFoundHighlight) BranchFoundMatchBadge(landscape = true, attachTestTag = attachTestTag, verticalPadding = 1.dp, maxLines = 1)
           Text(
             text = formatRoadDistance(branch.distanceMeters, unitSystem),
             fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
@@ -871,19 +853,7 @@ internal fun LandscapeSideCompactBranchRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
           ) {
-            Row(
-              modifier =
-                Modifier
-                  .clip(CircleShape)
-                  .background(statusBg)
-                  .border(1.dp, statusFg.copy(alpha = HudAlpha.medium), CircleShape)
-                  .padding(horizontal = 6.dp, vertical = 1.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-              Icon(imageVector = statusIcon, contentDescription = statusWord, tint = statusFg, modifier = Modifier.size(10.dp))
-              Text(text = statusWord, color = statusFg, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY), fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            BranchStatusPill(branch.status, landscape = true)
             if (branch.status == BranchStatus.BLOCKED) {
               Text(
                 text =
@@ -896,42 +866,8 @@ internal fun LandscapeSideCompactBranchRow(
                 maxLines = 1,
               )
             }
-            if (isFoundHighlight) {
-              Box(
-                modifier =
-                  Modifier
-                    .clip(CircleShape)
-                    .background(RoadColors.PinPurple)
-                    .padding(horizontal = 5.dp, vertical = 0.5.dp)
-                    .then(if (attachTestTag) Modifier.testTag("found_match_badge") else Modifier),
-              ) {
-                Text(
-                  text = stringResource(R.string.found_match_badge),
-                  color = Color.White,
-                  fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
-                  lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
-            }
-            if (isSelectedForSimulation) {
-              Box(
-                modifier =
-                  Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 5.dp, vertical = 0.5.dp)
-                    .testTag("sim_branch_badge_${branch.badgeId}"),
-              ) {
-                Text(
-                  text = stringResource(R.string.sim_branch_selected),
-                  color = MaterialTheme.colorScheme.onPrimaryContainer,
-                  fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
-                  lineHeight = hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY),
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
-            }
+            if (isFoundHighlight) BranchFoundMatchBadge(landscape = true, attachTestTag = attachTestTag)
+            if (isSelectedForSimulation) BranchSimSelectedBadge(branch.badgeId, landscape = true)
           }
         }
       }

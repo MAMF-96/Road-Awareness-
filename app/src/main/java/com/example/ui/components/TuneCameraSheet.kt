@@ -139,7 +139,6 @@ import kotlinx.coroutines.delay
 @Composable
 fun TuneCameraSheet(
   uiState: RoadHudUiState,
-  maxScreenHeight: Dp,
   onUpdateTuning: (
     zoomTrim: Double?,
     tiltOverrideDeg: Double?,
@@ -149,10 +148,10 @@ fun TuneCameraSheet(
   onReset: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
+  dockLeft: Boolean? = null,
 ) {
   val roadColors = LocalRoadColors.current
   val settings = uiState.settings
-  val maxSheetHeight = (maxScreenHeight * 0.45f).coerceAtLeast(180.dp)
   val defaultTilt =
     when (settings.chaseCameraDistance) {
       ChaseCameraDistance.VERY_CLOSE -> 68.0
@@ -173,8 +172,6 @@ fun TuneCameraSheet(
   val curZoomTrim = settings.chaseZoomTrim.toFloat().coerceIn(-3.0f, 3.0f)
   val curLean = settings.chaseCurveLeanPercent.toFloat().coerceIn(0f, 100f)
 
-  val window = LocalHudWindow.current
-  val landscape = window.widthDp > window.heightDp
   val locked = uiState.showSearchSpeedCaution
   val body: @Composable ColumnScope.() -> Unit = {
     Row(
@@ -272,26 +269,15 @@ fun TuneCameraSheet(
       )
     }
   }
-  if (landscape) {
-    // Landscape keeps the anchored card over the free map area (see RoadAwarenessScreen landscape mount).
-    GlassSurface(
-      shape = HudShape.md,
-      highOpacity = true,
-      modifier = modifier.fillMaxWidth().heightIn(max = maxSheetHeight).testTag("tune_camera_sheet"),
-    ) {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        content = body,
-      )
-    }
-  } else {
+  run {
+    // One docked HudSheet for both orientations: HudSheet docks to the side on tablet/car landscape.
     var detent by rememberSaveable { mutableStateOf(SheetDetent.MEDIUM) }
     HudSheet(
       detent = detent,
       onDetentChange = { detent = it },
       modifier = modifier,
       lockedWhileDriving = locked,
+      dockLeft = dockLeft,
       sheetModifier = Modifier.testTag("tune_camera_sheet"),
       content = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), content = body)

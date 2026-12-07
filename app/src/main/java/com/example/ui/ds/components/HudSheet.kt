@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -57,6 +58,8 @@ fun HudSheet(
   material: HudMaterialKind = HudMaterialKind.AUTO,
   /** Applied to the sheet surface itself (testTag, onGloballyPositioned); [modifier] sits on the full-size container. */
   sheetModifier: Modifier = Modifier,
+  /** Side placement only: true docks to the left edge, false to the right, null (default) to the layout end edge. */
+  dockLeft: Boolean? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val window = LocalHudWindow.current
@@ -76,7 +79,7 @@ fun HudSheet(
     CompositionLocalProvider(LocalHudInputsLocked provides lockedWhileDriving) {
       if (side) {
         HudSurface(
-          Modifier.align(Alignment.CenterEnd).width(sidePanelWidthDp(window).dp).fillMaxHeight().padding(HudSpace.sm).then(sheetModifier),
+          Modifier.align(when (dockLeft) { true -> AbsoluteAlignment.CenterLeft; false -> AbsoluteAlignment.CenterRight; null -> Alignment.CenterEnd }).width(sidePanelWidthDp(window).dp).fillMaxHeight().padding(HudSpace.sm).then(sheetModifier),
           HudShape.lg,
           material,
         ) {
