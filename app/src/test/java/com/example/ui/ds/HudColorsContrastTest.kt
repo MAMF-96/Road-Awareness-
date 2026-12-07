@@ -53,4 +53,12 @@ class HudColorsContrastTest {
     val r = contrastRatio(fg, bg)
     assertTrue("contrast $r < 4.5", r >= 4.5)
   }
+
+  /** Fixed-colour pairs outside the HUD palette: street plate, speed sign, white-on-primary chips. */
+  @Test fun fixedPairsReadable() {
+    pair2(HudSign.plateFg.toArgb(), HudSign.plateBg.toArgb())
+    pair2(0xFFFFFFFF.toInt(), HudSign.red.toArgb())
+    pair2(0xFFFFFFFF.toInt(), RoadColors.PinPurple.toArgb())
+    pair2(0xFFFFFFFF.toInt(), 0xFF1E293B.toInt())
+  }
 }

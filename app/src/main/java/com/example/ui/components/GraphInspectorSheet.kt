@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -409,7 +410,7 @@ fun GraphInspectorBottomSheet(
               fontSize = HudType.footnote.fontSize,
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.width(36.dp).testTag("inspector_heading_value"),
+              modifier = Modifier.widthIn(min = 36.dp).testTag("inspector_heading_value"),
             )
             InspectorMiniChip(
               label = stringResource(R.string.inspector_snap_road),

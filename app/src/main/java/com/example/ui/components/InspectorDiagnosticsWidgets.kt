@@ -273,7 +273,7 @@ internal fun InspectorReportFullScreenDialog(
             OutlinedButton(
               onClick = onCopy,
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-              modifier = Modifier.height(48.dp).testTag("report_copy_button"),
+              modifier = Modifier.heightIn(min = 48.dp).testTag("report_copy_button"),
             ) {
               Icon(HudIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
               Text(
@@ -426,7 +426,7 @@ internal fun InspectorTapTestSection() {
                   contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
               contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-              modifier = Modifier.weight(1f).height(52.dp).testTag(btnTag),
+              modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag(btnTag),
             ) {
               Text(
                 text = "#$btnNum (${tapCounts[index]})",
