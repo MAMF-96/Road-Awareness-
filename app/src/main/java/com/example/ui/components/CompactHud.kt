@@ -236,7 +236,7 @@ internal fun CompactHudContent(
         )
         androidx.compose.material3.IconButton(
           onClick = counting.onClearAnchor,
-          modifier = Modifier.size(hudTouch(40.dp)).testTag("hud_count_anchor_clear"),
+          modifier = Modifier.size(hudTouch(48.dp)).testTag("hud_count_anchor_clear"),
         ) {
           Icon(
             imageVector = HudIcons.Close,
@@ -329,7 +329,7 @@ private fun HudNextCard(
       .heightIn(min = hudTouch(48.dp))
       .clip(HudShape.sm)
       .background(if (HudMaterial.solidForCar(LocalHudSizeClass.current)) hudColors().surface else hudColors().onSurface.copy(alpha = HudAlpha.faint))
-      .clickable(onClick = onClick)
+      .clickable(role = Role.Button, onClick = onClick)
       .padding(horizontal = 8.dp, vertical = 6.dp)
       .semantics { contentDescription = "$nextLabel $unitText $nameText" }
       .testTag("hud_next_card")

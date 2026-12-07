@@ -554,6 +554,8 @@ internal fun PortraitAndTabletCardContent(
           .clickable(
             interactionSource = handleInteraction,
             indication = null,
+            role = androidx.compose.ui.semantics.Role.Button,
+            onClickLabel = stringResource(if (isExpanded) R.string.panel_collapse else R.string.panel_expand),
           ) {
             TouchTelemetry.recordControlHandled("panel_drag_handle")
             onToggleExpand(!isExpanded)
