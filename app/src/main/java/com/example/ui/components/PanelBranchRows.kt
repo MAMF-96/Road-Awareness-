@@ -8,6 +8,8 @@ import com.example.ui.ds.HudRole
 import com.example.ui.ds.HudShape
 import com.example.ui.ds.HudType
 import com.example.ui.ds.hudSp
+import com.example.ui.ds.hudLine
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -425,7 +427,6 @@ internal fun PortraitBranchRow(
     branch.thenDirection?.let { stringResource(R.string.dir_then_format, baseDirLabel, relativeDirText(it)) }
       ?: baseDirLabel
   val classIcon = branchRoadClassIcon(branch.osmTags.highway)
-  val (statusWord, statusIcon, statusFg, statusBg) = branchStatusVisuals(branch.status)
   val isLink = branch.osmTags.highway?.lowercase()?.endsWith("_link") == true
   val isRoadWorksBranch =
     parentType == FeatureType.ROAD_WORKS ||
@@ -577,19 +578,7 @@ internal fun PortraitBranchRow(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Row(
-            modifier =
-              Modifier
-                .clip(CircleShape)
-                .background(statusBg)
-                .border(1.dp, statusFg.copy(alpha = HudAlpha.medium), CircleShape)
-                .padding(horizontal = 7.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-          ) {
-            Icon(imageVector = statusIcon, contentDescription = statusWord, tint = statusFg, modifier = Modifier.size(11.dp))
-            Text(text = statusWord, color = statusFg, fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY), fontWeight = FontWeight.Bold)
-          }
+          BranchStatusPill(branch.status, landscape = false)
           if (branch.status == BranchStatus.BLOCKED) {
             Text(
               text =
@@ -600,40 +589,8 @@ internal fun PortraitBranchRow(
               fontWeight = FontWeight.Medium,
             )
           }
-          if (isFoundHighlight) {
-            Box(
-              modifier =
-                Modifier
-                  .clip(CircleShape)
-                  .background(RoadColors.PinPurple)
-                  .padding(horizontal = 6.dp, vertical = 2.dp)
-                  .testTag("found_match_badge"),
-            ) {
-              Text(
-                text = stringResource(R.string.found_match_badge),
-                color = Color.White,
-                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
-                fontWeight = FontWeight.SemiBold,
-              )
-            }
-          }
-          if (isSelectedForSimulation) {
-            Box(
-              modifier =
-                Modifier
-                  .clip(CircleShape)
-                  .background(MaterialTheme.colorScheme.primaryContainer)
-                  .padding(horizontal = 6.dp, vertical = 2.dp)
-                  .testTag("sim_branch_badge_${branch.badgeId}"),
-            ) {
-              Text(
-                text = stringResource(R.string.sim_branch_selected),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
-                fontWeight = FontWeight.SemiBold,
-              )
-            }
-          }
+          if (isFoundHighlight) BranchFoundMatchBadge(landscape = false)
+          if (isSelectedForSimulation) BranchSimSelectedBadge(branch.badgeId, landscape = false)
         }
       }
     }
@@ -792,5 +749,73 @@ internal fun LaneStrip(lanes: List<Lane>, dir: RelativeDirection) {
         }
       }
     }
+  }
+}
+
+/** "Found match" pill shared by portrait and landscape branch rows; [landscape] tightens padding and pins line height. */
+@Composable
+internal fun BranchFoundMatchBadge(landscape: Boolean, attachTestTag: Boolean = true, verticalPadding: Dp = if (landscape) 0.5.dp else 2.dp) {
+  Box(
+    modifier =
+      Modifier
+        .clip(CircleShape)
+        .background(RoadColors.PinPurple)
+        .padding(horizontal = if (landscape) 5.dp else 6.dp, vertical = verticalPadding)
+        .then(if (attachTestTag) Modifier.testTag("found_match_badge") else Modifier),
+  ) {
+    Text(
+      text = stringResource(R.string.found_match_badge),
+      color = Color.White,
+      fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+      lineHeight = if (landscape) hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY) else TextUnit.Unspecified,
+      fontWeight = FontWeight.SemiBold,
+    )
+  }
+}
+
+/** "Selected for simulation" pill shared by portrait and landscape branch rows. */
+@Composable
+internal fun BranchSimSelectedBadge(badgeId: String, landscape: Boolean) {
+  Box(
+    modifier =
+      Modifier
+        .clip(CircleShape)
+        .background(MaterialTheme.colorScheme.primaryContainer)
+        .padding(horizontal = if (landscape) 5.dp else 6.dp, vertical = if (landscape) 0.5.dp else 2.dp)
+        .testTag("sim_branch_badge_$badgeId"),
+  ) {
+    Text(
+      text = stringResource(R.string.sim_branch_selected),
+      color = MaterialTheme.colorScheme.onPrimaryContainer,
+      fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+      lineHeight = if (landscape) hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY) else TextUnit.Unspecified,
+      fontWeight = FontWeight.SemiBold,
+    )
+  }
+}
+
+/** Open / Blocked / Unverified status pill shared by portrait and landscape branch rows. */
+@Composable
+internal fun BranchStatusPill(status: BranchStatus, landscape: Boolean) {
+  val (statusWord, statusIcon, statusFg, statusBg) = branchStatusVisuals(status)
+  Row(
+    modifier =
+      Modifier
+        .clip(CircleShape)
+        .background(statusBg)
+        .border(1.dp, statusFg.copy(alpha = HudAlpha.medium), CircleShape)
+        .padding(horizontal = if (landscape) 6.dp else 7.dp, vertical = if (landscape) 1.dp else 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(3.dp),
+  ) {
+    Icon(imageVector = statusIcon, contentDescription = statusWord, tint = statusFg, modifier = Modifier.size(if (landscape) 10.dp else 11.dp))
+    Text(
+      text = statusWord,
+      color = statusFg,
+      fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
+      lineHeight = if (landscape) hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY) else TextUnit.Unspecified,
+      fontWeight = FontWeight.Bold,
+      maxLines = if (landscape) 1 else Int.MAX_VALUE,
+    )
   }
 }
