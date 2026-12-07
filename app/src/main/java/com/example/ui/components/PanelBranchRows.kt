@@ -754,7 +754,7 @@ internal fun LaneStrip(lanes: List<Lane>, dir: RelativeDirection) {
 
 /** "Found match" pill shared by portrait and landscape branch rows; [landscape] tightens padding and pins line height. */
 @Composable
-internal fun BranchFoundMatchBadge(landscape: Boolean, attachTestTag: Boolean = true, verticalPadding: Dp = if (landscape) 0.5.dp else 2.dp) {
+internal fun BranchFoundMatchBadge(landscape: Boolean, attachTestTag: Boolean = true, verticalPadding: Dp = if (landscape) 0.5.dp else 2.dp, maxLines: Int = Int.MAX_VALUE) {
   Box(
     modifier =
       Modifier
@@ -769,6 +769,7 @@ internal fun BranchFoundMatchBadge(landscape: Boolean, attachTestTag: Boolean = 
       fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),
       lineHeight = if (landscape) hudLine(HudType.footnote.fontSize, 16.sp, HudRole.SECONDARY) else TextUnit.Unspecified,
       fontWeight = FontWeight.SemiBold,
+      maxLines = maxLines,
     )
   }
 }

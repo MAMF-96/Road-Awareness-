@@ -786,7 +786,7 @@ internal fun LandscapeSideCompactBranchRow(
             tint = statusFg,
             modifier = Modifier.size(12.dp),
           )
-          if (isFoundHighlight) BranchFoundMatchBadge(landscape = true, attachTestTag = attachTestTag, verticalPadding = 1.dp)
+          if (isFoundHighlight) BranchFoundMatchBadge(landscape = true, attachTestTag = attachTestTag, verticalPadding = 1.dp, maxLines = 1)
           Text(
             text = formatRoadDistance(branch.distanceMeters, unitSystem),
             fontSize = hudSp(HudType.footnote.fontSize, HudRole.SECONDARY),

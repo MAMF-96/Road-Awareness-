@@ -143,6 +143,7 @@ fun WholeRoadSheet(
   passedStreets: List<RoadLadderRow> = emptyList(),
   /** Speed lockout: the sheet is capped to the glance detent while driving. */
   lockedWhileDriving: Boolean = false,
+  dockLeft: Boolean? = null,
 ) {
   BackHandler(onBack = onDismiss)
   // Side-docked (tablet / car landscape) gets the compact layout; HudSheet picks the same placement.
@@ -363,6 +364,7 @@ fun WholeRoadSheet(
       modifier = modifier,
       onDismiss = onDismiss,
       lockedWhileDriving = lockedWhileDriving,
+      dockLeft = dockLeft,
       material = HudMaterialKind.SOLID,
       sheetModifier = Modifier.testTag("whole_road_sheet"),
     ) {

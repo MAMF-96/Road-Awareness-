@@ -148,6 +148,7 @@ fun TuneCameraSheet(
   onReset: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
+  dockLeft: Boolean? = null,
 ) {
   val roadColors = LocalRoadColors.current
   val settings = uiState.settings
@@ -276,6 +277,7 @@ fun TuneCameraSheet(
       onDetentChange = { detent = it },
       modifier = modifier,
       lockedWhileDriving = locked,
+      dockLeft = dockLeft,
       sheetModifier = Modifier.testTag("tune_camera_sheet"),
       content = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), content = body)
