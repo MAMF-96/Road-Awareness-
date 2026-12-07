@@ -1,22 +1,14 @@
 package com.example.ui.components
 
-import com.example.ui.ds.HudAlpha
-import com.example.ui.ds.HudShape
-import com.example.ui.ds.HudType
-import com.example.ui.ds.components.HudSheet
-import com.example.ui.ds.components.SheetDetent
-import com.example.ui.ds.components.rememberHudHaptics
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,68 +17,200 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import com.example.domain.ordinalFor
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import com.example.ui.ds.HudIcons
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.BilingualName
 import com.example.data.model.DistanceKind
 import com.example.data.model.EntryLegalityStatus
 import com.example.data.model.FoundRoadMatch
 import com.example.data.model.FoundRoadRelation
+import com.example.data.model.NameOrder
 import com.example.data.model.PinSortOrder
 import com.example.data.model.SavedPin
 import com.example.data.model.SearchPlaceResult
 import com.example.data.model.SearchScope
 import com.example.data.model.UnitSystem
+import com.example.domain.ordinalFor
 import com.example.ui.RoadHudUiState
-import com.example.ui.theme.GlassSurface
-import com.example.ui.theme.GlassTokens
-import com.example.ui.theme.LocalRoadColors
-import com.example.ui.theme.RoadColors
+import com.example.ui.ds.HudAlpha
+import com.example.ui.ds.HudIcons
+import com.example.ui.ds.HudShape
+import com.example.ui.ds.HudSpace
+import com.example.ui.ds.HudType
+import com.example.ui.ds.LocalHudSizeClass
+import com.example.ui.ds.components.HudButton
+import com.example.ui.ds.components.HudButtonStyle
+import com.example.ui.ds.components.HudCard
+import com.example.ui.ds.components.HudChip
+import com.example.ui.ds.components.HudIconButton
+import com.example.ui.ds.components.HudSheet
+import com.example.ui.ds.components.HudStatus
+import com.example.ui.ds.components.HudSurface
+import com.example.ui.ds.components.HudText
+import com.example.ui.ds.components.HudTextRole
+import com.example.ui.ds.components.LargeTitle
+import com.example.ui.ds.components.ListSection
+import com.example.ui.ds.components.Segmented
+import com.example.ui.ds.components.SheetDetent
+import com.example.ui.ds.components.hudColors
+import com.example.ui.ds.components.hudTarget
+import com.example.ui.ds.components.rememberHudHaptics
 
-@OptIn(ExperimentalMaterial3Api::class)
+// ---------------------------------------------------------------- shared building blocks
+
+/** Inset-grouped row with a free content slot (ListRow only takes plain strings; results need bilingual stacks). */
+@Composable
+private fun SheetRow(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  chevron: Boolean = true,
+  content: @Composable RowScope.() -> Unit,
+) {
+  val c = hudColors()
+  val haptics = rememberHudHaptics()
+  Row(
+    modifier
+      .fillMaxWidth()
+      .clickable(role = Role.Button) { haptics.tap(); onClick() }
+      .hudTarget()
+      .padding(horizontal = HudSpace.lg, vertical = HudSpace.sm),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(HudSpace.md),
+  ) {
+    content()
+    if (chevron) {
+      Icon(
+        HudIcons.KeyboardArrowRight,
+        contentDescription = null,
+        Modifier.size((LocalHudSizeClass.current.minTouchDp / 2).dp),
+        tint = c.onSurfaceTertiary,
+      )
+    }
+  }
+}
+
+@Composable
+private fun SheetDivider() {
+  Box(Modifier.padding(start = HudSpace.lg).fillMaxWidth().height(HudSpace.xs / 4).background(hudColors().separator))
+}
+
+/** iOS-style filled pill search field. The leading magnifier submits; a trailing clear button shows when non-empty. */
+@Composable
+private fun HudSearchField(
+  value: String,
+  onValueChange: (String) -> Unit,
+  onSubmit: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val c = hudColors()
+  Row(
+    modifier
+      .fillMaxWidth()
+      .clip(HudShape.pill)
+      .background(c.onSurface.copy(alpha = HudAlpha.faint), HudShape.pill)
+      .padding(horizontal = HudSpace.xs),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    HudIconButton(
+      icon = HudIcons.Search,
+      contentDescription = stringResource(R.string.action_search),
+      onClick = {
+        TouchTelemetry.recordControlHandled("search_submit_button")
+        onSubmit()
+      },
+      modifier = Modifier.testTag("search_submit_button"),
+    )
+    BasicTextField(
+      value = value,
+      onValueChange = onValueChange,
+      singleLine = true,
+      textStyle = HudType.body.copy(color = c.onSurface, textDirection = TextDirection.Content),
+      cursorBrush = SolidColor(c.accent),
+      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+      keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+      modifier = Modifier.weight(1f).testTag("search_query_input"),
+      decorationBox = { inner ->
+        Box(contentAlignment = Alignment.CenterStart) {
+          if (value.isEmpty()) {
+            HudText(stringResource(R.string.search_hint), color = c.onSurfaceSecondary, maxLines = 1)
+          }
+          inner()
+        }
+      },
+    )
+    if (value.isNotEmpty()) {
+      HudIconButton(
+        icon = HudIcons.Close,
+        contentDescription = stringResource(R.string.action_clear),
+        onClick = { onValueChange("") },
+        modifier = Modifier.testTag("search_clear_button"),
+      )
+    }
+  }
+}
+
+@Composable
+private fun SheetCloseButton(tag: String, onDismiss: () -> Unit) {
+  HudIconButton(
+    icon = HudIcons.Close,
+    contentDescription = stringResource(R.string.action_close),
+    onClick = {
+      TouchTelemetry.recordControlHandled(tag)
+      onDismiss()
+    },
+    modifier = Modifier.testTag(tag),
+  )
+}
+
+@Composable
+private fun SheetNote(text: String, modifier: Modifier = Modifier) {
+  HudText(
+    text,
+    modifier.fillMaxWidth().padding(horizontal = HudSpace.lg, vertical = HudSpace.md),
+    color = hudColors().onSurfaceSecondary,
+    maxLines = 4,
+  )
+}
+
+@Composable
+private fun PlaceIcon(isStreet: Boolean, description: String, size: Dp) {
+  Icon(
+    imageVector = if (isStreet) HudIcons.Route else HudIcons.Place,
+    contentDescription = description,
+    tint = hudColors().accent,
+    modifier = Modifier.size(size),
+  )
+}
+
+// ---------------------------------------------------------------- search sheet
+
 @Composable
 fun SearchBottomSheet(
   uiState: RoadHudUiState,
@@ -101,11 +225,9 @@ fun SearchBottomSheet(
   onSelectRecentQuery: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val isDark = LocalRoadColors.current.isDark
   if (isLandscape) {
-    GlassSurface(
-      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-      highOpacity = true,
+    HudSurface(
+      shape = HudShape.lg,
       modifier =
         modifier
           .widthIn(max = 560.dp)
@@ -147,7 +269,6 @@ fun SearchBottomSheet(
         onDismiss = onDismiss,
         unitSystem = uiState.effectiveUnitSystem,
         showCloseButton = true,
-        horizontalPadding = 0.dp,
         modifier = Modifier.navigationBarsPadding(),
       )
     }
@@ -166,180 +287,85 @@ private fun SearchSheetContent(
   onDismiss: () -> Unit,
   unitSystem: UnitSystem = UnitSystem.METRIC,
   showCloseButton: Boolean,
-  horizontalPadding: Dp = 16.dp,
   modifier: Modifier = Modifier,
 ) {
-  val roadColors = LocalRoadColors.current
-  val searchInteraction = rememberPressHapticInteractionSource()
-  val closeInteraction = rememberPressHapticInteractionSource()
+  val c = hudColors()
+  val pad = Modifier.padding(horizontal = HudSpace.lg)
 
   Column(
-    modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = modifier.fillMaxWidth().padding(bottom = HudSpace.sm),
+    verticalArrangement = Arrangement.spacedBy(HudSpace.md),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      OutlinedTextField(
-        value = uiState.searchQuery,
-        onValueChange = onQueryChange,
-        placeholder = { Text(stringResource(R.string.search_hint)) },
-        singleLine = true,
-        shape = HudShape.md,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onExecuteSearch() }),
-        trailingIcon = {
-          IconButton(
-            onClick = {
-              TouchTelemetry.recordControlHandled("search_submit_button")
-              onExecuteSearch()
-            },
-            interactionSource = searchInteraction,
-            modifier = Modifier.size(48.dp).testTag("search_submit_button"),
-          ) {
-            Icon(
-              HudIcons.Search,
-              contentDescription = stringResource(R.string.action_search),
-              modifier = Modifier.innerPressScale(searchInteraction),
-            )
-          }
-        },
-        modifier = Modifier.weight(1f).testTag("search_query_input"),
-      )
-      if (showCloseButton) {
-        IconButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("search_close_button")
-            onDismiss()
-          },
-          interactionSource = closeInteraction,
-          modifier = Modifier.size(48.dp).testTag("search_close_button"),
-        ) {
-          Icon(
-            imageVector = HudIcons.Close,
-            contentDescription = stringResource(R.string.action_close),
-            modifier = Modifier.innerPressScale(closeInteraction),
-          )
-        }
-      }
-    }
+    LargeTitle(
+      stringResource(R.string.action_search),
+      trailing = if (showCloseButton) ({ SheetCloseButton("search_close_button", onDismiss) }) else null,
+    )
 
-    // Scope selector chips: [On my road | Everywhere]
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      val onRoadSelected = uiState.searchScope == SearchScope.ON_MY_ROAD
-      FilterChip(
-        selected = onRoadSelected,
-        onClick = {
+    HudSearchField(
+      value = uiState.searchQuery,
+      onValueChange = onQueryChange,
+      onSubmit = onExecuteSearch,
+      modifier = pad,
+    )
+
+    // Scope selector: [On my road | Everywhere]
+    Segmented(
+      options = listOf(stringResource(R.string.search_scope_on_road), stringResource(R.string.search_scope_everywhere)),
+      selectedIndex = if (uiState.searchScope == SearchScope.ON_MY_ROAD) 0 else 1,
+      onSelect = { i ->
+        if (i == 0) {
           TouchTelemetry.recordControlHandled("search_scope_on_road")
           onSelectScope(SearchScope.ON_MY_ROAD)
-        },
-        label = {
-          Text(
-            text = stringResource(R.string.search_scope_on_road),
-            fontWeight = if (onRoadSelected) FontWeight.Bold else FontWeight.Medium,
-          )
-        },
-        leadingIcon = {
-          Icon(
-            imageVector = HudIcons.Route,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-        },
-        colors = FilterChipDefaults.filterChipColors(
-          selectedContainerColor = RoadColors.PinPurple.copy(alpha = 0.18f),
-          selectedLabelColor = RoadColors.PinPurple,
-          selectedLeadingIconColor = RoadColors.PinPurple,
-        ),
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("search_scope_on_road"),
-      )
-      val everywhereSelected = uiState.searchScope == SearchScope.EVERYWHERE
-      FilterChip(
-        selected = everywhereSelected,
-        onClick = {
+        } else {
           TouchTelemetry.recordControlHandled("search_scope_everywhere")
           onSelectScope(SearchScope.EVERYWHERE)
-        },
-        label = {
-          Text(
-            text = stringResource(R.string.search_scope_everywhere),
-            fontWeight = if (everywhereSelected) FontWeight.Bold else FontWeight.Medium,
-          )
-        },
-        leadingIcon = {
-          Icon(
-            imageVector = HudIcons.Place,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-        },
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("search_scope_everywhere"),
-      )
-    }
+        }
+      },
+      modifier = pad.fillMaxWidth(),
+      optionTags = listOf("search_scope_on_road", "search_scope_everywhere"),
+    )
 
     // Subtle caution banner when vehicle is moving (> 8 km/h)
     if (uiState.showSearchSpeedCaution) {
       Row(
         modifier =
-          Modifier
+          pad
             .fillMaxWidth()
             .clip(HudShape.sm)
-            .background(roadColors.unverifiedBg)
-            .border(1.dp, roadColors.unverifiedText.copy(alpha = HudAlpha.medium), HudShape.sm)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .background(c.warning.copy(alpha = HudAlpha.subtle), HudShape.sm)
+            .border(1.dp, c.warning.copy(alpha = HudAlpha.medium), HudShape.sm)
+            .padding(horizontal = HudSpace.md, vertical = HudSpace.sm)
             .testTag("search_moving_caution"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(HudSpace.sm),
       ) {
-        Icon(
-          imageVector = HudIcons.Warning,
-          contentDescription = null,
-          tint = roadColors.unverifiedText,
-          modifier = Modifier.size(16.dp),
-        )
-        Text(
-          text = stringResource(R.string.search_moving_caution),
-          fontSize = HudType.footnote.fontSize,
-          fontWeight = FontWeight.SemiBold,
-          color = roadColors.unverifiedText,
-        )
+        Icon(HudIcons.Warning, contentDescription = null, tint = c.warning, modifier = Modifier.size(16.dp))
+        HudText(stringResource(R.string.search_moving_caution), role = HudTextRole.FOOTNOTE, color = c.warning, maxLines = 3)
       }
     }
 
     // Recent-10 searches quick-access row when query is blank
     if (uiState.searchQuery.isBlank() && uiState.settings.recentSearches.isNotEmpty()) {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-          text = stringResource(R.string.search_recent_title),
-          fontSize = HudType.footnote.fontSize,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      Column(verticalArrangement = Arrangement.spacedBy(HudSpace.xs)) {
+        HudText(
+          stringResource(R.string.search_recent_title),
+          Modifier.padding(horizontal = HudSpace.lg),
+          role = HudTextRole.FOOTNOTE,
+          color = c.onSurfaceSecondary,
         )
         LazyRow(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          contentPadding = PaddingValues(horizontal = HudSpace.lg),
+          horizontalArrangement = Arrangement.spacedBy(HudSpace.sm),
         ) {
           itemsIndexed(uiState.settings.recentSearches) { idx, recent ->
-            SuggestionChip(
+            HudChip(
+              text = recent,
+              modifier = Modifier.testTag("recent_search_chip_$idx"),
               onClick = {
                 TouchTelemetry.recordControlHandled("recent_search_chip_$idx")
                 onSelectRecentQuery(recent)
               },
-              icon = {
-                Icon(
-                  imageVector = HudIcons.History,
-                  contentDescription = null,
-                  modifier = Modifier.size(15.dp),
-                )
-              },
-              label = { Text(text = recent, maxLines = 1) },
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("recent_search_chip_$idx"),
             )
           }
         }
@@ -350,20 +376,16 @@ private fun SearchSheetContent(
     val showRemoteHits = uiState.searchScope == SearchScope.EVERYWHERE && uiState.searchResults.isNotEmpty()
 
     if (uiState.isSearchingPlaces && !showLocalHits) {
-      Box(modifier = Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+      Box(modifier = Modifier.fillMaxWidth().padding(HudSpace.xl), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = c.accent)
       }
     } else if (!showLocalHits && !showRemoteHits) {
-      Text(
-        text =
-          when {
-            uiState.searchQuery.isBlank() -> stringResource(R.string.search_empty)
-            uiState.searchFailed && uiState.searchScope == SearchScope.EVERYWHERE -> stringResource(R.string.search_failed)
-            else -> stringResource(R.string.search_no_results)
-          },
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 12.dp),
+      SheetNote(
+        when {
+          uiState.searchQuery.isBlank() -> stringResource(R.string.search_empty)
+          uiState.searchFailed && uiState.searchScope == SearchScope.EVERYWHERE -> stringResource(R.string.search_failed)
+          else -> stringResource(R.string.search_no_results)
+        },
       )
     } else {
       // "Did I pass it?": one glanceable answer for the best local hit.
@@ -371,49 +393,49 @@ private fun SearchSheetContent(
         SearchQuickAnswer(match = best, unitSystem = unitSystem, nameOrder = uiState.settings.nameOrder)
       }
       if (showRemoteHits && uiState.searchResultsOffline) {
-        Text(
-          text = stringResource(R.string.offline_results_caption),
-          fontSize = HudType.footnote.fontSize,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(top = 4.dp, bottom = 2.dp).testTag("offline_results_caption"),
+        HudText(
+          stringResource(R.string.offline_results_caption),
+          pad.testTag("offline_results_caption"),
+          role = HudTextRole.FOOTNOTE,
+          color = c.onSurfaceSecondary,
+          maxLines = 2,
         )
       }
-      LazyColumn(
-        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+      val localCount = if (showLocalHits) uiState.localFoundResults.size else 0
+      val remoteCount = if (showRemoteHits) uiState.searchResults.size else 0
+      Column(
+        Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp).verticalScroll(rememberScrollState()).then(pad),
       ) {
-        if (showLocalHits) {
-          items(uiState.localFoundResults, key = { "local_${it.id}" }) { match ->
-            FoundRoadResultRow(
-              match = match,
-              unitSystem = unitSystem,
-              onClick = { onSelectFoundMatch(match) },
-            )
-            val ahead = match.alongRoadDistanceMeters
-            if (match.relation == FoundRoadRelation.AHEAD && ahead != null && ahead > 0.0) {
-              val counting = LocalSideCounting.current
-              val label = com.example.ui.components.inlineBilingualName(match.name, uiState.settings.nameOrder)
-              TextButton(
-                onClick = { counting.onSetAnchor(label, ahead) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("count_from_here_${match.id}"),
-              ) {
-                Text(stringResource(R.string.count_from_here), fontSize = HudType.badge.fontSize, fontWeight = FontWeight.SemiBold)
+        ListSection {
+          if (showLocalHits) {
+            uiState.localFoundResults.forEachIndexed { i, match ->
+              key("local_${match.id}") {
+                FoundRoadResultRow(match = match, unitSystem = unitSystem, onClick = { onSelectFoundMatch(match) })
+                val ahead = match.alongRoadDistanceMeters
+                if (match.relation == FoundRoadRelation.AHEAD && ahead != null && ahead > 0.0) {
+                  val counting = LocalSideCounting.current
+                  val label = inlineBilingualName(match.name, uiState.settings.nameOrder)
+                  HudButton(
+                    text = stringResource(R.string.count_from_here),
+                    onClick = { counting.onSetAnchor(label, ahead) },
+                    style = HudButtonStyle.PLAIN,
+                    modifier = Modifier.padding(horizontal = HudSpace.sm).testTag("count_from_here_${match.id}"),
+                  )
+                }
+                if (i < localCount - 1 || remoteCount > 0) SheetDivider()
               }
             }
-            HorizontalDivider(color = roadColors.divider)
           }
-        }
-        if (showRemoteHits) {
-          items(uiState.searchResults, key = { "remote_${it.placeId}" }) { place ->
-            SearchResultRow(place = place, unitSystem = unitSystem, onClick = { onSelectPlace(place) })
-            HorizontalDivider(color = roadColors.divider)
+          if (showRemoteHits) {
+            uiState.searchResults.forEachIndexed { i, place ->
+              key("remote_${place.placeId}") {
+                SearchResultRow(place = place, unitSystem = unitSystem, onClick = { onSelectPlace(place) })
+                if (i < remoteCount - 1) SheetDivider()
+              }
+            }
           }
         }
       }
-    }
-
-    if (!showCloseButton) {
-      Spacer(modifier = Modifier.height(12.dp))
     }
   }
 }
@@ -424,61 +446,38 @@ private fun FoundRoadResultRow(
   unitSystem: UnitSystem = UnitSystem.METRIC,
   onClick: () -> Unit,
 ) {
+  val c = hudColors()
   val tag = "found_result_${match.id}"
-  val interactionSource = rememberPressHapticInteractionSource()
-  val isPressed by interactionSource.collectIsPressedAsState()
-
-  Surface(
+  SheetRow(
     onClick = {
       TouchTelemetry.recordControlHandled(tag)
       onClick()
     },
-    interactionSource = interactionSource,
-    color = if (isPressed) MaterialTheme.colorScheme.onSurface.copy(alpha = HudAlpha.faint) else Color.Transparent,
-    shape = HudShape.sm,
-    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag(tag),
+    modifier = Modifier.testTag(tag),
   ) {
-    Row(
-      modifier =
-        Modifier
-          .innerPressScale(interactionSource)
-          .fillMaxWidth()
-          .padding(vertical = 10.dp, horizontal = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Icon(
-        imageVector = if (match.isStreet) HudIcons.Route else HudIcons.Place,
-        contentDescription = match.placeType,
-        tint = RoadColors.PinPurple,
-        modifier = Modifier.size(28.dp),
+    PlaceIcon(match.isStreet, match.placeType, 28.dp)
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(HudSpace.xs)) {
+      BilingualNameStack(
+        name = match.name,
+        fallbackText = match.name.primaryText ?: match.name.ref ?: match.placeType,
+        arabicFontSize = HudType.primaryName.fontSize,
+        englishFontSize = HudType.primaryName.fontSize,
+        arabicWeight = FontWeight.Bold,
+        englishWeight = FontWeight.Bold,
+        primaryColor = c.onSurface,
+        secondaryColor = c.onSurfaceSecondary,
+        maxLinesPerScript = 2,
       )
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Driving safety: >= 24sp primary result title for glanceability
-        BilingualNameStack(
-          name = match.name,
-          fallbackText = match.name.primaryText ?: match.name.ref ?: match.placeType,
-          arabicFontSize = 24.sp,
-          englishFontSize = 24.sp,
-          arabicWeight = FontWeight.Bold,
-          englishWeight = FontWeight.Bold,
-          maxLinesPerScript = 2,
-        )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          FoundRelationBadge(relation = match.relation, distanceMeters = match.alongRoadDistanceMeters, unitSystem = unitSystem)
-          EntryLegalityBadge(status = match.entryStatus)
-        }
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
+        FoundRelationBadge(relation = match.relation, distanceMeters = match.alongRoadDistanceMeters, unitSystem = unitSystem)
+        EntryLegalityBadge(status = match.entryStatus)
       }
-
-      DistanceMetricColumn(
-        distanceMeters = match.alongRoadDistanceMeters,
-        distanceKind = match.distanceKind,
-        unitSystem = unitSystem,
-      )
     }
+    DistanceMetricColumn(
+      distanceMeters = match.alongRoadDistanceMeters,
+      distanceKind = match.distanceKind,
+      unitSystem = unitSystem,
+    )
   }
 }
 
@@ -498,49 +497,28 @@ private fun FoundRelationBadge(
         else stringResource(R.string.dir_behind)
       }
     }
-  Text(
+  HudChip(
     text = label,
-    fontSize = HudType.footnote.fontSize,
-    fontWeight = FontWeight.SemiBold,
-    color = RoadColors.PinPurple,
-    modifier =
-      Modifier
-        .clip(CircleShape)
-        .background(RoadColors.PinPurple.copy(alpha = HudAlpha.subtle))
-        .padding(horizontal = 8.dp, vertical = 2.dp),
+    status =
+      when (relation) {
+        FoundRoadRelation.AHEAD -> HudStatus.SELECTED
+        FoundRoadRelation.PARALLEL -> HudStatus.NEUTRAL
+        FoundRoadRelation.BEHIND -> HudStatus.WARNING
+      },
   )
 }
 
 @Composable
 private fun EntryLegalityBadge(status: EntryLegalityStatus) {
-  val roadColors = LocalRoadColors.current
-  val (label, icon, fg, bg) =
+  val (label, hudStatus) =
     when (status) {
-      EntryLegalityStatus.OPEN ->
-        QuadrupleEntry(stringResource(R.string.entry_open), HudIcons.CheckCircle, roadColors.openText, roadColors.openBg)
-      EntryLegalityStatus.INDIRECT ->
-        QuadrupleEntry(stringResource(R.string.entry_indirect), HudIcons.TurnRight, roadColors.unverifiedText, roadColors.unverifiedBg)
-      EntryLegalityStatus.BLOCKED ->
-        QuadrupleEntry(stringResource(R.string.entry_blocked), HudIcons.Close, roadColors.blockedText, roadColors.blockedBg)
-      EntryLegalityStatus.UNVERIFIED ->
-        QuadrupleEntry(stringResource(R.string.entry_unverified), HudIcons.HelpOutline, roadColors.unverifiedText, roadColors.unverifiedBg)
+      EntryLegalityStatus.OPEN -> stringResource(R.string.entry_open) to HudStatus.SUCCESS
+      EntryLegalityStatus.INDIRECT -> stringResource(R.string.entry_indirect) to HudStatus.WARNING
+      EntryLegalityStatus.BLOCKED -> stringResource(R.string.entry_blocked) to HudStatus.DANGER
+      EntryLegalityStatus.UNVERIFIED -> stringResource(R.string.entry_unverified) to HudStatus.NEUTRAL
     }
-  Row(
-    modifier =
-      Modifier
-        .clip(CircleShape)
-        .background(bg)
-        .border(1.dp, fg.copy(alpha = HudAlpha.medium), CircleShape)
-        .padding(horizontal = 7.dp, vertical = 2.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(3.dp),
-  ) {
-    Icon(imageVector = icon, contentDescription = label, tint = fg, modifier = Modifier.size(11.dp))
-    Text(text = label, color = fg, fontSize = HudType.footnote.fontSize, fontWeight = FontWeight.Bold)
-  }
+  HudChip(text = label, status = hudStatus)
 }
-
-private data class QuadrupleEntry(val label: String, val icon: ImageVector, val fg: Color, val bg: Color)
 
 @Composable
 private fun SearchResultRow(
@@ -548,6 +526,7 @@ private fun SearchResultRow(
   unitSystem: UnitSystem = UnitSystem.METRIC,
   onClick: () -> Unit,
 ) {
+  val c = hudColors()
   val bilingual =
     BilingualName(
       arabic = place.nameAr?.takeIf { it.isNotBlank() },
@@ -555,78 +534,39 @@ private fun SearchResultRow(
       ref = null,
     )
   val tag = "search_result_${place.placeId}"
-  val interactionSource = rememberPressHapticInteractionSource()
-  val isPressed by interactionSource.collectIsPressedAsState()
   val haptics = rememberHudHaptics()
 
-  Surface(
+  SheetRow(
     onClick = {
       TouchTelemetry.recordControlHandled(tag)
       haptics.confirm()
       onClick()
     },
-    interactionSource = interactionSource,
-    color = if (isPressed) MaterialTheme.colorScheme.onSurface.copy(alpha = HudAlpha.faint) else Color.Transparent,
-    shape = HudShape.sm,
-    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag(tag),
+    modifier = Modifier.testTag(tag),
   ) {
-    Row(
-      modifier =
-        Modifier
-          .innerPressScale(interactionSource)
-          .fillMaxWidth()
-          .padding(vertical = 10.dp, horizontal = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Icon(
-        imageVector = if (place.isStreet) HudIcons.Route else HudIcons.Place,
-        contentDescription = place.placeType,
-        tint = RoadColors.PinPurple,
-        modifier = Modifier.size(26.dp),
+    PlaceIcon(place.isStreet, place.placeType, 26.dp)
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(HudSpace.xs)) {
+      BilingualNameStack(
+        name = bilingual,
+        fallbackText = place.primaryName,
+        arabicFontSize = HudType.primaryName.fontSize,
+        englishFontSize = HudType.secondaryName.fontSize,
+        primaryColor = c.onSurface,
+        secondaryColor = c.onSurfaceSecondary,
+        maxLinesPerScript = 2,
       )
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        BilingualNameStack(
-          name = bilingual,
-          fallbackText = place.primaryName,
-          arabicFontSize = 24.sp,
-          englishFontSize = 20.sp,
-          arabicWeight = FontWeight.SemiBold,
-          englishWeight = FontWeight.Medium,
-          maxLinesPerScript = 2,
-        )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Text(
-            text = place.placeType,
-            fontSize = HudType.footnote.fontSize,
-            fontWeight = FontWeight.SemiBold,
-            color = RoadColors.PinPurple,
-            modifier =
-              Modifier
-                .clip(CircleShape)
-                .background(RoadColors.PinPurple.copy(alpha = 0.12f))
-                .padding(horizontal = 7.dp, vertical = 2.dp),
-          )
-          if (!place.secondaryName.isNullOrBlank() && place.secondaryName != place.nameAr && place.secondaryName != place.nameEn) {
-            Text(
-              text = place.secondaryName,
-              fontSize = HudType.footnote.fontSize,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-            )
-          }
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
+        HudChip(text = place.placeType, status = HudStatus.SELECTED)
+        if (!place.secondaryName.isNullOrBlank() && place.secondaryName != place.nameAr && place.secondaryName != place.nameEn) {
+          HudText(place.secondaryName, role = HudTextRole.FOOTNOTE, color = c.onSurfaceSecondary, maxLines = 1)
         }
       }
-
-      DistanceMetricColumn(
-        distanceMeters = place.distanceMeters,
-        distanceKind = place.distanceKind,
-        unitSystem = unitSystem,
-      )
     }
+    DistanceMetricColumn(
+      distanceMeters = place.distanceMeters,
+      distanceKind = place.distanceKind,
+      unitSystem = unitSystem,
+    )
   }
 }
 
@@ -636,40 +576,66 @@ private fun DistanceMetricColumn(
   distanceKind: DistanceKind,
   unitSystem: UnitSystem = UnitSystem.METRIC,
 ) {
+  val c = hudColors()
   Column(horizontalAlignment = Alignment.End) {
     when (distanceKind) {
-      DistanceKind.LOADING -> CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-      DistanceKind.UNAVAILABLE -> {
-        Text(
-          text = stringResource(R.string.distance_label_unavailable),
-          fontSize = HudType.footnote.fontSize,
-          fontWeight = FontWeight.SemiBold,
-          color = LocalRoadColors.current.unverifiedText,
-        )
-      }
+      DistanceKind.LOADING -> CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
+      DistanceKind.UNAVAILABLE ->
+        HudText(stringResource(R.string.distance_label_unavailable), role = HudTextRole.FOOTNOTE, color = c.warning, maxLines = 1)
       DistanceKind.ROAD_SHORTEST,
       DistanceKind.FASTEST_ROUTE, -> {
         val distVal =
           distanceMeters?.let { formatRoadDistance(it, unitSystem) }
             ?: stringResource(R.string.distance_label_unavailable)
-        Text(
-          text = distVal,
-          fontSize = HudType.callout.fontSize,
-          fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
+        HudText(
+          distVal,
+          role = HudTextRole.CALLOUT,
+          color = c.accent,
+          weight = FontWeight.Bold,
+          maxLines = 1,
+          textAlign = TextAlign.End,
         )
-        Text(
-          text =
-            if (distanceKind == DistanceKind.ROAD_SHORTEST) {
-              stringResource(R.string.distance_label_road)
-            } else {
-              stringResource(R.string.distance_label_fastest)
-            },
-          fontSize = HudType.footnote.fontSize,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        HudText(
+          if (distanceKind == DistanceKind.ROAD_SHORTEST) stringResource(R.string.distance_label_road)
+          else stringResource(R.string.distance_label_fastest),
+          role = HudTextRole.FOOTNOTE,
+          color = c.onSurfaceSecondary,
+          maxLines = 1,
+          textAlign = TextAlign.End,
         )
       }
     }
+  }
+}
+
+@Composable
+private fun distanceLabel(kind: DistanceKind, meters: Double?, unitSystem: UnitSystem): String =
+  when (kind) {
+    DistanceKind.ROAD_SHORTEST ->
+      "${meters?.let { formatRoadDistance(it, unitSystem) } ?: ""} · ${stringResource(R.string.distance_label_road)}"
+    DistanceKind.FASTEST_ROUTE ->
+      "${meters?.let { formatRoadDistance(it, unitSystem) } ?: ""} · ${stringResource(R.string.distance_label_fastest)}"
+    DistanceKind.UNAVAILABLE -> stringResource(R.string.distance_label_unavailable)
+    DistanceKind.LOADING -> stringResource(R.string.status_loading_graph)
+  }
+
+@Composable
+private fun RouteButton(
+  isRouteActive: Boolean,
+  isLoadingRoute: Boolean,
+  onClick: () -> Unit,
+  tag: String,
+) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
+    if (isLoadingRoute && isRouteActive) {
+      CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = hudColors().accent)
+    }
+    HudButton(
+      text = if (isRouteActive) stringResource(R.string.action_clear_route) else stringResource(R.string.action_route),
+      onClick = onClick,
+      style = if (isRouteActive) HudButtonStyle.FILLED else HudButtonStyle.TINTED,
+      modifier = Modifier.testTag(tag),
+    )
   }
 }
 
@@ -688,145 +654,54 @@ fun PinCalloutCard(
   unitSystem: UnitSystem = UnitSystem.METRIC,
   modifier: Modifier = Modifier,
 ) {
-  val closeInteraction = rememberPressHapticInteractionSource()
-  val routeInteraction = rememberPressHapticInteractionSource()
-  val removeInteraction = rememberPressHapticInteractionSource()
-
-  GlassSurface(
-    modifier = modifier.fillMaxWidth().testTag("pin_callout_card"),
-    shape = HudShape.md,
-    highOpacity = true,
-  ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+  val c = hudColors()
+  HudCard(modifier = modifier.fillMaxWidth().testTag("pin_callout_card")) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HudSpace.md)) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(HudSpace.sm),
       ) {
-        Icon(
-          imageVector = if (pin.isStreet) HudIcons.Route else HudIcons.Place,
-          contentDescription = pin.placeType,
-          tint = RoadColors.PinPurple,
-          modifier = Modifier.padding(top = 2.dp).size(22.dp),
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        PlaceIcon(pin.isStreet, pin.placeType, 24.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(HudSpace.xs)) {
           BilingualNameStack(
             name = pin.toBilingualName(),
             fallbackText = pin.primaryName,
-            arabicFontSize = 17.sp,
-            englishFontSize = 13.sp,
-            arabicWeight = FontWeight.Bold,
-            englishWeight = FontWeight.Medium,
+            arabicFontSize = HudType.secondaryName.fontSize,
+            englishFontSize = HudType.subheadline.fontSize,
+            primaryColor = c.onSurface,
+            secondaryColor = c.onSurfaceSecondary,
             maxLinesPerScript = 2,
           )
-          val distLabel =
-            when (pin.distanceKind) {
-              DistanceKind.ROAD_SHORTEST ->
-                "${pin.distanceMeters?.let { formatRoadDistance(it, unitSystem) } ?: ""} · ${stringResource(R.string.distance_label_road)}"
-              DistanceKind.FASTEST_ROUTE ->
-                "${pin.distanceMeters?.let { formatRoadDistance(it, unitSystem) } ?: ""} · ${stringResource(R.string.distance_label_fastest)}"
-              DistanceKind.UNAVAILABLE -> stringResource(R.string.distance_label_unavailable)
-              DistanceKind.LOADING -> stringResource(R.string.status_loading_graph)
-            }
-          Text(
-            text = "${pin.placeType} · $distLabel",
-            fontSize = HudType.footnote.fontSize,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          HudText(
+            "${pin.placeType} · ${distanceLabel(pin.distanceKind, pin.distanceMeters, unitSystem)}",
+            role = HudTextRole.FOOTNOTE,
+            color = c.onSurfaceSecondary,
             maxLines = 2,
           )
         }
-        IconButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("pin_callout_close_button")
-            onDismiss()
-          },
-          interactionSource = closeInteraction,
-          modifier = Modifier.size(48.dp).testTag("pin_callout_close_button"),
-        ) {
-          Icon(
-            imageVector = HudIcons.Close,
-            contentDescription = stringResource(R.string.action_close),
-            modifier = Modifier.innerPressScale(closeInteraction).size(18.dp),
-          )
-        }
+        SheetCloseButton("pin_callout_close_button", onDismiss)
       }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Button(
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HudSpace.sm), verticalAlignment = Alignment.CenterVertically) {
+        RouteButton(
+          isRouteActive = isRouteActive,
+          isLoadingRoute = isLoadingRoute,
           onClick = {
             TouchTelemetry.recordControlHandled("pin_callout_route_button")
             onToggleRoute()
           },
-          interactionSource = routeInteraction,
-          shape = HudShape.md,
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor =
-                if (isRouteActive) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.primaryContainer,
-              contentColor =
-                if (isRouteActive) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-          modifier = Modifier.heightIn(min = 48.dp).testTag("pin_callout_route_button"),
-        ) {
-          Row(
-            modifier = Modifier.innerPressScale(routeInteraction),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            if (isLoadingRoute && isRouteActive) {
-              CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            } else {
-              Icon(HudIcons.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
-            }
-            Text(
-              text =
-                if (isRouteActive) stringResource(R.string.action_clear_route)
-                else stringResource(R.string.action_route),
-              fontSize = HudType.footnote.fontSize,
-              fontWeight = FontWeight.SemiBold,
-              modifier = Modifier.padding(start = 5.dp),
-            )
-          }
-        }
-
-        OutlinedButton(
+          tag = "pin_callout_route_button",
+        )
+        HudButton(
+          text = stringResource(R.string.action_remove),
           onClick = {
             TouchTelemetry.recordControlHandled("pin_callout_remove_button")
             onRemove()
           },
-          interactionSource = removeInteraction,
-          shape = HudShape.md,
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-          modifier = Modifier.heightIn(min = 48.dp).testTag("pin_callout_remove_button"),
-        ) {
-          Row(
-            modifier = Modifier.innerPressScale(removeInteraction),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(
-              imageVector = HudIcons.Delete,
-              contentDescription = null,
-              tint = LocalRoadColors.current.blockedText,
-              modifier = Modifier.size(16.dp),
-            )
-            Text(
-              text = stringResource(R.string.action_remove),
-              fontSize = HudType.footnote.fontSize,
-              fontWeight = FontWeight.SemiBold,
-              color = LocalRoadColors.current.blockedText,
-              modifier = Modifier.padding(start = 5.dp),
-            )
-          }
-        }
+          style = HudButtonStyle.TINTED,
+          destructive = true,
+          modifier = Modifier.testTag("pin_callout_remove_button"),
+        )
       }
     }
   }
@@ -847,159 +722,67 @@ fun FoundRoadCalloutCard(
   unitSystem: UnitSystem = UnitSystem.METRIC,
   modifier: Modifier = Modifier,
 ) {
-  val closeInteraction = rememberPressHapticInteractionSource()
-  val overviewInteraction = rememberPressHapticInteractionSource()
-  val routeInteraction = rememberPressHapticInteractionSource()
-
-  GlassSurface(
-    modifier = modifier.fillMaxWidth().testTag("found_road_callout"),
-    shape = HudShape.md,
-    highOpacity = true,
-  ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+  val c = hudColors()
+  HudCard(modifier = modifier.fillMaxWidth().testTag("found_road_callout")) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HudSpace.md)) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(HudSpace.sm),
       ) {
-        Icon(
-          imageVector = if (found.isStreet) HudIcons.Route else HudIcons.Place,
-          contentDescription = found.placeType,
-          tint = RoadColors.PinPurple,
-          modifier = Modifier.padding(top = 2.dp).size(24.dp),
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PlaceIcon(found.isStreet, found.placeType, 24.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(HudSpace.xs)) {
           BilingualNameStack(
             name = found.name,
             fallbackText = found.name.primaryText ?: found.name.ref ?: found.placeType,
-            arabicFontSize = 19.sp,
-            englishFontSize = 15.sp,
-            arabicWeight = FontWeight.Bold,
-            englishWeight = FontWeight.SemiBold,
+            arabicFontSize = HudType.secondaryName.fontSize,
+            englishFontSize = HudType.subheadline.fontSize,
+            primaryColor = c.onSurface,
+            secondaryColor = c.onSurfaceSecondary,
             maxLinesPerScript = 2,
           )
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            FoundRelationBadge(
-              relation = found.relation,
-              distanceMeters = found.alongRoadDistanceMeters,
-              unitSystem = unitSystem,
-            )
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
+            FoundRelationBadge(relation = found.relation, distanceMeters = found.alongRoadDistanceMeters, unitSystem = unitSystem)
             EntryLegalityBadge(status = found.entryStatus)
           }
-          val distLabel =
-            when (found.distanceKind) {
-              DistanceKind.ROAD_SHORTEST ->
-                "${found.alongRoadDistanceMeters?.let { formatRoadDistance(it, unitSystem) } ?: ""} · ${stringResource(R.string.distance_label_road)}"
-              DistanceKind.FASTEST_ROUTE ->
-                "${found.alongRoadDistanceMeters?.let { formatRoadDistance(it, unitSystem) } ?: ""} · ${stringResource(R.string.distance_label_fastest)}"
-              DistanceKind.UNAVAILABLE -> stringResource(R.string.distance_label_unavailable)
-              DistanceKind.LOADING -> stringResource(R.string.status_loading_graph)
-            }
-          Text(
-            text = "${found.placeType} · $distLabel",
-            fontSize = HudType.footnote.fontSize,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          HudText(
+            "${found.placeType} · ${distanceLabel(found.distanceKind, found.alongRoadDistanceMeters, unitSystem)}",
+            role = HudTextRole.FOOTNOTE,
+            color = c.onSurfaceSecondary,
             maxLines = 2,
           )
         }
-        IconButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("found_callout_close_button")
-            onClear()
-          },
-          interactionSource = closeInteraction,
-          modifier = Modifier.size(48.dp).testTag("found_callout_close_button"),
-        ) {
-          Icon(
-            imageVector = HudIcons.Close,
-            contentDescription = stringResource(R.string.action_close),
-            modifier = Modifier.innerPressScale(closeInteraction).size(18.dp),
-          )
-        }
+        SheetCloseButton("found_callout_close_button", onClear)
       }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        FilledTonalButton(
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HudSpace.sm), verticalAlignment = Alignment.CenterVertically) {
+        HudButton(
+          text = stringResource(R.string.action_overview),
           onClick = {
             TouchTelemetry.recordControlHandled("found_callout_overview_button")
             onOverview()
           },
-          interactionSource = overviewInteraction,
-          shape = HudShape.md,
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-          modifier = Modifier.heightIn(min = 48.dp).testTag("found_callout_overview_button"),
-        ) {
-          Row(
-            modifier = Modifier.innerPressScale(overviewInteraction),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(HudIcons.Map, contentDescription = null, modifier = Modifier.size(17.dp))
-            Text(
-              text = stringResource(R.string.action_overview),
-              fontSize = HudType.footnote.fontSize,
-              fontWeight = FontWeight.SemiBold,
-              modifier = Modifier.padding(start = 5.dp),
-            )
-          }
-        }
-
-        Button(
+          style = HudButtonStyle.TINTED,
+          modifier = Modifier.testTag("found_callout_overview_button"),
+        )
+        RouteButton(
+          isRouteActive = isRouteActive,
+          isLoadingRoute = isLoadingRoute,
           onClick = {
             TouchTelemetry.recordControlHandled("found_callout_route_button")
             onToggleRoute()
           },
-          interactionSource = routeInteraction,
-          shape = HudShape.md,
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor =
-                if (isRouteActive) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.primaryContainer,
-              contentColor =
-                if (isRouteActive) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-          modifier = Modifier.heightIn(min = 48.dp).testTag("found_callout_route_button"),
-        ) {
-          Row(
-            modifier = Modifier.innerPressScale(routeInteraction),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            if (isLoadingRoute && isRouteActive) {
-              CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            } else {
-              Icon(HudIcons.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
-            }
-            Text(
-              text =
-                if (isRouteActive) stringResource(R.string.action_clear_route)
-                else stringResource(R.string.action_route),
-              fontSize = HudType.footnote.fontSize,
-              fontWeight = FontWeight.SemiBold,
-              modifier = Modifier.padding(start = 5.dp),
-            )
-          }
-        }
+          tag = "found_callout_route_button",
+        )
       }
     }
   }
 }
 
+// ---------------------------------------------------------------- pins sheet
+
 /**
  * Saved Pins list bottom sheet (AR/EN name, type, matrix road distance, Route toggle, Remove, Sort, Clear all).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PinsBottomSheet(
   pins: List<SavedPin>,
@@ -1017,11 +800,9 @@ fun PinsBottomSheet(
   unitSystem: UnitSystem = UnitSystem.METRIC,
   modifier: Modifier = Modifier,
 ) {
-  val isDark = LocalRoadColors.current.isDark
   if (isLandscape) {
-    GlassSurface(
-      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-      highOpacity = true,
+    HudSurface(
+      shape = HudShape.lg,
       modifier =
         modifier
           .widthIn(max = 560.dp)
@@ -1065,7 +846,6 @@ fun PinsBottomSheet(
         onDismiss = onDismiss,
         unitSystem = unitSystem,
         showCloseButton = true,
-        horizontalPadding = 0.dp,
         modifier = Modifier.navigationBarsPadding(),
       )
     }
@@ -1086,151 +866,63 @@ private fun PinsSheetContent(
   onDismiss: () -> Unit,
   unitSystem: UnitSystem = UnitSystem.METRIC,
   showCloseButton: Boolean,
-  horizontalPadding: Dp = 16.dp,
   modifier: Modifier = Modifier,
 ) {
-  val roadColors = LocalRoadColors.current
-  val sortInteraction = rememberPressHapticInteractionSource()
-  val closeInteraction = rememberPressHapticInteractionSource()
-  val clearAllInteraction = rememberPressHapticInteractionSource()
+  val c = hudColors()
+  val pad = Modifier.padding(horizontal = HudSpace.lg)
 
   Column(
-    modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp).testTag("pins_bottom_sheet"),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    modifier = modifier.fillMaxWidth().padding(bottom = HudSpace.sm).testTag("pins_bottom_sheet"),
+    verticalArrangement = Arrangement.spacedBy(HudSpace.md),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text(
-        text = "${stringResource(R.string.pins_title)} (${pins.size})",
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.weight(1f),
-      )
+    LargeTitle(
+      "${stringResource(R.string.pins_title)} (${pins.size})",
+      trailing = if (showCloseButton) ({ SheetCloseButton("pins_close_button", onDismiss) }) else null,
+    )
 
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        FilledTonalButton(
-          onClick = {
-            TouchTelemetry.recordControlHandled("pins_sort_toggle")
-            onToggleSort()
-          },
-          interactionSource = sortInteraction,
-          shape = CircleShape,
-          border = BorderStroke(1.dp, roadColors.divider),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-          modifier = Modifier.heightIn(min = 48.dp).testTag("pins_sort_toggle"),
-        ) {
-          Row(
-            modifier = Modifier.innerPressScale(sortInteraction),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            Icon(
-              imageVector = HudIcons.SwapVert,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(16.dp),
-            )
-            Text(
-              text =
-                if (sortOrder == PinSortOrder.NEAREST) stringResource(R.string.pins_sort_nearest)
-                else stringResource(R.string.pins_sort_newest),
-              fontSize = HudType.footnote.fontSize,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-          }
-        }
-        if (showCloseButton) {
-          IconButton(
-            onClick = {
-              TouchTelemetry.recordControlHandled("pins_close_button")
-              onDismiss()
-            },
-            interactionSource = closeInteraction,
-            modifier = Modifier.size(48.dp).testTag("pins_close_button"),
-          ) {
-            Icon(
-              imageVector = HudIcons.Close,
-              contentDescription = stringResource(R.string.action_close),
-              modifier = Modifier.innerPressScale(closeInteraction),
-            )
-          }
-        }
-      }
+    Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      HudChip(
+        text =
+          if (sortOrder == PinSortOrder.NEAREST) stringResource(R.string.pins_sort_nearest)
+          else stringResource(R.string.pins_sort_newest),
+        status = HudStatus.SELECTED,
+        modifier = Modifier.testTag("pins_sort_toggle"),
+        onClick = {
+          TouchTelemetry.recordControlHandled("pins_sort_toggle")
+          onToggleSort()
+        },
+      )
     }
 
     if (pins.isEmpty()) {
-      Text(
-        text = stringResource(R.string.pins_empty),
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 16.dp),
-      )
+      SheetNote(stringResource(R.string.pins_empty))
     } else {
-      LazyColumn(
-        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 360.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        items(pins, key = { it.id }) { pin ->
-          val routeActive = activeRoutePinId == pin.id
-          val rowTag = "pin_row_${pin.id}"
-          val rowInteraction = rememberPressHapticInteractionSource()
-          val routeInteraction = rememberPressHapticInteractionSource()
-          val removeInteraction = rememberPressHapticInteractionSource()
-          val shape = HudShape.sm
-
-          Surface(
-            onClick = {
-              TouchTelemetry.recordControlHandled(rowTag)
-              onFocusPin(pin)
-            },
-            interactionSource = rowInteraction,
-            shape = shape,
-            color = roadColors.cardElevated,
-            border = if (!roadColors.isDark) BorderStroke(1.dp, GlassTokens.LightInnerBorder) else null,
-            modifier = Modifier.fillMaxWidth().testTag(rowTag),
-          ) {
-            Column(
-              modifier =
-                Modifier
-                  .innerPressScale(rowInteraction)
-                  .fillMaxWidth()
-                  .padding(horizontal = 12.dp, vertical = 10.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+      Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 360.dp).verticalScroll(rememberScrollState()).then(pad)) {
+        ListSection {
+          pins.forEachIndexed { index, pin ->
+            key(pin.id) {
+              val routeActive = activeRoutePinId == pin.id
+              val rowTag = "pin_row_${pin.id}"
+              SheetRow(
+                onClick = {
+                  TouchTelemetry.recordControlHandled(rowTag)
+                  onFocusPin(pin)
+                },
+                modifier = Modifier.testTag(rowTag),
+                chevron = false,
               ) {
-                Icon(
-                  imageVector = if (pin.isStreet) HudIcons.Route else HudIcons.Place,
-                  contentDescription = pin.placeType,
-                  tint = RoadColors.PinPurple,
-                  modifier = Modifier.size(22.dp),
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                PlaceIcon(pin.isStreet, pin.placeType, 24.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(HudSpace.xs)) {
                   BilingualNameStack(
                     name = pin.toBilingualName(),
                     fallbackText = pin.primaryName,
-                    arabicFontSize = 15.sp,
-                    englishFontSize = 13.sp,
-                    arabicWeight = FontWeight.SemiBold,
-                    englishWeight = FontWeight.Medium,
+                    arabicFontSize = HudType.secondaryName.fontSize,
+                    englishFontSize = HudType.subheadline.fontSize,
+                    primaryColor = c.onSurface,
+                    secondaryColor = c.onSurfaceSecondary,
                     maxLinesPerScript = 2,
                   )
-                  Text(
-                    text = pin.placeType,
-                    fontSize = HudType.footnote.fontSize,
-                    fontWeight = FontWeight.SemiBold,
-                    color = RoadColors.PinPurple,
-                  )
+                  HudChip(text = pin.placeType, status = HudStatus.SELECTED)
                 }
                 DistanceMetricColumn(
                   distanceMeters = pin.distanceMeters,
@@ -1238,89 +930,57 @@ private fun PinsSheetContent(
                   unitSystem = unitSystem,
                 )
               }
-
               Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                Modifier.fillMaxWidth().padding(horizontal = HudSpace.lg),
+                horizontalArrangement = Arrangement.spacedBy(HudSpace.sm, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                TextButton(
+                RouteButton(
+                  isRouteActive = routeActive,
+                  isLoadingRoute = isLoadingRoute,
                   onClick = {
                     TouchTelemetry.recordControlHandled("pin_row_route_${pin.id}")
                     onToggleRoute(pin.id)
                   },
-                  interactionSource = routeInteraction,
-                  modifier = Modifier.heightIn(min = 48.dp).testTag("pin_row_route_${pin.id}"),
-                ) {
-                  Row(
-                    modifier = Modifier.innerPressScale(routeInteraction),
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    if (isLoadingRoute && routeActive) {
-                      CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                    } else {
-                      Icon(HudIcons.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                    Text(
-                      text =
-                        if (routeActive) stringResource(R.string.action_clear_route)
-                        else stringResource(R.string.action_route),
-                      fontSize = HudType.footnote.fontSize,
-                      fontWeight = FontWeight.SemiBold,
-                      modifier = Modifier.padding(start = 4.dp),
-                    )
-                  }
-                }
-                IconButton(
+                  tag = "pin_row_route_${pin.id}",
+                )
+                HudIconButton(
+                  icon = HudIcons.Delete,
+                  contentDescription = stringResource(R.string.action_remove),
                   onClick = {
                     TouchTelemetry.recordControlHandled("pin_row_remove_${pin.id}")
                     onRemovePin(pin.id)
                   },
-                  interactionSource = removeInteraction,
-                  modifier = Modifier.size(48.dp).testTag("pin_row_remove_${pin.id}"),
-                ) {
-                  Icon(
-                    imageVector = HudIcons.Delete,
-                    contentDescription = stringResource(R.string.action_remove),
-                    tint = roadColors.blockedText,
-                    modifier = Modifier.innerPressScale(removeInteraction),
-                  )
-                }
+                  modifier = Modifier.testTag("pin_row_remove_${pin.id}"),
+                )
               }
+              if (index < pins.size - 1) SheetDivider()
             }
           }
         }
       }
 
-      OutlinedButton(
+      HudButton(
+        text = stringResource(R.string.pins_clear_all),
         onClick = {
           TouchTelemetry.recordControlHandled("pins_clear_all_button")
           onClearAll()
         },
-        interactionSource = clearAllInteraction,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pins_clear_all_button"),
-      ) {
-        Text(
-          text = stringResource(R.string.pins_clear_all),
-          color = roadColors.blockedText,
-          fontWeight = FontWeight.SemiBold,
-          modifier = Modifier.innerPressScale(clearAllInteraction),
-        )
-      }
-    }
-
-    if (!showCloseButton) {
-      Spacer(modifier = Modifier.height(12.dp))
+        style = HudButtonStyle.TINTED,
+        destructive = true,
+        modifier = pad.fillMaxWidth().testTag("pins_clear_all_button"),
+      )
     }
   }
 }
 
 @Composable
 private fun SearchQuickAnswer(
-  match: com.example.data.model.FoundRoadMatch,
+  match: FoundRoadMatch,
   unitSystem: UnitSystem,
-  nameOrder: com.example.data.model.NameOrder,
+  nameOrder: NameOrder,
 ) {
+  val c = hudColors()
   val name = inlineBilingualName(match.name, nameOrder)
   val dist = match.alongRoadDistanceMeters?.let { formatRoadDistance(kotlin.math.abs(it), unitSystem) }
   val ordinals = LocalSideCounting.current.ordinals
@@ -1347,12 +1007,11 @@ private fun SearchQuickAnswer(
       else -> return
     }
   val passed = match.relation == FoundRoadRelation.BEHIND
-  Text(
-    text = text,
-    fontSize = HudType.secondaryName.fontSize,
-    lineHeight = 22.sp,
-    fontWeight = FontWeight.Bold,
-    color = if (passed) LocalRoadColors.current.blockedText else MaterialTheme.colorScheme.primary,
-    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("search_quick_answer"),
+  HudText(
+    text,
+    Modifier.fillMaxWidth().padding(horizontal = HudSpace.lg).testTag("search_quick_answer"),
+    role = HudTextRole.HEADLINE,
+    color = if (passed) c.danger else c.accent,
+    maxLines = 3,
   )
 }
