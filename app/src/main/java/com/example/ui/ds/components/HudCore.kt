@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -264,6 +265,9 @@ fun HudButton(
   style: HudButtonStyle = HudButtonStyle.FILLED,
   destructive: Boolean = false,
   enabled: Boolean = true,
+  icon: ImageVector? = null,
+  /** Replaces [icon] with a small spinner. */
+  loading: Boolean = false,
 ) {
   val c = hudColors()
   val tone = if (destructive) c.danger else c.accent
@@ -285,7 +289,12 @@ fun HudButton(
       .padding(horizontal = HudSpace.lg, vertical = HudSpace.sm),
     contentAlignment = Alignment.Center,
   ) {
-    HudText(text, role = HudTextRole.HEADLINE, color = if (on) fg else fg.copy(alpha = HudAlpha.strong), maxLines = 1, textAlign = TextAlign.Center)
+    val fgNow = if (on) fg else fg.copy(alpha = HudAlpha.strong)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
+      if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = fgNow, strokeWidth = 2.dp)
+      else if (icon != null) Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = fgNow)
+      HudText(text, role = HudTextRole.HEADLINE, color = fgNow, maxLines = 1, textAlign = TextAlign.Center)
+    }
   }
 }
 

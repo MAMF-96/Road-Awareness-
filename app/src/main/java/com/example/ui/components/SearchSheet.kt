@@ -626,17 +626,14 @@ private fun RouteButton(
   onClick: () -> Unit,
   tag: String,
 ) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HudSpace.sm)) {
-    if (isLoadingRoute && isRouteActive) {
-      CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = hudColors().accent)
-    }
-    HudButton(
-      text = if (isRouteActive) stringResource(R.string.action_clear_route) else stringResource(R.string.action_route),
-      onClick = onClick,
-      style = if (isRouteActive) HudButtonStyle.FILLED else HudButtonStyle.TINTED,
-      modifier = Modifier.testTag(tag),
-    )
-  }
+  HudButton(
+    text = if (isRouteActive) stringResource(R.string.action_clear_route) else stringResource(R.string.action_route),
+    onClick = onClick,
+    style = if (isRouteActive) HudButtonStyle.FILLED else HudButtonStyle.TINTED,
+    icon = HudIcons.Directions,
+    loading = isLoadingRoute && isRouteActive,
+    modifier = Modifier.testTag(tag),
+  )
 }
 
 /**
@@ -700,6 +697,7 @@ fun PinCalloutCard(
           },
           style = HudButtonStyle.TINTED,
           destructive = true,
+          icon = HudIcons.Delete,
           modifier = Modifier.testTag("pin_callout_remove_button"),
         )
       }
@@ -762,6 +760,7 @@ fun FoundRoadCalloutCard(
             onOverview()
           },
           style = HudButtonStyle.TINTED,
+          icon = HudIcons.Map,
           modifier = Modifier.testTag("found_callout_overview_button"),
         )
         RouteButton(
