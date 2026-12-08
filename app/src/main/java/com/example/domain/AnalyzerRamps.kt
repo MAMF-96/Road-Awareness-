@@ -362,6 +362,44 @@ internal object AnalyzerRamps {
     return dfs(first, junctionNodeId, 1, 0.0, false, emptySet())
   }
 
+  private val FLYOVER_RAMP_CLASSES = setOf("motorway", "trunk", "primary", "secondary", "tertiary")
+  private const val FLYOVER_RAMP_MAX_M = 400.0
+
+  /**
+   * Flyover up-ramp: [first] leaves at-grade [userWay] at [junctionNodeId] and, over oneway road-class ways only, reaches a
+   * bridge/layer>0 way within 400 m (the ramp itself is often untagged). Returns the chain ways (last one is the bridge), or null.
+   */
+  internal fun flyoverRampChain(graph: RoadGraph, userWay: OsmWay, junctionNodeId: Long, first: OsmWay, mode: TravelMode): List<OsmWay>? {
+    if (isGradeSeparatedWay(userWay) || userWay.tags.layer?.trim()?.toIntOrNull()?.let { it < 0 } == true) return null
+    // Tagged *_link ramps keep their OFF_RAMP/ON_RAMP classification; this is for untagged ramps drawn as a plain primary/trunk.
+    if (first.tags.highway?.lowercase()?.endsWith("_link") != false) return null
+
+    fun rampLike(w: OsmWay): Boolean =
+      w.nodeIds.size == w.points.size && isRelevantForMode(w, mode) && w.tags.effectiveOneway().let { it == "yes" || it == "-1" } &&
+        (w.tags.tunnel == null || w.tags.tunnel == "no") &&
+        w.tags.highway?.lowercase()?.let { it in FLYOVER_RAMP_CLASSES || it.endsWith("_link") } == true
+
+    fun dfs(way: OsmWay, fromId: Long, depth: Int, len: Double, path: List<OsmWay>): List<OsmWay>? {
+      val i = way.nodeIds.indexOf(fromId)
+      if (depth > 4 || i < 0 || !rampLike(way)) return null
+      for (fwd in listOf(true, false)) {
+        if ((fwd && i + 1 >= way.points.size) || (!fwd && i == 0)) continue
+        if (evaluateBranchStatus(way, fwd, mode) == BranchStatus.BLOCKED) continue
+        if (isGradeSeparatedWay(way)) return path + way
+        val pts = if (fwd) way.points.subList(i, way.points.size) else way.points.subList(0, i + 1).reversed()
+        val newLen = len + GeoMath.polylineLengthMeters(pts)
+        if (newLen > FLYOVER_RAMP_MAX_M) continue
+        val endId = if (fwd) way.nodeIds.last() else way.nodeIds.first()
+        for (oid in graph.nodeToWays[endId].orEmpty()) {
+          if (oid == userWay.id || oid == way.id || path.any { it.id == oid }) continue
+          dfs(graph.ways[oid] ?: continue, endId, depth + 1, newLen, path + way)?.let { return it }
+        }
+      }
+      return null
+    }
+    return dfs(first, junctionNodeId, 1, 0.0, emptyList())
+  }
+
   /**
    * Short connector from [userWay] (oneway carriageway) across a median to the antiparallel oneway carriageway
    * of the same divided road. Shared by U-turn classification and pass-by street exclusion.

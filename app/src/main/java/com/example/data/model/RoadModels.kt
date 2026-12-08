@@ -466,6 +466,8 @@ enum class FeatureType {
   DIRECTIONAL,
   /** OSM traffic_calming=bump/hump/table/cushion... on the road ahead (Overpass data only). */
   SPEED_BUMP,
+  /** Unnamed/at-grade ramp that diverges from the road and climbs onto a bridge/layer>0 way within ~400 m (flyover up-ramp). */
+  FLYOVER_RAMP,
 }
 
 /**

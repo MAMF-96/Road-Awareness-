@@ -444,6 +444,7 @@ internal fun arabicFeatureAnnouncement(feature: RoadFeature): String {
       FeatureType.FRONTAGE_ROAD -> "طريق خدمة موازٍ"
       FeatureType.INTERCHANGE, FeatureType.DIRECTIONAL -> "تقاطع حُر"
       FeatureType.SPEED_BUMP -> "مطب"
+      FeatureType.FLYOVER_RAMP -> "طلعة كوبري"
       FeatureType.CLOVERLEAF -> "تقاطع ورقة برسيم"
       FeatureType.DIAMOND -> "تقاطع ماسي"
       FeatureType.TRUMPET -> "تقاطع بوق"

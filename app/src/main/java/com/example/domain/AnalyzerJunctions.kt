@@ -47,6 +47,7 @@ import com.example.domain.AnalyzerDividedRoad.sameRoadIdentityForDivided
 import com.example.domain.AnalyzerDividedRoad.sliceWorldPath
 import com.example.domain.AnalyzerGeometry.isTerminalLoopUnder25m
 import com.example.domain.AnalyzerRamps.chainedRampSplit
+import com.example.domain.AnalyzerRamps.flyoverRampChain
 import com.example.domain.AnalyzerRamps.flyoverUTurnChain
 import com.example.domain.AnalyzerRamps.isMedianUTurnConnector
 import com.example.domain.AnalyzerTags.BARRIER_BLOCKING_TYPES
@@ -527,8 +528,16 @@ internal object AnalyzerJunctions {
         }
       }
 
+    val rampChain =
+      if (flyoverEdge != null || hasOsmRoundabout || geomCycleId != null || branchEdges.size != 1 || branchEdges[0].way.id == incomingWay.id) {
+        null
+      } else {
+        flyoverRampChain(graph, incomingWay, junctionNodeId, branchEdges[0].way, mode)
+      }
+
     val outcome =
-      (if (flyoverEdge != null) ClassificationOutcome(FeatureType.U_TURN, "flyover_u_turn", 0.9) else null) ?: classifyFeatureOutcome(
+      (if (flyoverEdge != null) ClassificationOutcome(FeatureType.U_TURN, "flyover_u_turn", 0.9) else null)
+        ?: (if (rampChain != null) ClassificationOutcome(FeatureType.FLYOVER_RAMP, "flyover_ramp", 0.9) else null) ?: classifyFeatureOutcome(
         hasOsmRoundabout = hasOsmRoundabout,
         geomCycleId = geomCycleId,
         visitedRoundaboutCycles = visitedRoundaboutCycles,
@@ -596,7 +605,8 @@ internal object AnalyzerJunctions {
             badgeId = "${featureIndex}${'A' + badgeIdx++}",
             wayId = edge.way.id,
             name = BilingualName.fromOsmTags(edge.way.tags),
-            leadsTo = BilingualName.destinationFromOsmTags(edge.way.tags),
+            leadsTo = BilingualName.destinationFromOsmTags(edge.way.tags)
+              ?: rampChain?.firstNotNullOfOrNull { w -> BilingualName.fromOsmTags(w.tags).primaryText },
             distanceMeters = distance,
             status = edge.status,
             relativeDirection = relDir,

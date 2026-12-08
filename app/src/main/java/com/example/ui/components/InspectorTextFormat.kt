@@ -258,6 +258,7 @@ internal fun shortFeatureTypeName(type: FeatureType): String =
     FeatureType.TRUMPET -> "Trumpet"
     FeatureType.DIRECTIONAL -> "Directional IC"
     FeatureType.SPEED_BUMP -> "Speed bump"
+    FeatureType.FLYOVER_RAMP -> "Flyover"
   }
 
 internal fun shortDirName(dir: RelativeDirection): String =

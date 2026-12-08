@@ -578,7 +578,7 @@ private fun WordWrapNoEllipsisText(
 internal fun ladderTypeIcon(type: FeatureType): ImageVector =
   when (type) {
     FeatureType.ROUNDABOUT, FeatureType.MINI_ROUNDABOUT -> HudIcons.Loop
-    FeatureType.FORK -> HudIcons.CallSplit
+    FeatureType.FORK, FeatureType.FLYOVER_RAMP -> HudIcons.CallSplit
     FeatureType.MERGE, FeatureType.ENTRY, FeatureType.SLOW_ENTRY -> HudIcons.MergeType
     FeatureType.OFF_RAMP, FeatureType.ON_RAMP,
     FeatureType.INTERCHANGE, FeatureType.CLOVERLEAF,

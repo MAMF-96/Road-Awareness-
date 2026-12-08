@@ -946,7 +946,11 @@ object AheadGraphAnalyzer {
               mapped.continuesAsName != null -> mapped.continuesAsName
               else ->
                 mapped.branches.firstOrNull { it.name.hasAny }?.name
-                  ?: BilingualName.fromOsmTags(mapped.osmTags)
+                  ?: if (mapped.type == FeatureType.FLYOVER_RAMP) {
+                    BilingualName(arabic = "طلعة كوبري", english = "Flyover", ref = null) // osmTags is the road being driven, not the ramp
+                  } else {
+                    BilingualName.fromOsmTags(mapped.osmTags)
+                  }
             }
           val branchTitle =
             if (!rawTitle.hasAny && mapped.branches.isNotEmpty()) {

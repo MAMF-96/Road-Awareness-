@@ -159,7 +159,8 @@ object RoadLadderBuilder {
         feat.continuesAsName?.takeIf { it.hasAny }
           ?: feat.forkMainName?.takeIf { it.hasAny }
           ?: ahead?.name?.takeIf { it.hasAny }
-          ?: BilingualName.fromOsmTags(feat.osmTags).takeIf { it.hasAny }
+          ?: BilingualName.fromOsmTags(feat.osmTags).takeIf { it.hasAny && feat.type != FeatureType.FLYOVER_RAMP } // osmTags = the road being driven, not the ramp
+          ?: feat.branches.firstOrNull { !it.isMainContinuation }?.leadsTo?.takeIf { feat.type == FeatureType.FLYOVER_RAMP }?.let { BilingualName(arabic = null, english = null, ref = null, localPrimary = it) }
 
       val isFrontage = displayType == FeatureType.FRONTAGE_ROAD
       val rowIdx = rows.size
