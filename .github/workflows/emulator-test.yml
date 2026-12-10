@@ -44,7 +44,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write  # pushes screenshots to the emulator-results branch
 
 jobs:
   drive:
@@ -110,3 +110,29 @@ jobs:
           name: emulator-results
           path: emulator-out/
           if-no-files-found: warn
+
+      # Screenshots and logs also go to the emulator-results branch (folder run-<id>),
+      # so they can be viewed in the GitHub app and read with git, without artifact downloads.
+      - name: Push results to emulator-results branch
+        if: always()
+        env:
+          RUN_DIR: run-${{ github.run_id }}
+          SRC_SHA: ${{ inputs.ref || github.sha }}
+        run: |
+          [ -d emulator-out ] || exit 0
+          out=$PWD/emulator-out
+          repo=$(mktemp -d)
+          cd "$repo"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth 1 origin emulator-results; then git checkout -q -b emulator-results FETCH_HEAD; else git checkout -q --orphan emulator-results; fi
+          cp -r "$out" "$RUN_DIR"
+          rm -f "$RUN_DIR/logcat.txt"   # full logcat stays in the artifact only (large)
+          echo "source: $SRC_SHA" > "$RUN_DIR/source.txt"
+          # keep the newest 15 runs
+          ls -d run-* 2>/dev/null | sort -t- -k2 -n | head -n -15 | xargs -r git rm -rq
+          git add -A
+          git commit -qm "Emulator results $RUN_DIR ($SRC_SHA)" && git push -q origin emulator-results
+          echo "Results: https://github.com/${{ github.repository }}/tree/emulator-results/$RUN_DIR"
