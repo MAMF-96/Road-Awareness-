@@ -40,6 +40,10 @@ import com.example.ui.theme.RoadColors
 import com.example.util.CrashDiagnostics
 
 class MainActivity : ComponentActivity() {
+  companion object {
+    const val EXTRA_CI_LIVE_GPS = "ci_live_gps"
+  }
+
   private val viewModel: RoadAwarenessViewModel by viewModels()
   private var configRevision by mutableIntStateOf(0)
 
@@ -67,6 +71,12 @@ class MainActivity : ComponentActivity() {
       MainThreadWatchdog.start()
     }
     super.onCreate(savedInstanceState)
+    // CI emulator test (.github/workflows/emulator-test.yml): debug builds only. Uses the emulator's
+    // GPS (fed by `adb emu geo fix`) instead of the built-in mock position, and skips onboarding.
+    if (BuildConfig.DEBUG && intent?.getBooleanExtra(EXTRA_CI_LIVE_GPS, false) == true) {
+      viewModel.openOnboarding(false)
+      viewModel.setMockModeEnabled(false)
+    }
     val alwaysLightIconsBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
     enableEdgeToEdge(
       statusBarStyle = alwaysLightIconsBarStyle,

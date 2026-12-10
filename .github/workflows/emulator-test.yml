@@ -1,0 +1,112 @@
+name: Emulator drive test
+
+# Builds the debug APK, boots an Android emulator, drives its GPS along a route and
+# saves screenshots + logcat. Start it from the Actions tab or: gh workflow run emulator-test.yml
+on:
+  # Pushing a branch named emulator-test/... also runs it, with the defaults below.
+  push:
+    branches: ["emulator-test/**"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit/branch to test (default: the selected branch)"
+        required: false
+        default: ""
+      route:
+        description: "Route file (lat,lon lines) in the repo"
+        required: false
+        default: ".github/emulator/routes/tesein-north.csv"
+      speed_kmh:
+        description: "Driving speed (km/h)"
+        required: false
+        default: "40"
+      duration_s:
+        description: "Max seconds of driving"
+        required: false
+        default: "240"
+      shot_every_s:
+        description: "Seconds between screenshots"
+        required: false
+        default: "15"
+      orientation:
+        description: "portrait or landscape"
+        required: false
+        default: "portrait"
+        type: choice
+        options: [portrait, landscape]
+      api_level:
+        description: "Emulator Android API level"
+        required: false
+        default: "34"
+
+concurrency:
+  group: emulator-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  drive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Create debug keystore
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Assemble debug
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ROUTE: ${{ inputs.route || '.github/emulator/routes/tesein-north.csv' }}
+          SPEED_KMH: ${{ inputs.speed_kmh || '40' }}
+          DURATION_S: ${{ inputs.duration_s || '240' }}
+          SHOT_EVERY_S: ${{ inputs.shot_every_s || '15' }}
+          ORIENTATION: ${{ inputs.orientation || 'portrait' }}
+          OUT: emulator-out
+        with:
+          api-level: ${{ inputs.api_level || '34' }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: APK=$(ls app/build/outputs/apk/debug/*.apk | head -1) bash .github/emulator/run-test.sh
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-results
+          path: emulator-out/
+          if-no-files-found: warn
